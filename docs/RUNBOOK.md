@@ -86,7 +86,7 @@ Produces blocks when there are pending transactions.
 cargo run -p boing-node -- --data-dir ./boing-data --rpc-port 8545
 ```
 
-Persists chain, QA policy (`qa_registry.json` / `qa_pool_config.json`), and native fee policy (`network_fee_config.json`). Override at start with `--qa-registry`, `--qa-pool-config`, and `--network-fee-config`. Canonical shapes: [`docs/config/qa_pool_config.canonical.json`](config/qa_pool_config.canonical.json), [`docs/config/network_fee_config.canonical.json`](config/network_fee_config.canonical.json) (**micro** `execution_gas_fee_bps=100` + tip BPS). Protocol gas split defaults **100% to `PROTOCOL_TREASURY`**; tips default **100% to the proposer** (`tip_proposer_bps`); mining emission still credits the round proposer. See [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md).
+Persists chain, QA policy (`qa_registry.json` / `qa_pool_config.json`), and native fee policy (`network_fee_config.json`). Override at start with `--qa-registry`, `--qa-pool-config`, and `--network-fee-config`. Canonical shapes: [`docs/config/qa_pool_config.canonical.json`](config/qa_pool_config.canonical.json), [`docs/config/network_fee_config.canonical.json`](config/network_fee_config.canonical.json) (**micro** `execution_gas_fee_bps=100` + tip BPS). Protocol gas split defaults **100% to `PROTOCOL_TREASURY`**; tips default **100% to the proposer** (`tip_proposer_bps`); block emission still credits the round proposer. See [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md).
 
 ### Mempool: pending transactions per sender
 

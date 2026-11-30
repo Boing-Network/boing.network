@@ -3,6 +3,7 @@ import Layout from '../../../layouts/Layout.astro';
 import IncentivizedTestnetNotice from '../../../components/IncentivizedTestnetNotice.astro';
 import HubNav from '../../../components/HubNav.astro';
 import Icon from '../../../components/Icon.astro';
+import { RECOMMENDED_WALLET_VERSION, RECOMMENDED_SDK_VERSION } from '../../../config/testnet';
 import '../../../styles/hub-common.css';
 ---
 
@@ -27,12 +28,12 @@ import '../../../styles/hub-common.css';
         <li>
           <span class="resource-icon"><Icon name="network" size={22} /></span>
           <a href="/testnet/join">Join Testnet</a>
-          <p class="desc">RPC, bootnode, SDK 0.5.39, faucet, integrator ids</p>
+          <p class="desc">RPC, SDK <code>^{RECOMMENDED_SDK_VERSION}</code>, canonical contract ids</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
           <a href="https://boing.express" target="_blank" rel="noopener">Boing Express</a>
-          <p class="desc">Wallet 0.1.24 — signing and Validate</p>
+          <p class="desc">Wallet extension {RECOMMENDED_WALLET_VERSION}</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
@@ -52,45 +53,36 @@ import '../../../styles/hub-common.css';
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
           <a href="/pdfs/RPC-API-SPEC.pdf" target="_blank" rel="noopener">RPC API (PDF)</a>
-          <p class="desc"><code>boing_registerDappMetrics</code></p>
+          <p class="desc">Every JSON-RPC method</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-CANONICAL-DEPLOY-ARTIFACTS.md" target="_blank" rel="noopener">Canonical deploy artifacts</a>
-          <p class="desc">Pinned minimal &amp; secured fungible bytecode, SDK env keys</p>
+          <p class="desc">Pinned token bytecode for deploys</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-REFERENCE-TOKEN.md" target="_blank" rel="noopener">Reference token layout</a>
-          <p class="desc">Calldata, secured template admin selectors</p>
+          <p class="desc">Standard token contract layout</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-REFERENCE-NFT.md" target="_blank" rel="noopener">Reference NFT layout</a>
-          <p class="desc">v2 <code>mint_batch</code> (<code>0x06</code>, <code>96+64n</code>), dump line 3 hex pin</p>
+          <p class="desc">Standard NFT contract layout</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-LINKED-NFT-TOKEN.md" target="_blank" rel="noopener">Linked NFT ↔ token registry</a>
-          <p class="desc">Enforced on-chain pairs; live testnet registry <code>0xebf9f019…3dd8</code>, selectors <code>0xE0</code>–<code>0xE6</code></p>
+          <p class="desc">On-chain NFT and token pairs</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-BUILDER-ATTESTATION.md" target="_blank" rel="noopener">Builder attestation registry</a>
-          <p class="desc">On-chain builder signal; live testnet registry <code>0x734077a9…1816</code>, salt <code>BOING_BUILDER_ATTEST_REG_V1</code>, selectors <code>0xE0</code>–<code>0xE6</code></p>
+          <p class="desc">On-chain builder signal</p>
         </li>
       </ul>
     </section>
 
-    <section class="section fade-in-up delay-1">
-      <h2>dApp incentive pool</h2>
-      <p>
-        A portion of the <strong>Community & Grants</strong> allocation is reserved for <strong>successful dApps</strong>: rewards are based on usage (e.g. fees generated), with a <strong>per-dApp value cap</strong> per epoch. This is the protocol design and is not currently active. See
-        <a href="/pdfs/BOING-BLOCKCHAIN-DESIGN-PLAN.pdf" target="_blank" rel="noopener">BOING-BLOCKCHAIN-DESIGN-PLAN (PDF)</a>
-        and
-        <a href="/pdfs/DEVELOPMENT-AND-ENHANCEMENTS.pdf" target="_blank" rel="noopener">DEVELOPMENT-AND-ENHANCEMENTS (PDF)</a>.
-      </p>
-    </section>
   </div>
   </article>
 </Layout>

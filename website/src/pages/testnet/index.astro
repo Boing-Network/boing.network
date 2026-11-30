@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import IncentivizedTestnetNotice from '../../components/IncentivizedTestnetNotice.astro';
 import Icon from '../../components/Icon.astro';
+import { RECOMMENDED_WALLET_VERSION } from '../../config/testnet';
 import '../../styles/hub-common.css';
 ---
 
@@ -36,7 +37,7 @@ import '../../styles/hub-common.css';
     <section class="section section-honesty fade-in-up delay-1" id="honesty">
       <h2>Honest limits</h2>
       <ul class="honesty-list">
-        <li><strong>Testnet only</strong> — mainnet (6914) is not live; no TGE date here.</li>
+        <li><strong>Testnet only</strong> — mainnet beta (6914) is targeted for mid-January with a single validator; outside validators are not open there yet.</li>
         <li><strong>Single hosted validator path</strong> for day-to-day public traffic (<code>boing-testnet-1</code>); not multi-region HA.</li>
         <li><strong>No incentivized rewards</strong> until rules are published and marked live.</li>
         <li><strong>Testnet BOING</strong> has no cash value.</li>
@@ -79,7 +80,7 @@ import '../../styles/hub-common.css';
       <div class="eco-cards">
         <a href="https://boing.express" target="_blank" rel="noopener" class="eco-card">
           <h3>Express</h3>
-          <p>Wallet (recommended 0.1.24) — create an account, Validate tab.</p>
+          <p>Wallet extension ({RECOMMENDED_WALLET_VERSION}) — create an account, Validate tab.</p>
         </a>
         <a href="https://boing.finance" target="_blank" rel="noopener" class="eco-card">
           <h3>Finance</h3>

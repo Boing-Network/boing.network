@@ -2,6 +2,7 @@
 import Layout from '../../../layouts/Layout.astro';
 import HubNav from '../../../components/HubNav.astro';
 import Icon from '../../../components/Icon.astro';
+import { TESTNET_CHAIN_ID } from '../../../config/testnet';
 import '../../../styles/hub-common.css';
 ---
 
@@ -15,42 +16,32 @@ import '../../../styles/hub-common.css';
     <HubNav hub="operator" current="resources" />
     <section class="section fade-in-up">
       <h1>Resources</h1>
-      <p class="muted">Links to run and operate a node on public testnet 6913 (release <code>testnet-v0.1.24</code>+).</p>
+      <p class="muted">Everything you need to run a node on public testnet {TESTNET_CHAIN_ID}.</p>
       <ul class="resources-list hub-list-animate">
         <li>
+          <span class="resource-icon"><Icon name="pdf" size={22} /></span>
+          <a href="/pdfs/BOING-NODE-OPERATOR-MANUAL.pdf" target="_blank" rel="noopener">Node Operator Manual (PDF)</a>
+          <p class="desc">Install, sync, systemd, upgrades, validator setup, troubleshooting</p>
+        </li>
+        <li>
           <span class="resource-icon"><Icon name="network" size={22} /></span>
-          <a href="/testnet/join#run-a-node">Join Testnet — run a peer node</a>
-          <p class="desc">Ordered copy-paste steps: download, bootnode, sync</p>
+          <a href="/testnet/join#run-a-node">Join Testnet</a>
+          <p class="desc">RPC, bootnode and the three commands to start a node</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="node" size={22} /></span>
           <a href="/testnet/operators/validator">Run a validator</a>
-          <p class="desc">Hardware, keys, 100 BOING bond, monitoring</p>
-        </li>
-        <li>
-          <span class="resource-icon"><Icon name="node" size={22} /></span>
-          <a href="/bootnodes">Bootnodes</a>
-          <p class="desc">Official Fly multiaddr (one hosted peer)</p>
-        </li>
-        <li>
-          <span class="resource-icon"><Icon name="network" size={22} /></span>
-          <a href="/single-vs-multi">Local vs public</a>
-          <p class="desc">When to run alone vs joining chain 6913</p>
+          <p class="desc">Keys, 100 BOING bond, monitoring</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="faucet" size={22} /></span>
           <a href="/faucet">Faucet</a>
-          <p class="desc">Get testnet BOING for fees and the bond</p>
-        </li>
-        <li>
-          <span class="resource-icon"><Icon name="document" size={22} /></span>
-          <a href="/pdfs/RUNBOOK.pdf" target="_blank" rel="noopener">RUNBOOK (PDF)</a>
-          <p class="desc">Node operations</p>
+          <p class="desc">Testnet BOING for fees and the bond</p>
         </li>
         <li>
           <span class="resource-icon"><Icon name="link" size={22} /></span>
-          <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/TESTNET-VALIDATOR-GUIDE.md" target="_blank" rel="noopener">TESTNET-VALIDATOR-GUIDE.md</a>
-          <p class="desc">Deep validator docs in the repo</p>
+          <a href="/status">Network Status</a>
+          <p class="desc">Is the testnet healthy right now?</p>
         </li>
       </ul>
     </section>
