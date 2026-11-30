@@ -16,8 +16,10 @@ pub use boing_primitives::{
 };
 pub use discovery::{BootnodeEntry, PeerDiscoveryConfig, PeerScore};
 pub use gossip_limits::{GossipConfig, PeerRateLimiter};
+pub use libp2p::PeerId;
 pub use node::{
-    BlockProvider, P2pError, P2pEvent, P2pNode, P2pStatus, PING_INTERVAL, PING_TIMEOUT,
+    parse_peer_ids, BlockProvider, P2pError, P2pEvent, P2pNode, P2pStatus, PING_INTERVAL,
+    PING_TIMEOUT,
 };
 pub use webrtc::{
     ContentPointer, SignalingContract, SignalingDepositConfig, SignalingMessage,

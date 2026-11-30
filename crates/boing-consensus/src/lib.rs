@@ -8,4 +8,4 @@
 mod engine;
 
 pub use boing_primitives::{Block, BlockHeader, Hash};
-pub use engine::{ConsensusEngine, ConsensusError, LeaderElection};
+pub use engine::{bft_quorum, ConsensusEngine, ConsensusError, LeaderElection};

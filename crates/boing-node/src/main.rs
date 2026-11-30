@@ -527,6 +527,39 @@ async fn main() -> anyhow::Result<()> {
                 );
             }
             let p2p = n.p2p.clone();
+            // Catch-up blocks carry no commit certificate: pin block-sync to trusted peers when
+            // configured (security review 2026-11). Invalid ids abort startup rather than silently
+            // falling back to "sync from anyone".
+            let sync_trusted: Vec<boing_p2p::PeerId> =
+                match std::env::var("BOING_SYNC_TRUSTED_PEERS") {
+                    Ok(raw) => {
+                        let ids: Vec<&str> = raw.split(',').collect();
+                        match boing_p2p::parse_peer_ids(&ids) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                eprintln!("BOING_SYNC_TRUSTED_PEERS: {e}");
+                                std::process::exit(2);
+                            }
+                        }
+                    }
+                    Err(_) => Vec::new(),
+                };
+            if sync_trusted.is_empty() {
+                if boing_node::network_preset::configured_chain_id()
+                    == Some(boing_node::network_preset::BOING_MAINNET_CHAIN_ID)
+                {
+                    tracing::warn!(
+                        "BOING_SYNC_TRUSTED_PEERS is unset on mainnet: catch-up blocks are accepted from any \
+                         peer without a commit certificate. Set it to the validator / bootnode peer ids."
+                    );
+                }
+            } else {
+                let as_str: Vec<String> = sync_trusted.iter().map(|p| p.to_string()).collect();
+                if let Err(e) = p2p.set_sync_trusted_peers(&as_str) {
+                    logging::log_p2p_event_warn("sync_trusted_peers", &e);
+                }
+            }
+            let sync_trusted = std::sync::Arc::new(sync_trusted);
             let node = Arc::new(RwLock::new(n));
             let node_clone = node.clone();
             let p2p_clone = p2p.clone();
@@ -552,6 +585,7 @@ async fn main() -> anyhow::Result<()> {
             }
 
             let p2p_fetch = p2p.clone();
+            let sync_trusted_fetch = sync_trusted.clone();
             let gossip_expensive_limiter =
                 std::sync::Arc::new(boing_node::security::GossipPrecheckLimiter::new(
                     boing_node::security::DEFAULT_GOSSIP_EXPENSIVE_PRECHECK_PER_SEC,
@@ -593,7 +627,7 @@ async fn main() -> anyhow::Result<()> {
                             };
                             // Keep catching up without waiting for the next sync tick.
                             if imported {
-                                let peers = p2p_fetch.connected_peers().await;
+                                let peers = sync_peers(&p2p_fetch, &sync_trusted_fetch).await;
                                 if let Some(peer) = peers.choose(&mut rand::rngs::OsRng) {
                                     let next = block.header.height.saturating_add(1);
                                     if let Err(e) =
@@ -678,7 +712,7 @@ async fn main() -> anyhow::Result<()> {
                 let mut interval = tokio::time::interval(Duration::from_secs(SYNC_INTERVAL_SECS));
                 loop {
                     interval.tick().await;
-                    let peers = p2p_clone.connected_peers().await;
+                    let peers = sync_peers(&p2p_clone, &sync_trusted).await;
                     let peer = match peers.choose(&mut rand::rngs::OsRng) {
                         Some(p) => *p,
                         None => continue,
@@ -952,4 +986,17 @@ async fn main() -> anyhow::Result<()> {
 
     server.await?;
     Ok(())
+}
+
+/// Connected peers eligible for block-sync: all of them, or only `trusted` when non-empty.
+async fn sync_peers(
+    p2p: &boing_p2p::P2pNode,
+    trusted: &[boing_p2p::PeerId],
+) -> Vec<boing_p2p::PeerId> {
+    let peers = p2p.connected_peers().await;
+    if trusted.is_empty() {
+        peers
+    } else {
+        peers.into_iter().filter(|p| trusted.contains(p)).collect()
+    }
 }

@@ -1517,10 +1517,31 @@ impl BoingNode {
 
     /// Catch-up import for blocks fetched via block-sync (votes for that round may already be gone).
     /// Validates and appends immediately, then aligns the consensus round.
+    ///
+    /// **Security (review 2026-11):** a catch-up block carries no commit certificate and the header's
+    /// `proposer` is not signed, so any peer answering a sync request can fabricate an executable
+    /// block "proposed" by the scheduled leader. Operators pin sync to trusted peers with
+    /// `BOING_SYNC_TRUSTED_PEERS`. Independently, the **sole** validator of a single-validator set
+    /// refuses a catch-up block that names it as proposer unless it holds its own signed vote for
+    /// that block: every legitimate block of such a network is one it produced and voted for, so a
+    /// block it never voted for is a forgery (and would otherwise be appended without quorum).
     pub fn import_network_block_catchup(
         &mut self,
         block: &boing_primitives::Block,
     ) -> Result<(), BlockValidationError> {
+        let local = self.producer.proposer();
+        if self.validator_signing_key.is_some()
+            && self.consensus.validators() == [local]
+            && block.header.proposer == local
+        {
+            let voted = self
+                .observed_votes
+                .get(&(block.header.height, local))
+                .is_some_and(|v| v.block_hash == block.hash());
+            if !voted {
+                return Err(BlockValidationError::ForgedOwnProposal);
+            }
+        }
         let (latest_hash, height) = (self.chain.latest_hash(), self.chain.height());
         let parent_timestamp = self.chain.tip_timestamp();
         let (new_state, receipts) = import_block(

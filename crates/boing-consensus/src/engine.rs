@@ -285,27 +285,28 @@ impl ConsensusEngine {
         self.validators.iter().all(|v| map.contains_key(v))
     }
 
-    /// Max faulty replicas (f). HotStuff tolerates f failures with n = 3f+1.
-    fn f(&self) -> usize {
-        (self.validators.len().saturating_sub(1)) / 3
-    }
-
-    /// Quorum size (2f+1). In anchor mode: `floor((a + f_a) / 2) + 1` over the `a` anchors in the set,
-    /// which keeps any two quorums intersecting in an honest anchor for every `a` (1→1, 2→2, 3→2, 4→3).
+    /// Quorum size: `floor((n + f) / 2) + 1` with `f = (n - 1) / 3`.
     ///
-    /// When anchors are configured but none are in the current validator set, falls back to classic
-    /// 2f+1 over all validators — otherwise `.max(1)` would invent a quorum of 1 while
-    /// [`Self::counted_votes`] could never reach it.
+    /// Equals the classic `2f+1` when `n = 3f+1`, but unlike a bare `2f+1` it keeps any two quorums
+    /// intersecting in more than `f` members for **every** `n`. With `2f+1`, `n = 2` and `n = 3` had
+    /// a quorum of **1** (any single validator could commit a block on its own, so two honest
+    /// validators that missed each other's proposal committed conflicting blocks at one height), and
+    /// `n = 5` / `n = 6` quorums could overlap only in a single possibly-faulty validator
+    /// (n → quorum: 1→1, 2→2, 3→2, 4→3, 5→4, 6→4, 7→5).
+    ///
+    /// In anchor mode the same formula is applied over the `a` anchors in the set. When anchors are
+    /// configured but none are in the current validator set, falls back to all validators —
+    /// otherwise `.max(1)` would invent a quorum of 1 while [`Self::counted_votes`] could never
+    /// reach it.
     fn quorum(&self) -> usize {
         if self.anchors.is_empty() {
-            return 2 * self.f() + 1;
+            return bft_quorum(self.validators.len());
         }
         let a = self.active_anchors().len();
         if a == 0 {
-            return 2 * self.f() + 1;
+            return bft_quorum(self.validators.len());
         }
-        let f = (a - 1) / 3;
-        (a + f) / 2 + 1
+        bft_quorum(a)
     }
 
     /// Leader for round `r` at the current pacemaker [`Self::view`].
@@ -563,6 +564,16 @@ impl ConsensusEngine {
         }
         Err(ConsensusError::InsufficientVotes)
     }
+}
+
+/// Intersecting BFT quorum over `n` members: `floor((n + f) / 2) + 1`, `f = (n - 1) / 3`.
+///
+/// Guarantees `2·q − n > f` (two quorums share at least one honest member) and `q ≤ n − f` (the
+/// honest members alone can still form a quorum) for every `n ≥ 1`.
+pub fn bft_quorum(n: usize) -> usize {
+    let n = n.max(1);
+    let f = (n - 1) / 3;
+    (n + f) / 2 + 1
 }
 
 impl Default for ConsensusEngine {
@@ -969,6 +980,61 @@ mod tests {
         let expected =
             boing_primitives::leader_from_ecvrf_proofs(&validators, round, &proofs).unwrap();
         assert_eq!(engine.leader(round), expected);
+    }
+    /// Security review 2026-11: any two quorums must share more than `f` members for every `n`,
+    /// and the `n - f` honest members must still be able to form a quorum.
+    #[test]
+    fn quorum_intersects_beyond_f_for_every_n() {
+        for n in 1usize..=200 {
+            let f = (n - 1) / 3;
+            let q = bft_quorum(n);
+            assert!(
+                2 * q > n + f,
+                "n={n} q={q}: two quorums may overlap only in faulty members"
+            );
+            assert!(
+                q <= n - f,
+                "n={n} q={q}: honest members alone cannot reach quorum"
+            );
+            if n % 3 == 1 {
+                assert_eq!(q, 2 * f + 1, "n=3f+1 keeps the classic 2f+1");
+            }
+        }
+    }
+
+    /// Two static validators: a lone vote must not commit (it used to: quorum was 1, so two honest
+    /// validators that each self-voted a different block at one height forked the chain).
+    #[test]
+    fn two_validators_need_both_votes() {
+        let v1 = AccountId::from_bytes([1u8; 32]);
+        let v2 = AccountId::from_bytes([2u8; 32]);
+        let mut engine = ConsensusEngine::new(vec![v1, v2]);
+        assert_eq!(engine.quorum_size(), 2);
+        let block = mk_block(0, engine.leader(0), Hash::ZERO);
+        engine.propose(block.clone()).unwrap();
+        assert_eq!(engine.vote(block.hash(), v1).unwrap(), None);
+        assert_eq!(engine.vote(block.hash(), v2).unwrap(), Some(block.hash()));
+    }
+
+    #[test]
+    fn static_quorum_sizes() {
+        let ids: Vec<AccountId> = (1u8..=10).map(|i| AccountId::from_bytes([i; 32])).collect();
+        for (n, q) in [
+            (1usize, 1usize),
+            (2, 2),
+            (3, 2),
+            (4, 3),
+            (5, 4),
+            (6, 4),
+            (7, 5),
+            (10, 7),
+        ] {
+            assert_eq!(
+                ConsensusEngine::new(ids[..n].to_vec()).quorum_size(),
+                q,
+                "n={n}"
+            );
+        }
     }
 }
 

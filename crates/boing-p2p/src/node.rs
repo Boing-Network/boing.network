@@ -96,6 +96,8 @@ enum Command {
     Dial(String),
     SetBootnodes(Vec<libp2p::Multiaddr>),
     Status(oneshot::Sender<P2pStatus>),
+    /// Restrict block-sync to these peers (`None` = any connected peer).
+    SetSyncTrustedPeers(Option<std::collections::HashSet<libp2p::PeerId>>),
 }
 
 /// Provides blocks for the request/response protocol.
@@ -460,6 +462,9 @@ impl P2pNode {
             let mut sync_inflight_ids: HashMap<request_response::OutboundRequestId, u64> =
                 HashMap::new();
             let mut sync_warn = SyncWarnThrottle::default();
+            // Block-sync responses are applied without a commit certificate, so an operator can
+            // pin sync to peers it trusts (security review 2026-11, `BOING_SYNC_TRUSTED_PEERS`).
+            let mut sync_trusted: Option<std::collections::HashSet<libp2p::PeerId>> = None;
             let mut redial_tick = tokio::time::interval(REDIAL_TICK);
             redial_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
@@ -468,6 +473,12 @@ impl P2pNode {
                     cmd = cmd_rx.recv() => {
                         match cmd {
                             Some(Command::RequestBlock(peer, req)) => {
+                                if let Some(t) = &sync_trusted {
+                                    if !t.contains(&peer) {
+                                        debug!("P2P: block-sync request to untrusted peer {} skipped", peer);
+                                        continue;
+                                    }
+                                }
                                 match req {
                                     // The sync loop asks for the next height every tick; a large
                                     // block can take far longer than a tick to arrive, so keep one
@@ -516,6 +527,13 @@ impl P2pNode {
                                     crate::redial::REDIAL_BACKOFF_BASE,
                                     crate::redial::REDIAL_BACKOFF_MAX
                                 );
+                            }
+                            Some(Command::SetSyncTrustedPeers(peers)) => {
+                                match &peers {
+                                    Some(t) => info!("P2P: block-sync restricted to {} trusted peer(s)", t.len()),
+                                    None => info!("P2P: block-sync from any connected peer"),
+                                }
+                                sync_trusted = peers;
                             }
                             Some(Command::Status(tx)) => {
                                 let _ = tx.send(P2pStatus {
@@ -1040,7 +1058,17 @@ impl P2pNode {
                             if let Some(h) = height {
                                 sync_inflight.remove(&h);
                             }
-                            if let Some(block) = response.0 {
+                            let untrusted = sync_trusted
+                                .as_ref()
+                                .is_some_and(|t| !t.contains(&peer));
+                            if untrusted {
+                                boing_telemetry::component_warn(
+                                    "boing_p2p::swarm",
+                                    "p2p",
+                                    "block_sync_untrusted_response",
+                                    format!("dropped block-sync response from untrusted peer {peer}"),
+                                );
+                            } else if let Some(block) = response.0 {
                                 let _ = event_tx.send(P2pEvent::BlockFetched(block));
                             } else if sync_warn.allow(Instant::now()) {
                                 // Without this a node whose peer cannot serve a height just sits
@@ -1192,6 +1220,27 @@ impl P2pNode {
         Ok(())
     }
 
+    /// Restrict block-sync (catch-up) to `peers` (libp2p peer ids, base58). An empty list lifts the
+    /// restriction. Requests to other peers are skipped and their responses dropped.
+    ///
+    /// Catch-up blocks are imported without a quorum certificate, so without this any connected
+    /// peer can answer a sync request with a fabricated (but executable) block for the next height.
+    /// Returns the number of valid peer ids applied.
+    pub fn set_sync_trusted_peers<S: AsRef<str>>(&self, peers: &[S]) -> Result<usize, P2pError> {
+        let parsed = parse_peer_ids(peers)?;
+        let n = parsed.len();
+        let set = if parsed.is_empty() {
+            None
+        } else {
+            Some(parsed.into_iter().collect())
+        };
+        if let Some(ref ch) = self.cmd_tx {
+            ch.try_send(Command::SetSyncTrustedPeers(set))
+                .map_err(|e| P2pError::Network(e.to_string()))?;
+        }
+        Ok(n)
+    }
+
     /// Request a block from a peer. Response arrives via P2pEvent::BlockFetched.
     pub fn request_block(
         &self,
@@ -1295,5 +1344,38 @@ mod startup_tests {
             ip_from_multiaddr(&ma),
             Some(IpAddr::V4(std::net::Ipv4Addr::new(203, 0, 113, 9)))
         );
+    }
+}
+
+/// Parse a list of base58 libp2p peer ids (blank entries ignored; any invalid entry is an error so a
+/// typo cannot silently fall back to "sync from anyone").
+pub fn parse_peer_ids<S: AsRef<str>>(peers: &[S]) -> Result<Vec<libp2p::PeerId>, P2pError> {
+    let mut out = Vec::new();
+    for p in peers {
+        let p = p.as_ref().trim();
+        if p.is_empty() {
+            continue;
+        }
+        out.push(
+            p.parse::<libp2p::PeerId>()
+                .map_err(|e| P2pError::Network(format!("invalid peer id {p:?}: {e}")))?,
+        );
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod sync_trust_tests {
+    use super::parse_peer_ids;
+
+    #[test]
+    fn parse_peer_ids_rejects_typos_and_skips_blanks() {
+        let id = libp2p::identity::Keypair::generate_ed25519()
+            .public()
+            .to_peer_id()
+            .to_string();
+        assert_eq!(parse_peer_ids(&[id.as_str(), " ", ""]).unwrap().len(), 1);
+        assert!(parse_peer_ids(&["not-a-peer-id"]).is_err());
+        assert!(parse_peer_ids::<&str>(&[]).unwrap().is_empty());
     }
 }

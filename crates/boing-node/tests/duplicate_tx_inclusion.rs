@@ -9,15 +9,16 @@ use std::collections::HashMap;
 use boing_node::chain::ChainState;
 use boing_node::node::BoingNode;
 use boing_primitives::{
-    AccessList, Account, AccountId, AccountState, Block, ExecutionReceipt, SignedTransaction,
-    Transaction, TransactionPayload,
+    AccessList, Account, AccountId, AccountState, Block, ConsensusVote, ExecutionReceipt,
+    SignedTransaction, Transaction, TransactionPayload,
 };
 use ed25519_dalek::SigningKey;
 use rand::rngs::OsRng;
 
 const FUNDS: u128 = 1_000_000 * boing_primitives::BASE_UNITS_PER_BOING;
 
-/// One validator of a two-validator set (quorum 1, round-robin leaders, like testnet 6913 today).
+/// One validator of a two-validator static set (round-robin leaders). Quorum is 2: both votes are
+/// needed (a lone vote committing let two validators fork), so tests deliver votes by hand.
 fn validator(keys: &[SigningKey], local: usize, genesis: &Block, user: AccountId) -> BoingNode {
     let validators: Vec<AccountId> = keys
         .iter()
@@ -115,16 +116,26 @@ fn tx_committed_by_peer_is_not_reincluded_by_next_leader() {
     nodes[l].submit_transaction(tx.clone()).unwrap();
     nodes[f].submit_transaction(tx.clone()).unwrap();
 
-    // Height 1: leader proposes and commits (quorum 1); the follower imports and commits.
-    nodes[l]
-        .produce_block_if_ready()
-        .expect("leader commits block 1");
-    let b1 = nodes[l].chain.get_block_by_height(1).unwrap();
+    // Height 1: leader proposes and self-votes; the follower votes; both commit once each sees the
+    // other's signed vote (quorum 2 of 2).
+    assert!(
+        nodes[l].produce_block_if_ready().is_none(),
+        "one vote must not commit"
+    );
+    let b1 = nodes[l].pending_commit.as_ref().unwrap().block.clone();
     assert_eq!(b1.transactions.len(), 1);
-    nodes[f]
-        .handle_network_block(&b1)
-        .unwrap()
-        .expect("follower commits block 1");
+    let h1 = b1.hash();
+    assert_eq!(nodes[f].handle_network_block(&b1).unwrap(), None);
+    assert_eq!(
+        nodes[f].on_consensus_vote(ConsensusVote::sign(1, h1, &keys[l])),
+        Some(h1),
+        "follower commits block 1"
+    );
+    assert_eq!(
+        nodes[l].on_consensus_vote(ConsensusVote::sign(1, h1, &keys[f])),
+        Some(h1),
+        "leader commits block 1"
+    );
     assert_eq!(nodes[f].chain.height(), 1);
     assert_eq!(nodes[f].state.get(&user).unwrap().nonce, 1);
     assert!(nodes[f].receipts[&tx_id].success);
@@ -168,7 +179,13 @@ fn catch_up_import_prunes_mempool_too() {
     nodes[l].submit_transaction(t0.clone()).unwrap();
     nodes[f].submit_transaction(t0.clone()).unwrap();
     nodes[f].submit_transaction(t1.clone()).unwrap(); // future nonce: must survive the prune
-    nodes[l].produce_block_if_ready().expect("block 1");
+    assert!(nodes[l].produce_block_if_ready().is_none());
+    let h1 = nodes[l].pending_commit.as_ref().unwrap().block.hash();
+    assert_eq!(
+        nodes[l].on_consensus_vote(ConsensusVote::sign(1, h1, &keys[f])),
+        Some(h1),
+        "block 1"
+    );
     let b1 = nodes[l].chain.get_block_by_height(1).unwrap();
     nodes[f].import_network_block_catchup(&b1).unwrap();
     assert!(!nodes[f].mempool.contains_tx_id(&t0.tx.id()));

@@ -273,4 +273,6 @@ pub enum BlockValidationError {
     InvalidPriorityTips { expected: usize, found: usize },
     #[error("Transaction {index} has an invalid signature: {reason}")]
     InvalidTxSignature { index: usize, reason: String },
+    #[error("Catch-up block names this (sole) validator as proposer but it never voted for it")]
+    ForgedOwnProposal,
 }
