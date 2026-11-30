@@ -1,0 +1,141 @@
+//! Mainnet beta (chain 6914): a node started from the pinned genesis spec gets the locked
+//! allocations in base units, commits the v11-only QA registry at height 0, and refuses to deploy
+//! native CP pool templates v1–v10 while v11 still deploys.
+
+use boing_execution::{
+    constant_product_pool_bytecode_v10, constant_product_pool_bytecode_v11,
+    constant_product_pool_bytecode_v2, constant_product_pool_bytecode_v8,
+};
+use boing_node::mainnet_genesis::{self, MAINNET_GENESIS_JSON};
+use boing_node::network_preset;
+use boing_node::node::BoingNode;
+use boing_primitives::{
+    AccessList, AccountId, SignedTransaction, Transaction, TransactionPayload, BASE_UNITS_PER_BOING,
+};
+use ed25519_dalek::SigningKey;
+
+const MAINNET: u64 = network_preset::BOING_MAINNET_CHAIN_ID;
+
+/// Committed genesis file with the ceremony placeholders filled: validator = `validator_key`,
+/// treasury = `treasury_key`, the rest distinct throwaway ids.
+fn finalized(validator: AccountId, treasury: AccountId) -> mainnet_genesis::MainnetGenesis {
+    let mut v: serde_json::Value = serde_json::from_str(MAINNET_GENESIS_JSON).unwrap();
+    v["validator"] = serde_json::Value::String(hex::encode(validator.0));
+    for (i, a) in v["allocations"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        let id = if a["label"] == "treasury" {
+            treasury
+        } else {
+            AccountId([0x40 + i as u8; 32])
+        };
+        a["account"] = serde_json::Value::String(hex::encode(id.0));
+    }
+    mainnet_genesis::parse_mainnet_genesis(&v.to_string()).unwrap()
+}
+
+fn deploy(
+    node: &mut BoingNode,
+    key: &SigningKey,
+    nonce: u64,
+    bytecode: Vec<u8>,
+) -> Option<boing_primitives::ExecutionReceipt> {
+    let sender = AccountId(key.verifying_key().to_bytes());
+    let tx = Transaction {
+        nonce,
+        sender,
+        payload: TransactionPayload::ContractDeployWithPurpose {
+            bytecode,
+            purpose_category: "dapp".into(),
+            description_hash: None,
+            create2_salt: None,
+        },
+        access_list: AccessList::default(),
+    };
+    let tx = Transaction {
+        access_list: tx.suggested_parallel_access_list(),
+        ..tx
+    };
+    let signed = SignedTransaction::new_for_chain(tx, key, MAINNET);
+    let id = signed.tx.id();
+    if let Err(e) = node.submit_transaction(signed) {
+        eprintln!("admission refused: {e:?}");
+        return None; // refused at admission
+    }
+    node.produce_block_if_ready().expect("block");
+    node.receipts.get(&id).cloned()
+}
+
+#[test]
+fn mainnet_beta_genesis_allocations_and_v11_only_pools() {
+    // Own test binary: the node reads the tx signature policy's chain id from the process env.
+    std::env::set_var("BOING_CHAIN_ID", MAINNET.to_string());
+    let validator_key = SigningKey::from_bytes(&[0x11; 32]);
+    let validator = AccountId(validator_key.verifying_key().to_bytes());
+    let treasury_key = SigningKey::from_bytes(&[0x22; 32]);
+    let treasury = AccountId(treasury_key.verifying_key().to_bytes());
+    let g = finalized(validator, treasury);
+    let preset = mainnet_genesis::mainnet_preset(&g);
+
+    let mut node = BoingNode::with_validators(vec![validator], validator, Some(validator_key));
+    // Same proposer as the node's own genesis block, so only the state is (re)written.
+    network_preset::apply_preset(&mut node, &preset);
+
+    // Locked BN-155 allocations, in base units, sum to the 1B genesis supply.
+    assert_eq!(
+        node.state.get(&treasury).unwrap().balance,
+        200_000_000 * BASE_UNITS_PER_BOING
+    );
+    let total: u128 = g
+        .allocations
+        .iter()
+        .map(|a| node.state.get(&a.account).unwrap().balance)
+        .sum();
+    assert_eq!(
+        total,
+        boing_tokenomics::INITIAL_SUPPLY * BASE_UNITS_PER_BOING
+    );
+    assert!(
+        node.state.get(&validator).is_none(),
+        "validator holds no genesis allocation"
+    );
+
+    // The beta QA registry is committed at genesis.
+    let (reg, _) = boing_execution::canonical_qa_policy(&node.state);
+    assert_eq!(
+        reg.blocklist().len(),
+        10,
+        "v1–v10 pool templates blocklisted"
+    );
+
+    // v1–v10 cannot be deployed; v11 can.
+    let mut nonce = 0;
+    for (label, code) in [
+        ("v2", constant_product_pool_bytecode_v2()),
+        ("v8", constant_product_pool_bytecode_v8()),
+        ("v10", constant_product_pool_bytecode_v10()),
+    ] {
+        match deploy(&mut node, &treasury_key, nonce, code) {
+            None => {}
+            Some(r) => {
+                eprintln!("{label}: {r:?}");
+                assert!(
+                    !r.success,
+                    "{label} pool must not deploy on mainnet beta: {r:?}"
+                );
+                nonce += 1;
+            }
+        }
+    }
+    let r = deploy(
+        &mut node,
+        &treasury_key,
+        nonce,
+        constant_product_pool_bytecode_v11(),
+    )
+    .expect("v11 admitted");
+    assert!(r.success, "v11 pool deploys: {r:?}");
+}

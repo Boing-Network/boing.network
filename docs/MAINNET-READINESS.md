@@ -1,8 +1,8 @@
 # Mainnet readiness (go / no-go)
 
 **Audience:** Nico / Boing ops  
-**Date:** 2026-11-13  
-**Status:** Working checklist — not a launch calendar  
+**Date:** 2026-11-30 (mainnet beta prep; was 2026-11-13)  
+**Status:** Working checklist — not a launch calendar. Launch path: **mainnet beta without an external audit**, behind the rails in [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md).  
 **Criteria:** Project store `docs/mainnet-launch-criteria.md` (six must-pass gates)  
 **Scorecard (detailed evidence):** Project store `docs/mainnet-readiness-scorecard.md` — keep in sync when this file changes.
 
@@ -14,14 +14,14 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 
 | # | Gate | Score | Blocking? |
 |---|------|-------|-----------|
-| 1 | Protocol trust | **Partial** | Yes — H2/H10/M6 **closed** this pass; still M9/M13 + upgrade owners; H5 origin gate **closed** |
-| 2 | Economic finality | **Fail** | Yes — BN-155 open items (genesis pie, vesting, fee path, emission floor, year-1 block emission) |
-| 3 | Operational readiness | **Partial** | Yes — ops pack drafted; live keys / named on-call / scheduled freeze / alerts / multi-validator still open; testnet ops strong |
+| 1 | Protocol trust | **Pass for beta** (rails) | Open consensus findings C1/C2/H1/H3 contained by single-validator rails (enforced at node startup); M9 accepted as best-effort; halt/upgrade owner named. Not a pass for multi-validator |
+| 2 | Economic finality | **Pass** | BN-155 locked 2026-11-30; genesis spec pinned in `crates/boing-node/config/genesis.mainnet-6914.json` (accounts filled at the key ceremony) |
+| 3 | Operational readiness | **Partial** | Yes — configs, probe and runbook shipped; still needs the key ceremony, a named on-call roster and a scheduled freeze (Nico) |
 | 4 | Thin product path | **Partial** | Soft — Express / Finance / Observer / network live on **testnet**; mainnet RPC intentionally unset |
 | 5 | Bootstrap plan | **Partial** | Soft — bridge live; Chainquiry live; mainnet liquidity / incentives undecided |
 | 6 | Legal / reputational | **Partial** (note only) | Nico comfort + any counsel review — agents do not invent legal advice |
 
-**Overall:** **No-go** for mainnet until gates **1–3** are green (or residuals explicitly accepted in writing) **and** BN-155 locks genesis-touching economics.
+**Overall:** **No-go until gate 3's three human steps are done** (key ceremony, on-call roster, freeze window). Gates 1–2 are green **for the beta only**; residuals are accepted in writing in the runbook §1 and §9.
 
 ---
 
@@ -35,8 +35,8 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 - [x] Stake-mode **liveness evidence** tx (H2) shipped activation-gated ([LIVENESS-SLASH-ACTIVATION.md](LIVENESS-SLASH-ACTIVATION.md)) — Closed 2026-11-12
 - [x] Second validator / dual-proposer soak (H10) — not BFT HA (`n ≥ 4`); see [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) — Closed 2026-11-12
 - [x] M6 Blake3 / governance **deferred past genesis** (null heights; owner Nico) ([BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md)) — Closed 2026-11-12
-- [ ] M9 ACL-in-SMT accepted as best-effort privacy **or** designed
-- [ ] Upgrade / emergency path named (halt owners, client pin versions) for **mainnet** specifically
+- [x] M9 ACL-in-SMT accepted as best-effort privacy (Nico, 2026-11-30; disclosed in the launch post, runbook §9)
+- [x] Upgrade / emergency path named for mainnet: Nico is halt/upgrade owner, backup to be named before the freeze (runbook §6)
 
 ### Residual risk list (intentional / open)
 
@@ -61,19 +61,21 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 - **1B BOING** genesis base / `INITIAL_SUPPLY`
 - **Uncapped** ongoing emissions after genesis (BN-155 supply ceiling decision — shipped)
 
-### Still open (BN-155 — Nico)
+### Locked 2026-11-30 (BN-155, Nico)
 
-1. Genesis pie (55/30/15 vs 50/20/15/15 + Team)
-2. Team % / equal Nico–partner split / cliff & vesting
-3. Community sub-pots (quest / bounty / grants)
-4. Mainnet day-one fee path (treasury-default gas vs schedule to 80/20)
-5. Emission floor (1% vs fee-triggered 0%)
-6. Year-1 absolute BOING/block + decay constants
-7. Incentivized-testnet framing vs ≥2 validators
-8. Bug-bounty intake + severity table
-9. Rules-page / claim-language review before any “rewards live”
+1. Genesis pie **50 / 20 / 15 / 15**: staking reserve / treasury / community / team
+2. Team **15%**, equal Nico–partner split, 12-month cliff then 36 months linear (custody-enforced tranches until an on-chain vesting contract)
+3. Community sub-pots: quests **6%**, bug bounty **3%**, grants **6%**
+4. Day-one fee path: **100% of gas to the treasury**; revisit 80/20 once there is more than one validator
+5. Emission floor **1%**
+6. Year-1 **8%** of the 1B base (≈5.07 BOING per block at 2 s, 70% ≈3.55 to the proposer), decay **0.85**/year (the shipped `boing-tokenomics` constants)
+7. Bug-bounty intake: GitHub Security Advisories, paid from the 3% pot; tiers per the internal review, amounts still Nico's
 
-**Agents must not invent these numbers.**
+### Still open
+
+- Incentivized-testnet framing vs ≥2 validators
+- Rules-page / claim-language review before any “rewards live”
+- Bounty payout amounts per tier
 
 ---
 
@@ -102,8 +104,8 @@ Checklists only; **not executed**. Do **not** rotate live testnet secrets or ena
 
 - [ ] Mainnet validator / treasury / operator **keys** generated, backed up offline, never in git (ceremony checklist ready; date / custodians = **Nico**)
 - [ ] Named **on-call** + week-1 incident channel (template ready; create Discord/Slack + name roster = **Nico**)
-- [ ] External monitoring/alerts (height stall, gateway health, Free Worker 1027 cliff)
-- [ ] Mainnet RPC hostname + Access/gate plan (mirror testnet pattern; do **not** enable Workers Paid from this checklist)
+- [x] External monitoring/alerts: `.github/workflows/mainnet-beta-probe.yml` (gateway health / 1027 cliff, `boing_health`, rail drift, height regression). Quiet-chain stall needs a daily manual canary in week 1 (runbook §5)
+- [x] Mainnet RPC hostname + gate plan: `https://rpc.boing.network/` via the gateway's `--env mainnet`, origin gate as on testnet; validator + hot standby Fly configs (`fly.mainnet-1.toml`, `fly.mainnet-standby.toml`)
 - [x] Second testnet validator path executed (H10 closed 2026-11-12; still not BFT HA) ([SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md))
 - [ ] Freeze window **scheduled and executed** (procedure below + store freeze doc; calendar = **Nico**)
 
@@ -167,6 +169,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' -A boing-sdk/json-rpc -X POST https://
 ---
 
 ## Related docs
+
+- [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) — rails, key ceremony, infra, halt/cutover, launch-day sequence, bounty
 
 - [RUNBOOK.md](RUNBOOK.md) — node ops, monitoring, incidents  
 - [FLY-IO.md](FLY-IO.md) — hosted testnet + origin gate  

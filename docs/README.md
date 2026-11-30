@@ -131,6 +131,7 @@ PDFs on the site (`website/public/pdfs/`) are built with `npm run build:pdfs` in
 | [FLY-IO.md](FLY-IO.md) | Hosted Fly `boing-testnet-1` + public RPC Worker + **upgrade checklist** |
 | [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) | H10 — companion / dual / 4-validator path; do not claim HA at n=1 |
 | [MAINNET-READINESS.md](MAINNET-READINESS.md) | In-repo go/no-go + residual checklist (pair with Project scorecard) |
+| [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) | Mainnet beta (6914): rails, key ceremony, infra, halt / cutover, launch-day sequence, bug bounty |
 | [DEVNET-OPERATOR-NATIVE-AMM.md](DEVNET-OPERATOR-NATIVE-AMM.md) | Self-hosted RPC + deploy native DEX stack |
 | [NETWORKS-API.md](NETWORKS-API.md) | Public node listing API: `/api/networks`, `meta` fields, D1 refresh |
 | [TESTNET.md](TESTNET.md) §7 | Validator + full node on two Windows PCs |

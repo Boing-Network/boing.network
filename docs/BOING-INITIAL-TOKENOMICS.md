@@ -1,12 +1,26 @@
 # BOING — Initial Tokenomics (draft)
 
-**Status:** planning draft for mainnet design and a future **incentivized testnet**.  
+**Status:** mainnet genesis economics **locked 2026-11-30 (BN-155)** — see § 0. Incentivized-testnet sections remain a planning draft.  
 **Not an offer.** Percentages marked **Proposed** are working numbers for discussion. Items marked **Undecided** need Nico + partner lock-in.  
 **No TGE / mainnet launch date** is asserted here.
 
 **Audience:** founders, partners, operators writing rules pages. Everyday readers: [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md](BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md).
 
 **Cross-links:** [BOING-BLOCKCHAIN-DESIGN-PLAN.md](BOING-BLOCKCHAIN-DESIGN-PLAN.md) § Tokenomics · [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) · [TESTNET.md](TESTNET.md) Part 3 · crate [`boing-tokenomics`](../crates/boing-tokenomics/src/lib.rs).
+
+---
+
+## 0. Locked for mainnet beta genesis (2026-11-30)
+
+| Item | Locked value | Where it lives |
+|------|--------------|----------------|
+| Genesis split | 50% staking reserve · 20% treasury · 15% community · 15% team | `crates/boing-node/config/genesis.mainnet-6914.json` |
+| Community sub-pots | 6% quests · 3% bug bounty · 6% grants | same file |
+| Team | 15%, equal Nico / partner split, 12-month cliff then 36 months linear; three tranche accounts per person spendable after months 24 / 36 / 48 (custody-enforced until an on-chain vesting contract) | same file + [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §2 |
+| Fee path | 100% of gas to the protocol treasury on day one | `NetworkFeePolicy::micro_fee_default()` in the mainnet preset |
+| Emissions | 8% year-1 of the 1B base, 0.85 yearly decay, 1% floor, 70% to the proposer | `boing-tokenomics` constants |
+
+Block emissions are paid per produced block and blocks are produced only when there are transactions, so realised issuance is below the headline rate until blocks fill. The sections below keep their original wording for history; where they say **Proposed** or **Undecided** for the items above, § 0 wins.
 
 ---
 

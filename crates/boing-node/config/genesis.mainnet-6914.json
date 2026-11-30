@@ -1,0 +1,19 @@
+{
+  "chain_id": 6914,
+  "name": "Boing mainnet beta",
+  "economics": "BN-155 locked 2026-11-30: 50% staking reserve / 20% treasury / 15% community (6 quests, 3 bug bounty, 6 grants) / 15% team (equal split, 12-month cliff then 36 months linear; tranche accounts below). Gas 100% to treasury; emission 8% year-1 of the 1B base, 0.85 decay, 1% floor, 70% to proposer.",
+  "validator": "CEREMONY:validator",
+  "allocations": [
+    { "label": "staking_reserve", "account": "CEREMONY:staking_reserve", "boing": 500000000 },
+    { "label": "treasury", "account": "CEREMONY:treasury", "boing": 200000000 },
+    { "label": "community_quests", "account": "CEREMONY:community_quests", "boing": 60000000 },
+    { "label": "community_bug_bounty", "account": "CEREMONY:community_bug_bounty", "boing": 30000000 },
+    { "label": "community_grants", "account": "CEREMONY:community_grants", "boing": 60000000 },
+    { "label": "team_nico_vest_m24", "account": "CEREMONY:team_nico_vest_m24", "boing": 25000000 },
+    { "label": "team_nico_vest_m36", "account": "CEREMONY:team_nico_vest_m36", "boing": 25000000 },
+    { "label": "team_nico_vest_m48", "account": "CEREMONY:team_nico_vest_m48", "boing": 25000000 },
+    { "label": "team_partner_vest_m24", "account": "CEREMONY:team_partner_vest_m24", "boing": 25000000 },
+    { "label": "team_partner_vest_m36", "account": "CEREMONY:team_partner_vest_m36", "boing": 25000000 },
+    { "label": "team_partner_vest_m48", "account": "CEREMONY:team_partner_vest_m48", "boing": 25000000 }
+  ]
+}

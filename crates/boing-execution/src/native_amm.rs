@@ -2663,6 +2663,66 @@ mod protocol_high_qa_blocklist_tests {
     use super::*;
     use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
 
+    /// Mainnet beta registry (committed at chain 6914 genesis) blocklists every pool template except
+    /// v11 (security review 2026-11: C3, L3, M2 rails).
+    #[test]
+    fn mainnet_beta_qa_registry_allows_only_pool_v11() {
+        let json = include_str!("../../boing-node/config/qa_registry.mainnet-beta.json");
+        let reg: RuleRegistry = serde_json::from_str(json).expect("mainnet beta qa registry json");
+        reg.validate().expect("valid");
+        assert_eq!(reg.blocklist().len(), 10);
+        let canonical: RuleRegistry = serde_json::from_str(include_str!(
+            "../../../docs/config/qa_registry.canonical.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            &reg.blocklist()[..7],
+            canonical.blocklist(),
+            "superset of canonical"
+        );
+        for (label, code) in [
+            ("v1", constant_product_pool_bytecode()),
+            ("v2", constant_product_pool_bytecode_v2()),
+            ("v3", constant_product_pool_bytecode_v3()),
+            ("v4", constant_product_pool_bytecode_v4()),
+            ("v5", constant_product_pool_bytecode_v5()),
+            ("v6", constant_product_pool_bytecode_v6()),
+            ("v7", constant_product_pool_bytecode_v7()),
+            (
+                "v8",
+                crate::native_amm_v8::constant_product_pool_bytecode_v8(),
+            ),
+            (
+                "v9",
+                crate::native_amm_v8::constant_product_pool_bytecode_v9(),
+            ),
+            (
+                "v10",
+                crate::native_amm_v8::constant_product_pool_bytecode_v10(),
+            ),
+        ] {
+            let r = check_contract_deploy_full(&code, Some("dapp"), None, &reg);
+            assert!(
+                matches!(r, QaResult::Reject(_)),
+                "{label} must be rejected, got {r:?}"
+            );
+        }
+        let v11 = crate::native_amm_v8::constant_product_pool_bytecode_v11();
+        // Apps check pools against this hash (`boing-sdk/src/mainnetBeta.ts`); keep them in sync.
+        let mut h = boing_primitives::hasher();
+        h.update(&v11);
+        let v11_hash = format!("0x{}", hex::encode(h.finalize().as_bytes()));
+        assert!(
+            include_str!("../../../boing-sdk/src/mainnetBeta.ts").contains(&v11_hash),
+            "MAINNET_BETA_POOL_V11_CODE_HASH must be {v11_hash}"
+        );
+        let r = check_contract_deploy_full(&v11, Some("dapp"), None, &reg);
+        assert!(
+            matches!(r, QaResult::Allow | QaResult::Unsure),
+            "v11 must remain deployable, got {r:?}"
+        );
+    }
+
     /// Canonical registry blocklists ledger-only pool v1–v7 (audit H7).
     #[test]
     fn canonical_qa_registry_blocklists_legacy_pool_templates() {

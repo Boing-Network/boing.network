@@ -2496,6 +2496,9 @@ impl BoingNode {
                 },
             });
         }
+        if let Some(reg) = &spec.qa_registry_json {
+            state.qa_policy_mut().registry_json = Some(reg.clone());
+        }
         self.state = state;
         if let Some(p) = &self.persistence {
             if changed {
