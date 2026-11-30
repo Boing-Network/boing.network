@@ -2157,6 +2157,31 @@ mod abuse_limit_tests {
     }
 
     #[test]
+    fn suggested_gas_limit_adds_headroom_and_caps() {
+        use boing_primitives::{AccountId, TransactionPayload};
+        let call = TransactionPayload::ContractCall {
+            contract: AccountId([1; 32]),
+            calldata: vec![],
+        };
+        assert_eq!(
+            super::suggested_gas_limit(&call, 270_000, 10_000_000),
+            Some(347_500)
+        );
+        assert_eq!(
+            super::suggested_gas_limit(&call, 9_900_000, 10_000_000),
+            Some(10_000_000)
+        );
+        let transfer = TransactionPayload::Transfer {
+            to: AccountId([2; 32]),
+            amount: 1,
+        };
+        assert_eq!(
+            super::suggested_gas_limit(&transfer, 21_000, 10_000_000),
+            None
+        );
+    }
+
+    #[test]
     fn chain_metadata_matches_node_constants() {
         let meta: serde_json::Value =
             serde_json::from_str(include_str!("../../../docs/chain-metadata.json"))
@@ -2185,6 +2210,13 @@ mod abuse_limit_tests {
                 .unwrap()
                 .as_bytes(),
             boing_primitives::TX_SIGNING_DOMAIN_PRIORITY
+        );
+        assert_eq!(
+            meta["signing"]["gas_limit_signing_domain"]
+                .as_str()
+                .unwrap()
+                .as_bytes(),
+            boing_primitives::TX_SIGNING_DOMAIN_GAS
         );
         assert_eq!(
             meta["signing"]["tx_signing_domain"]
