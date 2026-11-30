@@ -49,6 +49,13 @@ pub fn validate_and_execute_block(
             found: block.priority_tips.len(),
         });
     }
+    if !block.gas_limits.is_empty() && block.gas_limits.len() != block.transactions.len() {
+        return Err(BlockValidationError::ExecutionFailed(format!(
+            "gas_limits length {} != txs length {}",
+            block.gas_limits.len(),
+            block.transactions.len()
+        )));
+    }
 
     // 2. Proposer in validator set and is the round leader for this height
     if !validator_set.contains(&block.header.proposer) {
@@ -67,13 +74,14 @@ pub fn validate_and_execute_block(
     state.set_slash_appeal_resolvers(Some(validator_set.to_vec()));
     let tips = &block.priority_tips;
     let (_gas, receipts) = executor
-        .execute_block_with_tips(
+        .execute_block_full(
             block.header.height,
             block.header.timestamp,
             &block.transactions,
             &mut state,
             block.header.proposer,
             tips,
+            &block.gas_limits,
         )
         .map_err(|e| BlockValidationError::ExecutionFailed(e.to_string()))?;
 
@@ -161,12 +169,12 @@ pub fn verify_block_tx_signatures(
     );
     for (index, (tx, sig)) in block.transactions.iter().zip(&block.signatures).enumerate() {
         let tip = block.priority_tip_at(index);
-        boing_primitives::verify_signature_with_tip(tx, sig, &tx.sender, policy, tip).map_err(
-            |e| BlockValidationError::InvalidTxSignature {
+        let gas_limit = block.gas_limit_at(index);
+        boing_primitives::verify_signature_full(tx, sig, &tx.sender, policy, tip, gas_limit)
+            .map_err(|e| BlockValidationError::InvalidTxSignature {
                 index,
                 reason: e.to_string(),
-            },
-        )?;
+            })?;
     }
     Ok(())
 }

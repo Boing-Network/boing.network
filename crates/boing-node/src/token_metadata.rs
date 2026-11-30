@@ -599,6 +599,7 @@ mod tests {
             transactions: vec![d_named, d_unnamed, d_plain, d_custom, d_wboing, d_failed],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         };
         chain.append(b1).unwrap();
 
@@ -621,6 +622,7 @@ mod tests {
             transactions: vec![m1, m2, m3],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         };
         chain.append(b2).unwrap();
 

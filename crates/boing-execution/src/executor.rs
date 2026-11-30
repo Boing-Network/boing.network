@@ -296,6 +296,45 @@ impl BlockExecutor {
         fee_recipient: AccountId,
         priority_tips: &[u128],
     ) -> Result<(u64, Vec<ExecutionReceipt>), ExecutionError> {
+        self.execute_block_full(
+            block_height,
+            block_timestamp,
+            txs,
+            state,
+            fee_recipient,
+            priority_tips,
+            &[],
+        )
+    }
+
+    /// Like [`Self::execute_block_with_tips`], with per-tx declared gas limits (empty = none; `0`
+    /// = the network's per-call default). A declared limit caps the gas a VM tx (contract call,
+    /// batch, deploy) may use, and the up-front VM fee check reserves only that much. Only valid
+    /// where the up-front VM gas rule is active; elsewhere a non-zero limit fails the block.
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute_block_full(
+        &self,
+        block_height: u64,
+        block_timestamp: u64,
+        txs: &[Transaction],
+        state: &mut StateStore,
+        fee_recipient: AccountId,
+        priority_tips: &[u128],
+        gas_limits: &[u64],
+    ) -> Result<(u64, Vec<ExecutionReceipt>), ExecutionError> {
+        if !gas_limits.is_empty() && gas_limits.len() != txs.len() {
+            return Err(ExecutionError::ConflictDetected(format!(
+                "gas_limits length {} != txs length {}",
+                gas_limits.len(),
+                txs.len()
+            )));
+        }
+        if gas_limits.iter().any(|&g| g != 0) && !self.vm_gas_upfront_active(block_height) {
+            return Err(ExecutionError::ConflictDetected(
+                "declared gas limits are not active at this height".into(),
+            ));
+        }
+        let gas_limit_at = |i: usize| gas_limits.get(i).copied().unwrap_or(0);
         if !priority_tips.is_empty() && priority_tips.len() != txs.len() {
             return Err(ExecutionError::ConflictDetected(format!(
                 "priority_tips length {} != txs length {}",
@@ -479,6 +518,7 @@ impl BlockExecutor {
                             state,
                             tx,
                             vm.call_gas_limit(),
+                            gas_limit_at(idx),
                             tip_at(idx),
                             &fee_policy,
                             denom,
@@ -497,8 +537,12 @@ impl BlockExecutor {
                             continue;
                         }
                     }
-                    let (result, vm_failed_gas) =
-                        vm.execute_with_context_metered(tx, state, exec_ctx);
+                    let (result, vm_failed_gas) = vm.execute_with_context_metered_limit(
+                        tx,
+                        state,
+                        exec_ctx,
+                        gas_limit_at(idx),
+                    );
                     // Gas a failing tx is charged for: the transfer floor, or (VM-2) the VM work it did.
                     let failed_gas = |work: u64| {
                         if vm_gas_upfront {
@@ -621,11 +665,12 @@ fn upfront_vm_fee_shortfall(
     state: &StateStore,
     tx: &Transaction,
     call_gas_limit: u64,
+    gas_limit: u64,
     tip: u128,
     policy: &NetworkFeePolicy,
     denom: Denomination,
 ) -> Option<String> {
-    let max_gas = crate::vm::max_vm_gas_with(&tx.payload, call_gas_limit)?;
+    let max_gas = crate::vm::max_vm_gas_declared(&tx.payload, call_gas_limit, gas_limit)?;
     let sender = state.get(&tx.sender)?;
     if sender.nonce != tx.nonce {
         return None;

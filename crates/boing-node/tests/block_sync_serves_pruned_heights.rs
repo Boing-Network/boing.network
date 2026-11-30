@@ -37,6 +37,7 @@ fn provider_falls_back_to_disk_for_heights_outside_memory_window() {
             transactions: vec![],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         };
         parent = block.hash();
         persistence.save_block(&block).unwrap();

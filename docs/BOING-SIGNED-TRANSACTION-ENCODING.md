@@ -121,9 +121,10 @@ Serde uses `serialize_bytes` for the inner 64-byte array. In bincode this become
 
 1. Full `Transaction` encoding  
 2. `Signature` encoding (length-prefixed 64 bytes)
-3. `priority_tip: u128` (16 bytes LE) - **present only when non-zero** (`skip_serializing_if`). An untipped tx therefore has the historical byte layout (1 + 2 only), and a tipped tx has exactly 16 extra trailing bytes.
+3. `priority_tip: u128` (16 bytes LE) - **present when the tip or the gas limit is non-zero**. An untipped tx without a gas limit therefore has the historical byte layout (1 + 2 only), and a tipped tx has exactly 16 extra trailing bytes.
+4. `gas_limit: u64` (8 bytes LE) - declared per-tx gas limit, **present only when non-zero** (then the tip is always written, even when `0`). See [Declared gas limit](#declared-gas-limit-boing_tx_gas).
 
-Because the trailing field is conditional, **always decode untrusted bytes with `SignedTransaction::from_bincode`** (Rust), which accepts both layouts. Raw `bincode::deserialize::<SignedTransaction>` rejects the untipped layout. JSON uses the field name `priority_tip` (decimal), omitted when `0`.
+Because the trailing field is conditional, **always decode untrusted bytes with `SignedTransaction::from_bincode`** (Rust), which accepts all three layouts (exact-length decoding, so the layouts cannot be confused). Raw `bincode::deserialize::<SignedTransaction>` rejects the untipped layout. JSON uses the field names `priority_tip` (decimal) and `gas_limit`, each omitted when `0`.
 
 ---
 
@@ -194,6 +195,39 @@ BLAKE3( "BOING_TX_PRIORITY"      (17 ASCII bytes)
 
 With `priority_tip == 0` the v2 hash above is used unchanged, so existing wallets keep working. Tips are **not** supported on the legacy (domain-less) path. Rust: `signable_transaction_hash_with_tip`, `SignedTransaction::new_for_chain_with_tip`. Economics: [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md).
 
+### Declared gas limit (`BOING_TX_GAS`)
+
+A VM tx (contract call, contract call with value, deploy, batch) may declare `gas_limit > 0`: the
+most gas it may use **in total**, still capped by the network's per-call budget. The sender then only
+needs the fee for `min(gas_limit, network maximum)` in its balance for the up-front VM fee check
+(mainnet: from genesis), instead of the fee for the whole budget (10M or 40M gas, 0.1 or 0.4 BOING at
+the micro fee). Going over the limit fails the tx with `OutOfGas`, charged for the gas it used, like
+any out-of-gas tx. Wallets get a value from `boing_simulateTransaction` (`suggested_gas_limit`).
+
+The signature commits to it:
+
+```text
+BLAKE3( "BOING_TX_GAS"           (12 ASCII bytes)
+     || chain_id_le_8_bytes
+     || nonce_le_8_bytes
+     || sender_32_bytes
+     || bincode(payload)
+     || bincode(access_list)
+     || priority_tip_le_16_bytes   (always, 0 when untipped)
+     || gas_limit_le_8_bytes )
+```
+
+With `gas_limit == 0` the tip / v2 hash above is used unchanged. Rules:
+
+- Chain-bound signatures only (no legacy path).
+- Only VM payloads: nodes refuse a non-zero limit on any other tx at submit.
+- Only where the up-front VM gas rule is active (`vm_gas_upfront_from`: mainnet genesis; not on
+  testnet 6913 yet). Before it, nodes refuse such txs at submit and blocks carrying a non-zero limit
+  fail execution.
+
+Rust: `signable_transaction_hash_full`, `SignedTransaction::new_for_chain_full`. SDK:
+`withGasLimit`, `estimateGasLimit`, `withEstimatedGasLimit`.
+
 ### Signatures in blocks (security review #16)
 
 `Block` is `{ header, transactions, signatures }`. `signatures[i]` is the sender's `Signature` over
@@ -208,7 +242,7 @@ When `signatures` is empty the field is omitted, so historical blocks keep their
 and CBOR encodings. Decoders accept both the historical `(header, transactions)` bincode layout and
 the new one (`Block::from_bincode`).
 
-Blocks may also carry `priority_tips: Vec<u128>` (same order as `transactions`; omitted when empty, otherwise its length must equal `transactions.len()`). It is appended after `signatures` and is not part of the header or block hash. Because both trailing fields are conditional, **always decode blocks with `Block::from_bincode`**, never a plain bincode deserialize. JSON (`boing_getBlockByHeight`) shows `signatures` as an array
+Blocks may also carry `priority_tips: Vec<u128>` (same order as `transactions`; omitted when empty, otherwise its length must equal `transactions.len()`). It is appended after `signatures` and is not part of the header or block hash. Likewise `gas_limits: Vec<u64>` (declared gas limits, same order; omitted when all are zero) follows `priority_tips` (written as an empty vector when there are no tips but there are gas limits). Importers verify each signature against its tip and gas limit, so a proposer cannot change either. Because the trailing fields are conditional, **always decode blocks with `Block::from_bincode`**, never a plain bincode deserialize. JSON (`boing_getBlockByHeight`) shows `signatures` as an array
 of 64-number arrays.
 
 ### Validator registration proof v2 (security review #14)
@@ -236,7 +270,7 @@ The example uses a **fixed** `SigningKey::from_bytes` test seed so `SignableHash
 
 ### Tipped-digest golden vectors (`docs/fixtures/tx-signing-golden-vectors.json`)
 
-A machine-readable fixture covers the v2 digest (tip 0), the tipped `BOING_TX_PRIORITY` digest (tip 1, tip 1e12, tip `u128::MAX`), chain-id separation (6913 vs 6914) and a non-empty access list. Each vector lists the full `preimage_hex`, `signing_digest_hex`, the deterministic Ed25519 `signature_hex` (seed `signer_seed_hex`) and the complete `signed_tx_bincode_hex`. `u64`/`u128` values are decimal strings.
+A machine-readable fixture covers the v2 digest (tip 0), the tipped `BOING_TX_PRIORITY` digest (tip 1, tip 1e12, tip `u128::MAX`), the `BOING_TX_GAS` digest (gas limit 300k with tip 0 and tip 5), chain-id separation (6913 vs 6914) and a non-empty access list. Each vector lists the full `preimage_hex`, `signing_digest_hex`, the deterministic Ed25519 `signature_hex` (seed `signer_seed_hex`) and the complete `signed_tx_bincode_hex`. `u64`/`u128` values are decimal strings.
 
 - Generated and enforced by `crates/boing-primitives/tests/tx_signing_golden.rs` (fails if the fixture is stale; regenerate intentionally with `BOING_UPDATE_GOLDEN=1 cargo test -p boing-primitives --test tx_signing_golden`).
 - Consumed by `boing-sdk/tests/txSigningGolden.test.ts`.

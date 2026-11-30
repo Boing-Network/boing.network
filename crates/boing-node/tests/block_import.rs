@@ -52,6 +52,7 @@ fn test_chains_to() {
         transactions: vec![],
         signatures: vec![],
         priority_tips: vec![],
+        gas_limits: Vec::new(),
     };
     assert!(chains_to(&block, chain.latest_hash(), chain.height()));
     assert!(!chains_to(&block, chain.latest_hash(), chain.height() + 1));
@@ -110,6 +111,7 @@ fn test_validate_and_execute_block() {
         },
         signatures: sigs(&txs),
         priority_tips: vec![],
+        gas_limits: Vec::new(),
         transactions: txs,
     };
 
@@ -190,6 +192,7 @@ fn test_import_block() {
         },
         signatures: sigs(&txs),
         priority_tips: vec![],
+        gas_limits: Vec::new(),
         transactions: txs,
     };
 
@@ -232,6 +235,7 @@ fn reject_block_timestamp_before_parent() {
         },
         signatures: vec![],
         priority_tips: vec![],
+        gas_limits: Vec::new(),
         transactions: vec![],
     };
     match validate_and_execute_block(&block, &parent, &[proposer], proposer, &exec, 5) {
@@ -274,6 +278,7 @@ fn reject_block_timestamp_too_far_in_future() {
         },
         signatures: vec![],
         priority_tips: vec![],
+        gas_limits: Vec::new(),
         transactions: vec![],
     };
     match validate_and_execute_block(&block, &parent, &[proposer], proposer, &exec, 0) {

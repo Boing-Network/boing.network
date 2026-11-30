@@ -596,6 +596,8 @@ export {
   signableTransactionHash,
   signableTransactionHashV2,
   signableTransactionHashWithTip,
+  signableTransactionHashFull,
+  TX_SIGNING_DOMAIN_GAS,
   TX_SIGNING_DOMAIN_PRIORITY,
   TX_SIGNING_DOMAIN_V2,
   transactionIdFromSignedTransactionHex,
@@ -624,6 +626,10 @@ export {
   configureSigningFromNode,
   signingHashFor,
   withPriorityTip,
+  withGasLimit,
+  payloadRunsVm,
+  estimateGasLimit,
+  withEstimatedGasLimit,
 } from './transactionBuilder.js';
 export {
   GAS_PRICE_BASE_UNITS,

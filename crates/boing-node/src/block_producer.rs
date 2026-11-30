@@ -159,6 +159,12 @@ impl BlockProducer {
         } else {
             Vec::new()
         };
+        let gas_limits: Vec<u64> = signed_txs.iter().map(|s| s.gas_limit).collect();
+        let gas_limits_field: Vec<u64> = if gas_limits.iter().any(|&g| g != 0) {
+            gas_limits.clone()
+        } else {
+            Vec::new()
+        };
 
         // Prefer wall-clock, but never emit a timestamp ≤ parent (issue #61 item 15). On clock
         // failure, advance from the parent rather than silently using the Unix epoch (0).
@@ -176,13 +182,14 @@ impl BlockProducer {
         let checkpoint = state.checkpoint();
         // Phase 14: pin consensus validators for ResolveSlashAppeal (not committed).
         state.set_slash_appeal_resolvers(Some(consensus.validators().to_vec()));
-        let receipts = match executor.execute_block_with_tips(
+        let receipts = match executor.execute_block_full(
             height,
             block_timestamp,
             &txs,
             state,
             self.proposer,
             &priority_tips,
+            &gas_limits_field,
         ) {
             Ok((_gas, r)) => r,
             Err(e) => {
@@ -257,6 +264,7 @@ impl BlockProducer {
             transactions: txs,
             signatures,
             priority_tips: priority_tips_field,
+            gas_limits: gas_limits_field,
         };
 
         let new_state = state.snapshot();

@@ -1112,7 +1112,7 @@ pub struct BlockHeader {
 }
 
 /// Block — header + transactions (+ the transactions' signatures from the block-signature activation).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Block {
     pub header: BlockHeader,
     pub transactions: Vec<Transaction>,
@@ -1128,6 +1128,54 @@ pub struct Block {
     /// Not part of the header or block hash; verified with signatures on import.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub priority_tips: Vec<u128>,
+    /// Optional declared gas limits, same order as `transactions` (`0` = network default). Empty
+    /// means none declared. When non-empty, `signatures` and `priority_tips` are written before it
+    /// even if empty, so every layout is told apart by exact length in [`Block::from_bincode`].
+    /// Not part of the header or block hash; bound into each tx signature and verified on import.
+    #[serde(default)]
+    pub gas_limits: Vec<u64>,
+}
+
+impl Serialize for Block {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let with_gas = !self.gas_limits.is_empty();
+        let with_sigs = with_gas || !self.signatures.is_empty();
+        let with_tips = with_gas || !self.priority_tips.is_empty();
+        let n = 2 + usize::from(with_sigs) + usize::from(with_tips) + usize::from(with_gas);
+        let mut st = serializer.serialize_struct("Block", n)?;
+        st.serialize_field("header", &self.header)?;
+        st.serialize_field("transactions", &self.transactions)?;
+        if with_sigs {
+            st.serialize_field("signatures", &self.signatures)?;
+        }
+        if with_tips {
+            st.serialize_field("priority_tips", &self.priority_tips)?;
+        }
+        if with_gas {
+            st.serialize_field("gas_limits", &self.gas_limits)?;
+        }
+        st.end()
+    }
+}
+
+/// Current header + signatures + tips (the pre-gas-limit full layout).
+#[derive(Deserialize)]
+struct BlockWithTips {
+    header: BlockHeader,
+    transactions: Vec<Transaction>,
+    signatures: Vec<crate::signature::Signature>,
+    priority_tips: Vec<u128>,
+}
+
+/// Header without `blobs_root` + signatures + tips + gas limits (mainnet: blobs off).
+#[derive(Deserialize)]
+struct LegacyHeaderBlockWithGas {
+    header: LegacyHeaderNoBlobsRoot,
+    transactions: Vec<Transaction>,
+    signatures: Vec<crate::signature::Signature>,
+    priority_tips: Vec<u128>,
+    gas_limits: Vec<u64>,
 }
 
 #[derive(Deserialize)]
@@ -1200,6 +1248,11 @@ impl Block {
         self.priority_tips.get(index).copied().unwrap_or(0)
     }
 
+    /// Declared gas limit at `index`, or `0` (network default) when the block has none.
+    pub fn gas_limit_at(&self, index: usize) -> u64 {
+        self.gas_limits.get(index).copied().unwrap_or(0)
+    }
+
     fn decode_exact<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Option<T> {
         let mut cur = std::io::Cursor::new(bytes);
         let v = bincode::deserialize_from::<_, T>(&mut cur).ok()?;
@@ -1217,8 +1270,36 @@ impl Block {
     pub fn from_bincode(bytes: &[u8]) -> Result<Block, bincode::Error> {
         // Prefer exact-length layout attempts. Relying on `#[serde(default)]` trailing fields with
         // bincode is unreliable when prior fields used `skip_serializing_if`.
+        let aligned = |b: &Block| {
+            (b.priority_tips.is_empty() || b.priority_tips.len() == b.transactions.len())
+                && (b.gas_limits.is_empty() || b.gas_limits.len() == b.transactions.len())
+        };
         if let Some(b) = Self::decode_exact::<Block>(bytes) {
-            if b.priority_tips.is_empty() || b.priority_tips.len() == b.transactions.len() {
+            if aligned(&b) {
+                return Ok(b);
+            }
+        }
+        if let Some(l) = Self::decode_exact::<LegacyHeaderBlockWithGas>(bytes) {
+            let b = Block {
+                header: l.header.into(),
+                transactions: l.transactions,
+                signatures: l.signatures,
+                priority_tips: l.priority_tips,
+                gas_limits: l.gas_limits,
+            };
+            if aligned(&b) && b.signatures.len() == b.transactions.len() {
+                return Ok(b);
+            }
+        }
+        if let Some(t) = Self::decode_exact::<BlockWithTips>(bytes) {
+            let b = Block {
+                header: t.header,
+                transactions: t.transactions,
+                signatures: t.signatures,
+                priority_tips: t.priority_tips,
+                gas_limits: Vec::new(),
+            };
+            if aligned(&b) {
                 return Ok(b);
             }
         }
@@ -1228,6 +1309,7 @@ impl Block {
                 transactions: w.transactions,
                 signatures: w.signatures,
                 priority_tips: Vec::new(),
+                gas_limits: Vec::new(),
             });
         }
         if let Some(b) = Self::decode_exact::<BlockNoSigs>(bytes) {
@@ -1236,6 +1318,7 @@ impl Block {
                 transactions: b.transactions,
                 signatures: Vec::new(),
                 priority_tips: Vec::new(),
+                gas_limits: Vec::new(),
             });
         }
         if let Some(l) = Self::decode_exact::<LegacyBlockWithSigsAndTips>(bytes) {
@@ -1247,6 +1330,7 @@ impl Block {
                     transactions: l.transactions,
                     signatures: l.signatures,
                     priority_tips: l.priority_tips,
+                    gas_limits: Vec::new(),
                 });
             }
         }
@@ -1256,6 +1340,7 @@ impl Block {
                 transactions: l.transactions,
                 signatures: l.signatures,
                 priority_tips: Vec::new(),
+                gas_limits: Vec::new(),
             });
         }
         if let Some(l) = Self::decode_exact::<LegacyBlockEncoding>(bytes) {
@@ -1264,6 +1349,7 @@ impl Block {
                 transactions: l.transactions,
                 signatures: Vec::new(),
                 priority_tips: Vec::new(),
+                gas_limits: Vec::new(),
             });
         }
         // Fall back to best-effort derived decode for a clearer error.
@@ -1279,6 +1365,9 @@ impl Block {
         if !self.priority_tips.is_empty() && self.priority_tips.len() != self.transactions.len() {
             return None;
         }
+        if !self.gas_limits.is_empty() && self.gas_limits.len() != self.transactions.len() {
+            return None;
+        }
         Some(
             self.transactions
                 .iter()
@@ -1288,6 +1377,7 @@ impl Block {
                     tx: tx.clone(),
                     signature: *sig,
                     priority_tip: self.priority_tip_at(i),
+                    gas_limit: self.gas_limit_at(i),
                 })
                 .collect(),
         )
@@ -1495,6 +1585,7 @@ mod block_encoding_tests {
                 transactions: vec![],
                 signatures: vec![],
                 priority_tips: vec![],
+                gas_limits: Vec::new(),
             }
             .hash(),
             Hash(out)
@@ -1508,6 +1599,7 @@ mod block_encoding_tests {
             transactions: vec![],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         };
         let enc = bincode::serialize(&b).unwrap();
         assert_eq!(Block::from_bincode(&enc).unwrap(), b);
@@ -1594,6 +1686,7 @@ mod block_encoding_tests {
                 transactions: vec![tx.clone()],
                 signatures: vec![Signature([5; 64])],
                 priority_tips: vec![2_066_000_000_000_000],
+                gas_limits: Vec::new(),
             };
             let enc = bincode::serialize(&b).unwrap();
             assert_eq!(
@@ -1601,6 +1694,69 @@ mod block_encoding_tests {
                 b,
                 "blobs_root={blobs_root:?}"
             );
+        }
+    }
+
+    /// Declared gas limits: every combination of tips / gas limits round-trips for both header
+    /// layouts, and the pre-gas-limit encodings are byte-identical to before.
+    #[test]
+    fn gas_limited_block_roundtrips_with_and_without_blobs_root() {
+        let tx = Transaction {
+            nonce: 0,
+            sender: AccountId([2; 32]),
+            payload: TransactionPayload::ContractCall {
+                contract: AccountId([3; 32]),
+                calldata: vec![1, 2, 3],
+            },
+            access_list: AccessList::default(),
+        };
+        for blobs_root in [None, Some(Hash([9; 32]))] {
+            for (tips, gas) in [
+                (vec![], vec![]),
+                (vec![7u128, 0], vec![]),
+                (vec![], vec![300_000u64, 0]),
+                (vec![7u128, 0], vec![0u64, 300_000]),
+            ] {
+                let mut h = header();
+                h.blobs_root = blobs_root;
+                let b = Block {
+                    header: h,
+                    transactions: vec![tx.clone(), tx.clone()],
+                    signatures: vec![Signature([5; 64]), Signature([6; 64])],
+                    priority_tips: tips.clone(),
+                    gas_limits: gas.clone(),
+                };
+                let enc = bincode::serialize(&b).unwrap();
+                let back = Block::from_bincode(&enc).unwrap();
+                // A gas-limited block always writes its (possibly empty) tip vector.
+                assert_eq!(
+                    back, b,
+                    "blobs_root={blobs_root:?} tips={tips:?} gas={gas:?}"
+                );
+                let json: Block =
+                    serde_json::from_str(&serde_json::to_string(&b).unwrap()).unwrap();
+                assert_eq!(json, b);
+                if gas.is_empty() {
+                    #[derive(Serialize)]
+                    struct Before<'a> {
+                        header: &'a BlockHeader,
+                        transactions: &'a Vec<Transaction>,
+                        signatures: &'a Vec<Signature>,
+                        #[serde(skip_serializing_if = "Vec::is_empty")]
+                        priority_tips: &'a Vec<u128>,
+                    }
+                    let before = bincode::serialize(&Before {
+                        header: &b.header,
+                        transactions: &b.transactions,
+                        signatures: &b.signatures,
+                        priority_tips: &b.priority_tips,
+                    })
+                    .unwrap();
+                    assert_eq!(enc, before, "no-gas encoding unchanged");
+                }
+                let st = back.signed_transactions().unwrap();
+                assert_eq!(st[1].gas_limit, b.gas_limit_at(1));
+            }
         }
     }
 
@@ -1620,6 +1776,7 @@ mod block_encoding_tests {
             transactions: vec![tx],
             signatures: vec![Signature([5; 64])],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         };
         let enc = bincode::serialize(&b).unwrap();
         assert_eq!(Block::from_bincode(&enc).unwrap(), b);

@@ -43,6 +43,7 @@ impl ChainState {
             transactions: vec![],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         }
     }
 
@@ -226,6 +227,7 @@ mod tests {
                 transactions: vec![],
                 signatures: vec![],
                 priority_tips: vec![],
+                gas_limits: Vec::new(),
             };
             parent = block.hash();
             chain.append(block).unwrap();
@@ -269,6 +271,7 @@ mod tests {
             transactions: vec![],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         };
         assert!(chain.append(block).is_ok());
         assert_eq!(chain.height(), 1);

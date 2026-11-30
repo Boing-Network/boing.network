@@ -603,6 +603,7 @@ mod tests {
             transactions: vec![],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         }
     }
 

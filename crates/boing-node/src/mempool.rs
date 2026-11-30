@@ -458,7 +458,13 @@ impl Mempool {
                 };
                 let weight = by_nonce
                     .get(&nonce)
-                    .and_then(|s| boing_execution::max_vm_gas_with(&s.tx.payload, call_gas_limit))
+                    .and_then(|s| {
+                        boing_execution::max_vm_gas_declared(
+                            &s.tx.payload,
+                            call_gas_limit,
+                            s.gas_limit,
+                        )
+                    })
                     .unwrap_or(0);
                 if weight > 0 {
                     let after = vm_gas.saturating_add(weight);
@@ -590,6 +596,8 @@ enum DeployQaMode {
 pub enum MempoolError {
     #[error("Duplicate transaction")]
     Duplicate,
+    #[error("Invalid gas_limit: {0}")]
+    GasLimitInvalid(String),
     #[error("Invalid signature")]
     InvalidSignature,
     #[error("Legacy signature rejected: sign with the chain id (v2 signing domain) after the activation height")]

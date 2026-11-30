@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as ed25519 from '@noble/ed25519';
+import { blake3 } from '@noble/hashes/blake3';
 import {
   encodeAccessList,
+  concatBytes,
   encodeSignedTransaction,
   encodeTransactionPayload,
-  signableTransactionHashWithTip,
+  transactionIdFromSignedTransactionHex,
+  writeU64Le,
+  signableTransactionHashFull,
   type TransactionInput,
   type TransactionPayloadInput,
 } from '../src/bincode.js';
@@ -26,6 +30,7 @@ interface Vector {
   payload: { kind: string; to?: string; amount?: string; contract?: string; calldata?: string };
   access_list: { read: string[]; write: string[] };
   priority_tip: string;
+  gas_limit?: string;
   domain: string;
   payload_bincode_hex: string;
   access_list_bincode_hex: string;
@@ -71,6 +76,7 @@ function txOf(v: Vector): TransactionInput {
       write: v.access_list.write.map((h) => hexToBytes(h)),
     },
     priorityTip: tip,
+    gasLimit: BigInt(v.gas_limit ?? '0'),
   };
 }
 
@@ -81,6 +87,7 @@ describe('tx signing golden vectors (Rust fixture)', () => {
     expect(fixture.vectors.length).toBeGreaterThanOrEqual(5);
     expect(fixture.vectors.some((v) => v.priority_tip === '0')).toBe(true);
     expect(fixture.vectors.some((v) => v.domain === 'BOING_TX_PRIORITY')).toBe(true);
+    expect(fixture.vectors.some((v) => v.domain === 'BOING_TX_GAS')).toBe(true);
   });
 
   for (const v of fixture.vectors) {
@@ -93,7 +100,12 @@ describe('tx signing golden vectors (Rust fixture)', () => {
         bytesToHex(encodeAccessList(tx.accessList.read, tx.accessList.write)).replace(/^0x/, ''),
       ).toBe(v.access_list_bincode_hex);
 
-      const digest = signableTransactionHashWithTip(tx, v.chain_id, BigInt(v.priority_tip));
+      const digest = signableTransactionHashFull(
+        tx,
+        v.chain_id,
+        BigInt(v.priority_tip),
+        BigInt(v.gas_limit ?? '0'),
+      );
       expect(strip(bytesToHex(digest))).toBe(v.signing_digest_hex);
 
       const seed = hexToBytes(fixture.signer_seed_hex);
@@ -103,6 +115,18 @@ describe('tx signing golden vectors (Rust fixture)', () => {
       const sig = await ed25519.signAsync(digest, seed);
       expect(strip(bytesToHex(sig))).toBe(v.signature_hex);
       expect(strip(bytesToHex(encodeSignedTransaction(tx, sig)))).toBe(v.signed_tx_bincode_hex);
+      // tx_id ignores the signature, tip and gas limit trailer.
+      const body = bytesToHex(
+        concatBytes(
+          writeU64Le(tx.nonce),
+          tx.sender,
+          encodeTransactionPayload(tx.payload),
+          encodeAccessList(tx.accessList.read, tx.accessList.write),
+        ),
+      );
+      expect(transactionIdFromSignedTransactionHex(v.signed_tx_bincode_hex)).toBe(
+        bytesToHex(blake3(hexToBytes(body))),
+      );
     });
   }
 

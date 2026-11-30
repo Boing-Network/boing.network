@@ -698,6 +698,24 @@ async fn http_options_root() -> impl IntoResponse {
     )
 }
 
+/// Declared gas limit a wallet should sign for a VM tx that used `gas_used` in simulation: 25% plus
+/// 10k gas of headroom, never above what the network allows for the payload. `None` for txs that
+/// do not run the VM (they must declare no limit).
+pub fn suggested_gas_limit(
+    payload: &TransactionPayload,
+    gas_used: u64,
+    call_gas_limit: u64,
+) -> Option<u64> {
+    let max = boing_execution::max_vm_gas_with(payload, call_gas_limit)?;
+    Some(
+        gas_used
+            .saturating_add(gas_used / 4)
+            .saturating_add(10_000)
+            .min(max)
+            .max(gas_used),
+    )
+}
+
 fn execution_logs_to_json(logs: &[ExecutionLog]) -> serde_json::Value {
     serde_json::Value::Array(
         logs.iter()
@@ -4929,7 +4947,7 @@ async fn dispatch_jsonrpc_request(
             match hex::decode(hex_tx.trim_start_matches("0x")) {
                 Ok(bytes) => match SignedTransaction::from_bincode(&bytes) {
                     Ok(signed) => {
-                        let (mut state_copy, vm, exec_ctx, fee_policy, fee_denom) = {
+                        let (mut state_copy, vm, exec_ctx, fee_policy, fee_denom, gas_limit_ok) = {
                             let n = node.read().await;
                             let h = n.chain.height();
                             let ts = n
@@ -4953,11 +4971,21 @@ async fn dispatch_jsonrpc_request(
                                 },
                                 n.executor.fee_policy().clone(),
                                 n.executor.denomination_at(h.saturating_add(1)),
+                                n.executor.vm_gas_upfront_active(h.saturating_add(1)),
                             )
                         };
                         let sug = signed.tx.suggested_parallel_access_list();
                         let covers = signed.tx.access_list_covers_parallel_suggestion();
-                        match vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
+                        let call_gas_limit = vm.call_gas_limit();
+                        match vm
+                            .execute_with_context_metered_limit(
+                                &signed.tx,
+                                &mut state_copy,
+                                exec_ctx,
+                                signed.gas_limit,
+                            )
+                            .0
+                        {
                             Ok(out) => {
                                 // Network fee for this tx if included in the next block (ledger units).
                                 let protocol_fee = boing_tokenomics::network_fee_amount_in(
@@ -4981,6 +5009,12 @@ async fn dispatch_jsonrpc_request(
                                         "protocol_fee": protocol_fee.to_string(),
                                         "priority_tip": tip.to_string(),
                                         "network_fee_decimals": fee_denom.decimals(),
+                                        "gas_limit_supported": gas_limit_ok,
+                                        "suggested_gas_limit": suggested_gas_limit(
+                                            &signed.tx.payload,
+                                            out.gas_used,
+                                            call_gas_limit,
+                                        ),
                                     }),
                                 )
                             }
@@ -5162,6 +5196,7 @@ async fn dispatch_jsonrpc_request(
                 jump_strict: false,
                 qa_canonical: false,
             };
+            let gas_limit_ok = n.executor.vm_gas_upfront_active(tip_height);
             drop(n);
             match vm.execute_with_context(&tx, &mut state_copy, exec_ctx) {
                 Ok(out) => rpc_ok(
@@ -5173,6 +5208,12 @@ async fn dispatch_jsonrpc_request(
                         "logs": execution_logs_to_json(&out.logs),
                         "suggested_access_list": access_list_to_json(&sug),
                         "access_list_covers_suggestion": covers,
+                        "gas_limit_supported": gas_limit_ok,
+                        "suggested_gas_limit": suggested_gas_limit(
+                            &tx.payload,
+                            out.gas_used,
+                            vm.call_gas_limit(),
+                        ),
                     }),
                 ),
                 Err(e) => rpc_ok(
