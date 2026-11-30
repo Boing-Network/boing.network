@@ -836,6 +836,11 @@ mod tests {
 
     /// Two v2 tokens (admin mints 1e9 each, then funds LP1/LP2/TRADER) + v8 pool with tokens set.
     fn setup() -> Env {
+        setup_with(constant_product_pool_bytecode_v8())
+    }
+
+    /// [`setup`] with any v8-family pool bytecode.
+    fn setup_with(pool_code: Vec<u8>) -> Env {
         let mut e = Env {
             st: StateStore::new(),
             height: 100,
@@ -857,7 +862,7 @@ mod tests {
                 );
             }
         }
-        e.deploy(POOL, constant_product_pool_bytecode_v8());
+        e.deploy(POOL, pool_code);
         assert!(e.pool(ADMIN, encode_set_tokens_calldata(&TA_ID, &TB_ID)).ok);
         e
     }
@@ -1344,5 +1349,227 @@ mod tests {
         let code = constant_product_pool_bytecode_v11();
         let r = check_contract_deploy_full(&code, Some("dapp"), None, &RuleRegistry::new());
         assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Stateful invariant fuzzing (security review 2026-11): random sequences of add / remove /
+    // swap / swap_to / direct donations by several actors against every v8-family bytecode.
+    // ---------------------------------------------------------------------------------------
+
+    use num_bigint::BigUint;
+    use proptest::prelude::*;
+
+    const ACTORS: [AccountId; 4] = [LP1, LP2, TRADER, ATTACKER];
+
+    #[derive(Clone, Debug)]
+    enum Op {
+        Add {
+            who: usize,
+            a: u128,
+            b: u128,
+        },
+        Remove {
+            who: usize,
+            pct: u128,
+        },
+        Swap {
+            who: usize,
+            dir: u128,
+            amt: u128,
+        },
+        SwapTo {
+            who: usize,
+            dir: u128,
+            amt: u128,
+            to: usize,
+        },
+        Donate {
+            who: usize,
+            tok_b: bool,
+            amt: u128,
+        },
+        UnapprovedSwap {
+            who: usize,
+            dir: u128,
+            amt: u128,
+        },
+    }
+
+    fn amount() -> impl Strategy<Value = u128> {
+        prop_oneof![
+            3 => 1u128..=1_000,
+            4 => 1u128..=300_000,
+            1 => Just(1_000_000u128),
+            1 => Just(u128::from(u64::MAX)),
+        ]
+    }
+
+    fn op() -> impl Strategy<Value = Op> {
+        let who = 0usize..ACTORS.len();
+        prop_oneof![
+            3 => (who.clone(), amount(), amount()).prop_map(|(who, a, b)| Op::Add { who, a, b }),
+            2 => (who.clone(), 1u128..=100).prop_map(|(who, pct)| Op::Remove { who, pct }),
+            4 => (who.clone(), 0u128..=2, amount()).prop_map(|(who, dir, amt)| Op::Swap { who, dir, amt }),
+            1 => (who.clone(), 0u128..=1, amount(), 0usize..ACTORS.len())
+                .prop_map(|(who, dir, amt, to)| Op::SwapTo { who, dir, amt, to }),
+            1 => (who.clone(), any::<bool>(), 1u128..=10_000)
+                .prop_map(|(who, tok_b, amt)| Op::Donate { who, tok_b, amt }),
+            1 => (who, 0u128..=1, amount()).prop_map(|(who, dir, amt)| Op::UnapprovedSwap { who, dir, amt }),
+        ]
+    }
+
+    fn family_env(code: Vec<u8>) -> Env {
+        let mut e = setup_with(code);
+        // ATTACKER gets funds too, so it can actually try things.
+        for t in [TA_ID, TB_ID] {
+            assert!(
+                e.call(
+                    ADMIN,
+                    t,
+                    crate::reference_token::encode_transfer_calldata(&ATTACKER, 1_000_000)
+                )
+                .ok
+            );
+        }
+        e
+    }
+
+    fn total_supply(e: &Env, tok: AccountId) -> u128 {
+        [ADMIN, LP1, LP2, TRADER, ATTACKER, POOL]
+            .iter()
+            .map(|w| e.bal(tok, *w))
+            .sum()
+    }
+
+    /// `reserve_a · reserve_b / supply²` as a fraction (value backing one LP share, squared).
+    fn share_value(e: &Env) -> Option<(BigUint, BigUint)> {
+        let (ra, rb, t) = e.reserves();
+        if t == 0 {
+            return None;
+        }
+        Some((
+            BigUint::from(ra) * BigUint::from(rb),
+            BigUint::from(t) * BigUint::from(t),
+        ))
+    }
+
+    fn run_family_sequence(code: Vec<u8>, ops: Vec<Op>) -> Result<(), TestCaseError> {
+        let mut e = family_env(code);
+        let supply = (total_supply(&e, TA_ID), total_supply(&e, TB_ID));
+        let (mut donated_a, mut donated_b) = (0u128, 0u128);
+        for op in ops {
+            let before_k = {
+                let (ra, rb, _) = e.reserves();
+                BigUint::from(ra) * BigUint::from(rb)
+            };
+            let before_share = share_value(&e);
+            let before_total_lp = e.reserves().2;
+            let mut swapped = false;
+            match op {
+                Op::Add { who, a, b } => {
+                    let w = ACTORS[who];
+                    e.approve(w, TA_ID, a);
+                    e.approve(w, TB_ID, b);
+                    let _ = e.pool(w, encode_v8_add_liquidity_calldata(a, b, 1, 0));
+                }
+                Op::Remove { who, pct } => {
+                    let w = ACTORS[who];
+                    let burn = e.lp(w) * pct / 100;
+                    let _ = e.pool(w, encode_v8_remove_liquidity_calldata(burn.max(1), 0, 0, 0));
+                }
+                Op::Swap { who, dir, amt } => {
+                    let w = ACTORS[who];
+                    let tin = if dir == 1 { TB_ID } else { TA_ID };
+                    e.approve(w, tin, amt);
+                    swapped = e.pool(w, encode_v8_swap_calldata(dir, amt, 1, 0)).ok;
+                    prop_assert!(dir <= 1 || !swapped, "direction {dir} must fault");
+                }
+                Op::SwapTo { who, dir, amt, to } => {
+                    let w = ACTORS[who];
+                    let tin = if dir == 1 { TB_ID } else { TA_ID };
+                    e.approve(w, tin, amt);
+                    swapped = e
+                        .pool(w, encode_v8_swap_to_calldata(dir, amt, 1, &ACTORS[to], 0))
+                        .ok;
+                }
+                Op::Donate { who, tok_b, amt } => {
+                    let tok = if tok_b { TB_ID } else { TA_ID };
+                    // Measure the real delta: the reference `transfer` STOPs (success, no move)
+                    // on insufficient balance instead of faulting.
+                    let pool_before = e.bal(tok, POOL);
+                    let _ = e.call(
+                        ACTORS[who],
+                        tok,
+                        crate::reference_token::encode_transfer_calldata(&POOL, amt),
+                    );
+                    let moved = e.bal(tok, POOL) - pool_before;
+                    if tok_b {
+                        donated_b += moved;
+                    } else {
+                        donated_a += moved;
+                    }
+                }
+                Op::UnapprovedSwap { who, dir, amt } => {
+                    let w = ACTORS[who];
+                    let tin = if dir == 1 { TB_ID } else { TA_ID };
+                    e.approve(w, tin, 0);
+                    let snap = e.snapshot();
+                    prop_assert!(!e.pool(w, encode_v8_swap_calldata(dir, amt, 1, 0)).ok);
+                    prop_assert_eq!(e.snapshot(), snap, "failed swap must not change state");
+                }
+            }
+
+            // 1. Custody: ledger reserves + direct donations == the pool's real balances.
+            let (ra, rb, t) = e.reserves();
+            prop_assert_eq!(ra + donated_a, e.bal(TA_ID, POOL), "reserve A custody");
+            prop_assert_eq!(rb + donated_b, e.bal(TB_ID, POOL), "reserve B custody");
+            // 2. LP accounting: total supply == sum of balances.
+            let lp_sum: u128 = ACTORS
+                .iter()
+                .chain([ADMIN, POOL].iter())
+                .map(|w| e.lp(*w))
+                .sum();
+            prop_assert_eq!(t, lp_sum, "LP supply != sum of LP balances");
+            // 3. Token conservation.
+            prop_assert_eq!((total_supply(&e, TA_ID), total_supply(&e, TB_ID)), supply);
+            // 4. Reentrancy lock released.
+            prop_assert_eq!(e.w(pool_v8_lock_key()), 0);
+            // 5. Swaps never decrease k.
+            if swapped {
+                let k = BigUint::from(ra) * BigUint::from(rb);
+                prop_assert!(k >= before_k, "k decreased on swap");
+            }
+            // 6. The value backing one LP share never decreases (rounding favours the pool).
+            if let (Some((n0, d0)), Some((n1, d1))) = (before_share, share_value(&e)) {
+                if before_total_lp > 0 {
+                    prop_assert!(n1 * &d0 >= n0 * &d1, "LP share value decreased");
+                }
+            }
+            // 7. Empty pool <=> empty reserves.
+            prop_assert_eq!(
+                t == 0,
+                ra == 0 && rb == 0,
+                "LP supply / reserve emptiness mismatch"
+            );
+        }
+        Ok(())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 96, .. ProptestConfig::default() })]
+
+        #[test]
+        fn v8_family_invariants_hold_under_random_sequences(
+            version in 0usize..4,
+            ops in proptest::collection::vec(op(), 1..40),
+        ) {
+            let code = match version {
+                0 => constant_product_pool_bytecode_v8(),
+                1 => constant_product_pool_bytecode_v9(),
+                2 => constant_product_pool_bytecode_v10(),
+                _ => constant_product_pool_bytecode_v11(),
+            };
+            run_family_sequence(code, ops)?;
+        }
     }
 }

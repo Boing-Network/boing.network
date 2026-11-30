@@ -139,6 +139,7 @@ dependencies = [
  "boing-execution",
  "boing-primitives",
  "boing-qa",
+ "boing-state",
  "libfuzzer-sys",
 ]
 
