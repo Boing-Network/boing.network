@@ -114,7 +114,7 @@ Step-by-step guides: [Run a full node](https://docs.boing.network/nodes/run-a-no
 
 ## 5. Faucet (testnet BOING)
 
-Testnet nodes can expose a **faucet** so users get test BOING without mining.
+Testnet nodes can expose a **faucet** so users get test BOING for free.
 
 ### 5.1 RPC method: `boing_faucetRequest`
 

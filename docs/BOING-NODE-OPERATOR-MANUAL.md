@@ -1,0 +1,297 @@
+# Boing Network — Node Operator Manual
+
+A step-by-step manual for running a Boing node on the public testnet: install it, sync it, keep it healthy, and (optionally) register it as a testnet validator.
+
+**Status (30 November 2026):** public **testnet** (chain 6913) is live. **Mainnet beta** (chain 6914) is targeted for **mid-January** and runs a **single validator**, so outside validators are not open on mainnet yet.
+
+### Do you need a node?
+
+| You want to… | What you need |
+|---|---|
+| Hold BOING, send, swap, use apps | **Only the Boing Express wallet extension (version 0.1.27).** No node. |
+| Build a dApp | The public RPC and the SDK `@boing-network/boing-sdk`. A local node is optional. |
+| Help the network, test upgrades, serve your own RPC | A **peer node** (sections 3 and 4). |
+| Take part in block production on testnet | A **validator** (section 5). Needs a synced peer node first. |
+
+### How Boing reaches agreement
+
+Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOING and take turns proposing blocks, and the others vote on them. There is no mining, and no hashing hardware is involved. Blocks are only produced when there are transactions, so a quiet chain that is not advancing is normal.
+
+## 1. Before you start
+
+### Network at a glance
+
+| | Public testnet |
+|---|---|
+| Chain id | **6913** (`0x1b01`) |
+| Public RPC | `https://testnet-rpc.boing.network/` |
+| Bootnode | `/ip4/169.155.48.188/tcp/4001` (the only official one) |
+| Node release | **`testnet-v0.1.24`** or newer |
+| Explorer | [boing.observer](https://boing.observer) |
+| Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours |
+| Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
+
+**Current notice.** A testnet bug fix is being redeployed during the week of 30 November 2026. If your node stalls or disagrees with the public RPC this week, check [boing.network/status](https://boing.network/status) and the Discord announcements, then update to the release named there.
+
+Testnet BOING has no cash value and the chain may be reset.
+
+### Requirements
+
+| | Minimum | Recommended |
+|---|---|---|
+| CPU | 2 vCPU (x86_64 or arm64) | 4 vCPU |
+| Memory | 2 GB | 4 GB |
+| Disk | 10 GB SSD | 50 GB SSD (chain data grows) |
+| Network | Public IPv4, inbound TCP 4001 | Static IP, stable uptime |
+| OS | Linux, macOS (Apple silicon), Windows | Linux server or VM |
+
+On Windows, WSL (Ubuntu) is the smoothest route; the commands below then work unchanged.
+
+---
+
+## 2. Install the node
+
+### Option A: release binaries (recommended)
+
+Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.24>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
+
+```bash
+curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.24/release-linux-x86_64.zip
+unzip release-linux-x86_64.zip
+mv boing-node-linux-x86_64 boing-node
+mv boing-linux-x86_64 boing
+chmod +x boing-node boing
+./boing-node --help
+```
+
+Other platforms: `release-macos-aarch64.zip` and `release-windows-x86_64.zip`. There is no `--version` flag; the release tag is the version.
+
+> Do not use releases older than `testnet-v0.1.19`: a fresh node on them stops at block 1188 with a "state root mismatch". `testnet-v0.1.20` is withdrawn.
+
+### Option B: build from source
+
+```bash
+# Ubuntu / WSL prerequisites; Rust from https://rustup.rs
+sudo apt install -y build-essential pkg-config libssl-dev clang git
+git clone https://github.com/Boing-Network/boing.network && cd boing.network
+cargo build --release -p boing-node -p boing-cli
+cp target/release/boing-node target/release/boing .
+```
+
+### Option C: Docker
+
+```bash
+git clone https://github.com/Boing-Network/boing.network && cd boing.network
+docker build -t boing-node .
+```
+
+---
+
+## 3. Run a peer node
+
+A peer node downloads and checks every block but does not produce blocks.
+
+**Step 1. Set the network settings.** These four values must match the public nodes; the node applies the rest of the testnet preset itself.
+
+```bash
+export BOING_CHAIN_ID=6913 BOING_VALIDATOR_SET=open \
+       BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
+```
+
+**Step 2. Start the node.**
+
+```bash
+./boing-node \
+  --data-dir ./boing-data \
+  --p2p-listen /ip4/0.0.0.0/tcp/4001 \
+  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --rpc-port 8545
+```
+
+Docker equivalent:
+
+```bash
+docker run -d --name boing-node --restart unless-stopped \
+  -p 4001:4001 -p 127.0.0.1:8545:8545 -v boing-data:/data \
+  -e BOING_CHAIN_ID=6913 -e BOING_VALIDATOR_SET=open \
+  -e BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 -e BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640 \
+  -e BOING_BOOTNODES=/ip4/169.155.48.188/tcp/4001 \
+  boing-node
+```
+
+**Step 3. Open the firewall.** Allow inbound **TCP 4001** so other nodes can reach you. Keep **8545** bound to localhost unless you deliberately serve public RPC (then put it behind a proxy with CORS and rate limits).
+
+**Step 4. Confirm it is synced.**
+
+```bash
+curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"boing_health","params":[]}'
+```
+
+Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced.
+
+---
+
+## 4. Keep it running
+
+### Run under systemd (Linux)
+
+Save as `/etc/systemd/system/boing-node.service`, adjusting the user and paths:
+
+```ini
+[Unit]
+Description=Boing testnet node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=boing
+WorkingDirectory=/opt/boing
+Environment=BOING_CHAIN_ID=6913
+Environment=BOING_VALIDATOR_SET=open
+Environment=BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400
+Environment=BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
+Environment=RUST_LOG=info
+ExecStart=/opt/boing/boing-node --data-dir /opt/boing/boing-data \
+  --p2p-listen /ip4/0.0.0.0/tcp/4001 \
+  --bootnodes /ip4/169.155.48.188/tcp/4001 --rpc-port 8545
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now boing-node
+journalctl -u boing-node -f        # follow the logs
+```
+
+### Monitor
+
+```bash
+curl -fsS http://127.0.0.1:8545/live      # liveness: fails if the node is down
+```
+
+Check regularly that:
+
+- `head_height` keeps pace with the public RPC,
+- the node has at least one peer,
+- the disk has free space,
+- the process is not restarting in a loop.
+
+Alert when `/live` fails. Set `RUST_LOG=debug` temporarily when you need more detail in the logs.
+
+### Upgrade
+
+1. Watch the release page and Discord for a new `testnet-v*` release. Consensus changes take effect at an announced block height, so upgrade **before** that height.
+2. Stop the node, replace `boing-node` and `boing`, start it again. Keep the same `--data-dir`; the chain data carries over.
+3. Confirm sync again with `boing_health`.
+
+---
+
+## 5. Become a testnet validator (optional)
+
+Testnet validators join by **open registration**: run a synced node, then lock a **100 BOING bond**. No approval is needed. This applies to the testnet only; mainnet beta launches with a single validator and does not accept outside validators yet.
+
+### 5.1 Keys
+
+You need two keys. Keep them separate.
+
+| Key | What it does | Where it lives |
+|---|---|---|
+| **Owner wallet** | Holds and pays the bond; signs register, deregister, unjail and claim | Boing Express (a dedicated account) |
+| **Node key** (`BOING_VALIDATOR_KEY`, 32-byte hex) | Signs blocks and votes | A file only you can read (`chmod 600`) |
+
+Create the node key with **Generate a new node key** in the Express **Validate** tab (it is generated locally and never sent anywhere). Never paste it into chat, a repository or shell history.
+
+### 5.2 Fund the bond
+
+You need **100 BOING** for the bond plus a few BOING for fees. The faucet gives 20 BOING per address every 24 hours, so either request over several days or ask for a top-up on Discord (operators channel) with your AccountId and node address (`/ip4/<public-ip>/tcp/4001`).
+
+### 5.3 Register
+
+In **Boing Express → Validate** with the owner wallet:
+
+1. Unlock the wallet on Boing Testnet and open **Validate**.
+2. Paste (or generate) the node key, check the node id, then choose **Register validator (100 BOING bond)**.
+3. The validator shows as **pending** and joins at the next epoch (every 100 blocks).
+
+Command-line alternative: `boing validator register --node-key-hex <node key>`.
+
+### 5.4 Run in validator mode
+
+Put the settings in an env file, not on the command line:
+
+```bash
+# validator.env  (chmod 600; never commit or share)
+BOING_CHAIN_ID=6913
+BOING_VALIDATOR_SET=open
+BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400
+BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
+BOING_VALIDATOR_KEY=<32-byte node key hex>
+```
+
+```bash
+set -a; . ./validator.env; set +a
+./boing-node --validator --data-dir ./boing-data \
+  --p2p-listen /ip4/0.0.0.0/tcp/4001 \
+  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --rpc-port 8545
+```
+
+With systemd, add `EnvironmentFile=/opt/boing/validator.env` and `--validator`. With Docker, add `--env-file validator.env -e BOING_VALIDATOR=1`. Have the node synced and running before your registration's epoch begins.
+
+### 5.5 Stay online
+
+- Miss more than **10%** of your scheduled proposals over the last 1,000 produced blocks and you are **jailed** at the next epoch. Idle periods do not count. Your bond is kept.
+- To come back, fix the node, wait out the **500-block** cooldown, then unjail:
+
+```bash
+boing validator status --node <node id> --rpc-url https://testnet-rpc.boing.network/
+boing validator unjail --dry-run --rpc-url https://testnet-rpc.boing.network/
+boing validator unjail --rpc-url https://testnet-rpc.boing.network/
+```
+
+### 5.6 Leave
+
+**Deregister** in the Validate tab (or `boing validator deregister`). The bond unlocks after about 100 blocks; then choose **Claim unbond**. Keep the node online until you have left the set.
+
+### 5.7 Duties
+
+- Keep the node online, in sync and reachable on TCP 4001.
+- Upgrade before announced activation heights.
+- Protect the node key and report a suspected compromise immediately.
+- Also [register as an operator](https://boing.network/testnet/register/operator) so your node appears on the leaderboard.
+
+---
+
+## 6. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Stops at block 1188 with "state root mismatch" | Binary older than `testnet-v0.1.19` | Install `testnet-v0.1.24` or newer, then resync |
+| Forks or stalls near block 1600 or 1700 | Binary between v0.1.21 and v0.1.23 | Upgrade to `testnet-v0.1.24` or newer |
+| Zero peers, height stays at 0 | Bootnode not reachable, or firewall blocks 4001 | Check the `--bootnodes` value exactly; open outbound and inbound TCP 4001 |
+| Height disagrees with the public RPC | Different network settings | Make sure all four `BOING_*` settings in section 3 match |
+| Node will not start | Port 8545 or 4001 already in use | Stop the other process or change `--rpc-port` / `--p2p-listen` |
+| `Method not found` from RPC | Typo, or params not an array | Method names are case-sensitive; send `"params": []` |
+| Chain is not advancing | No transactions on the network | Normal. A faucet request produces a block |
+| Validator jailed | Node was offline or behind | Section 5.5 |
+
+---
+
+## 7. Quick reference
+
+| Item | Value |
+|---|---|
+| Network settings | `BOING_CHAIN_ID=6913` `BOING_VALIDATOR_SET=open` `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` `BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640` |
+| Bootnode | `/ip4/169.155.48.188/tcp/4001` |
+| Health | `boing_health` on `http://127.0.0.1:8545` · `GET /live` |
+| Validator bond | 100 BOING · epoch every 100 blocks · jail above 10% missed · 500-block cooldown |
+| Releases | <https://github.com/Boing-Network/boing.network/releases> |
+| Status | <https://boing.network/status> |
+| Help | Discord <https://discord.gg/K3w9nbUw4N> (operators channel) |
+
+**Deeper reading:** [TESTNET-VALIDATOR-GUIDE.md](https://github.com/Boing-Network/boing.network/blob/main/docs/TESTNET-VALIDATOR-GUIDE.md) (full validator reference), [RUNBOOK.md](https://github.com/Boing-Network/boing.network/blob/main/docs/RUNBOOK.md) (operations), [ENVIRONMENT-VARIABLES.md](https://github.com/Boing-Network/boing.network/blob/main/docs/ENVIRONMENT-VARIABLES.md) (every setting).

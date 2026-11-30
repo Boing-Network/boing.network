@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Icon from '../components/Icon.astro';
 import CopyButton from '../components/CopyButton.astro';
 import ChainIdleNotice from '../components/ChainIdleNotice.astro';
-import { TESTNET_RPC_URL } from '../config/testnet';
+import { TESTNET_RPC_URL, RECOMMENDED_WALLET_VERSION } from '../config/testnet';
 import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL, FAUCET_IP_MAX_PER_DAY } from '../config/faucet';
 ---
 
@@ -24,7 +24,7 @@ import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL, FAUCET_IP_MAX_PER_DAY } fro
           validators should request enough times to cover the bond plus a few BOING for fees.
         </p>
         <p class="lead no-wallet">
-          No wallet yet? <a href="https://boing.express" target="_blank" rel="noopener">Create one at Boing Express</a> (recommended 0.1.24; web or Chrome extension), then come back.
+          No wallet yet? <a href="https://boing.express" target="_blank" rel="noopener">Create one at Boing Express</a> (wallet extension {RECOMMENDED_WALLET_VERSION}), then come back.
           This is the canonical Boing faucet; Express and <a href="https://boing.observer" target="_blank" rel="noopener">Observer</a> link here.
           Node operators: after funding, see <a href="/testnet/join#run-a-node">run a peer node</a>.
         </p>
