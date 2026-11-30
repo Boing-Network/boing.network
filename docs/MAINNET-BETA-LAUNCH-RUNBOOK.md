@@ -42,16 +42,25 @@ Economics are the BN-155 lock of 2026-11-30 ([BOING-INITIAL-TOKENOMICS.md](BOING
 
 **Team vesting is enforced by custody, not by the chain.** The protocol has no vesting lock today. Each team member's 75M is split into three accounts that may be spent only after month 24, 36 and 48 respectively, which is never ahead of the agreed schedule (12-month cliff, then 36 months linear). The accounts are public, so anyone can check they stay untouched. Replace this with an on-chain vesting contract before month 12. Say this plainly in the launch post.
 
+**Ceremony steps (both custodians present, about 2 hours):**
+
+1. Build the tool on a connected machine from the release-candidate commit: `cargo build --release -p boing-node --example mainnet_ceremony_keygen`, and copy `target/release/examples/mainnet_ceremony_keygen` to a USB stick.
+2. Take the offline machine (a spare laptop booted from a fresh Linux live USB, Wi-Fi off, never connected again). Run `mainnet_ceremony_keygen /media/usb/ceremony`.
+3. It writes one secret file per label to `secrets/` (mode 600), a filled `genesis.mainnet-6914.json` (public keys only), and `PUBLIC-KEYS.txt`. Both custodians read the public keys aloud against the printed sheet and sign it.
+4. Back up each secret twice: an encrypted USB (e.g. `age` with a passphrase each custodian knows half of, or VeraCrypt) and paper in a sealed envelope. Store the two copies in different places. The team tranche keys go to their owners only.
+5. Copy only `genesis.mainnet-6914.json` and `PUBLIC-KEYS.txt` off the machine, then wipe the live USB.
+6. The validator secret goes into Fly as `BOING_VALIDATOR_KEY` on launch day, typed from the backup, never pasted into chat or git.
+
 Then:
 
-1. Put the public keys (32-byte hex) into `crates/boing-node/config/genesis.mainnet-6914.json` in place of every `CEREMONY:` value.
+1. Replace `crates/boing-node/config/genesis.mainnet-6914.json` with the generated file (it has no `CEREMONY:` values left).
 2. `cargo test -p boing-node --lib mainnet_genesis` and `cargo test -p boing-node --test mainnet_beta_genesis`. The node also refuses to start if any placeholder is left, the total is not exactly 1B, an account repeats, or the validator holds an allocation.
 3. Rehearse on a private machine: `BOING_CHAIN_ID=6914 BOING_MAINNET_GENESIS_FILE=… boing-node …` with throwaway keys. Check the startup log line `Mainnet beta: genesis file blake3=0x…`.
 4. Merge, tag the release (`mainnet-beta-v0.1.0`), and publish the genesis file's BLAKE3 hash from the startup log in the launch post.
 
 ## 3. Freeze window
 
-Seven days before genesis, freeze economics, consensus parameters, the genesis file and the QA registry. Allowed during the freeze: Critical/High security fixes, testnet-only ops, docs, CI. Full allow/deny list: Project store `docs/mainnet-freeze-window.md`. Thaw approver: Nico, with the backup named before the freeze starts.
+Seven days before genesis, freeze economics, consensus parameters, the genesis file and the QA registry. Allowed during the freeze: Critical/High security fixes, testnet-only ops, docs, CI. Full allow/deny list: Project store `docs/mainnet-freeze-window.md`. Thaw approver: Nico; backup: Nico's partner.
 
 ## 4. Infrastructure
 
@@ -70,11 +79,12 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 
 - **Alert:** the probe runs every 10 minutes. A failed run emails the GitHub account that last edited the workflow schedule. It checks gateway health, `boing_health` (ok, chain 6914, the standby connected), rail drift (slashing, bridge, governance, Blake3 must be off), and that the height never drops below the launch value.
 - **Not covered by the probe:** blocks are produced only when there are transactions, so a quiet chain looks the same as a stalled one. During week 1, the on-call person sends one small self-transfer each morning and checks it lands. A canary transaction in the probe is a follow-up.
-- **On-call:** name a primary and a backup, and open the week-1 incident channel the day of genesis (template: Project store `docs/mainnet-oncall-week1.md`). Severity levels and the first hour follow [RUNBOOK.md](RUNBOOK.md) §5–6 and §8.
+- **On-call (two-person team):** week 1, Nico is primary and the partner is backup; they swap each week after that. Split the day by waking hours so one of you is always reachable, and post the handover in the incident channel. Both turn on GitHub Actions failure emails for this repo (watch → custom → Actions), because a scheduled workflow's failure mail only goes to whoever last edited it. Response targets: Critical (chain halted, funds at risk) acknowledge in 30 min and halt first if in doubt; High in 4 h; anything else next working day.
+- **Incident channel:** a private Discord channel `#mainnet-incidents` with both of you, opened the day before genesis (template: Project store `docs/mainnet-oncall-week1.md`). Severity levels and the first hour follow [RUNBOOK.md](RUNBOOK.md) §5–6 and §8.
 
 ## 6. Halt, resume, upgrade, standby cutover
 
-**Who can halt:** Nico, and the named backup. Halting needs no second approval.
+**Who can halt:** Nico, and Nico's partner as backup halt owner. Either can halt alone; no second approval. Both need Fly deploy access to `boing-mainnet-1` and `boing-mainnet-standby`, and Cloudflare access to the gateway.
 
 **Halt** (there is no in-protocol pause): `fly machine list -a boing-mainnet-1`, then `fly machine stop <id> -a boing-mainnet-1`. Blocks stop and state freezes. Post in the incident channel and on the site banner: what is affected, that funds are not moved, the next update time.
 
@@ -90,6 +100,8 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 4. Point the gateway's `RPC_BACKENDS` at the standby first. Build a new standby before doing anything else.
 
 ## 7. Launch day sequence
+
+**Proposed calendar (2026; Nico to confirm):** PRs merged and bounty amounts signed off by Wed Dec 2 → key ceremony Thu Dec 3 → genesis PR merged, `mainnet-beta-v0.1.0` tagged, infra deployed and stopped at height 0, bounty page live Fri Dec 4 → **freeze Mon Dec 7** → **genesis Mon Dec 14, morning** → week-1 on-call Dec 14–20, finished before the holidays. If the ceremony slips past Dec 7, move genesis to Tue Jan 12, 2027 rather than launching over the holidays with two people on call.
 
 | When | Step |
 |------|------|
@@ -121,4 +133,4 @@ When a second asset exists and the bounty has run clean for a few weeks:
 - **Intake:** GitHub Security Advisories on `Boing-Network/boing.network` (private). 90-day disclosure window.
 - **Paid from:** the `community_bug_bounty` genesis account (3%). Pay only on valid, reproducible reports.
 - **Scope and tiers:** the table in the internal security review (Critical: consensus safety, VM non-determinism, v11 pool theft, signature bypass; High: single-peer liveness halts, honest-validator slashing; Medium: RPC/mempool DoS above limits, fee extraction, indexer spoofing). Out of scope: already-listed findings, v1–v10 pools, testnet-only issues, third-party sites.
-- **Amounts per tier:** Nico to set before the bounty page goes live.
+- **Amounts per tier (recommended, pending Nico's sign-off):** Critical up to **500,000 BOING**, High up to **100,000 BOING**, Medium up to **20,000 BOING**, Low or informational up to **2,000 BOING**. Paid in BOING from the 30M pot, vesting-free, after the fix ships. Total paid per quarter is capped at **3,000,000 BOING** (10% of the pot) unless Nico approves more. BOING has no market price at launch, so the launch post should say awards are in BOING, not a dollar amount.
