@@ -1,0 +1,47 @@
+# Mainnet beta (chain 6914) external health probe. A failed run is the alert: GitHub emails the
+# account that last edited this schedule, and the run log says what broke.
+# Dormant until the repository variable MAINNET_RPC_URL is set (Settings > Secrets and variables >
+# Actions > Variables). See docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §5.
+
+name: Mainnet beta probe
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"
+  pull_request:
+    paths:
+      - "scripts/mainnet-beta-probe.mjs"
+      - "scripts/mainnet-beta-probe.test.mjs"
+      - ".github/workflows/mainnet-beta-probe.yml"
+
+concurrency:
+  group: mainnet-beta-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Probe unit tests
+        run: node --test scripts/mainnet-beta-probe.test.mjs
+
+      - name: Probe public mainnet RPC
+        if: ${{ vars.MAINNET_RPC_URL != '' && github.event_name != 'pull_request' }}
+        run: node scripts/mainnet-beta-probe.mjs
+        env:
+          MAINNET_RPC_URL: ${{ vars.MAINNET_RPC_URL }}
+          MAINNET_PROBE_MIN_PEERS: ${{ vars.MAINNET_PROBE_MIN_PEERS }}
+          MAINNET_PROBE_MIN_HEIGHT: ${{ vars.MAINNET_PROBE_MIN_HEIGHT }}

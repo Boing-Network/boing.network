@@ -1,0 +1,89 @@
+# Mainnet beta hot standby (chain 6914): full node, NOT a validator. Follows boing-mainnet-1 and can
+# take over its key after a manual cutover (runbook §6). Also the second origin for the RPC gateway.
+# Must live at repo root so Docker build context includes Cargo.toml + crates/.
+# Deploy only from the release tag whose genesis is finalized:
+#   fly deploy --config fly.mainnet-standby.toml --remote-only --ha=false
+# The node refuses to start outside the beta rails (docs/MAINNET-BETA-LAUNCH-RUNBOOK.md).
+
+app = "boing-mainnet-standby"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+  ignorefile = ".dockerignore"
+
+# Secrets (set with `fly secrets set`, never in this file):
+#   BOING_OPERATOR_RPC_TOKEN  operator RPC auth (fail-closed: operator methods return -32057 without it).
+#   fly secrets set BOING_OPERATOR_RPC_TOKEN="$(openssl rand -hex 32)" -a <app>
+#   BOING_ORIGIN_GATE_TOKEN   companion gate vs naked *.fly.dev HTTP (X-Boing-Origin-Gate); pair with
+#                             Cloudflare Access on origin-testnet.boing.network + Worker secret of the same name.
+#   fly secrets set BOING_ORIGIN_GATE_TOKEN="$(openssl rand -hex 32)" -a <app>
+#   BOING_VALIDATOR_KEY       NOT set while standby. Set it only during a cutover, after boing-mainnet-1 is stopped (runbook §6).
+#   BOING_SYNC_TRUSTED_PEERS  peer id of boing-mainnet-1 (required on 6914; the node refuses to start without it).
+#   The libp2p peer id persists in /data/p2p_identity.key (Fly volume): read it from the startup log once and put it in the other node's BOING_SYNC_TRUSTED_PEERS.
+
+[env]
+  RUST_LOG = "info"
+  BOING_CHAIN_ID = "6914"
+  BOING_CHAIN_NAME = "Boing Mainnet Beta"
+  BOING_CHAIN_DISPLAY_NAME = "Boing Mainnet Beta"
+  BOING_EXPLORER_URL = "https://boing.observer"
+  BOING_DATA_DIR = "/data"
+  BOING_P2P_LISTEN = "/ip4/0.0.0.0/tcp/4001,/ip6/::/tcp/4001"
+  BOING_RPC_PORT = "8545"
+  BOING_VALIDATOR = "0"
+  BOING_EXTRA_BOOTNODES = "/dns6/boing-mainnet-1.internal/tcp/4001"
+  # Faucet: never on mainnet (the node refuses to start with it).
+  BOING_RATE_PROFILE = "mainnet"
+  BOING_ALLOW_STUB_VRF = "0"
+  # Beta rails: these MUST stay unset on 6914 (the node refuses to start otherwise):
+  #   BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT, BOING_BRIDGE_ACTIVATION_HEIGHT,
+  #   BOING_GOVERNANCE_CONSENSUS_TX_ACTIVATION_HEIGHT, BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT,
+  #   BOING_MEDIA_BLOBS_ACTIVATION_HEIGHT, BOING_VALIDATORS (defaults to the genesis validator),
+  #   and every pinned gate override (BOING_*_ACTIVATION_HEIGHT for trees / VM / QA / equivocation).
+  BOING_RPC_CORS_EXTRA_ORIGINS = "https://boing.network,https://www.boing.network,https://boing.observer,https://boing.express,https://boing.finance"
+
+# HTTPS on *.fly.dev remains reachable for gateway failover and operator curls. Prefer locking the
+# origin with Cloudflare Access / IP allowlist so the Worker is the only anonymous public ingress
+# (docs/FLY-IO.md § Public RPC edge). Do not advertise fly.dev as the wallet/dApp RPC URL.
+[http_service]
+  internal_port = 8545
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    hard_limit = 250
+    soft_limit = 200
+
+  [[http_service.checks]]
+    grace_period = "45s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/live"
+
+[[services]]
+  protocol = "tcp"
+  internal_port = 4001
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[services.ports]]
+    port = 4001
+
+[mounts]
+  source = "boing_mainnet_standby_data"
+  destination = "/data"
+
+[[vm]]
+  # shared-cpu-2x / 2 GiB (cost cut 2026-10-31; observed RSS ~0.5 GiB, peak 1.3 GiB).
+  # Rollback: fly scale vm performance-2x --memory 8192 -a boing-testnet-1
+  # Watch for OOM (exit 137); first step up is memory 4096mb.
+  size = "shared-cpu-2x"
+  memory = "2048mb"

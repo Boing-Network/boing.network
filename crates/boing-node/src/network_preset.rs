@@ -16,7 +16,8 @@ use crate::node::BoingNode;
 
 /// Public Boing testnet chain id.
 pub const BOING_TESTNET_CHAIN_ID: u64 = 6913;
-/// Boing mainnet chain id (no preset ships for it; operators configure it via `BOING_CHAIN_ID`).
+/// Boing mainnet chain id. Its preset comes from the pinned genesis file
+/// ([`crate::mainnet_genesis`]); a node refuses to start on it until that file is finalized.
 pub const BOING_MAINNET_CHAIN_ID: u64 = 6914;
 /// Genesis proposer / bootstrap anchor of the public testnet.
 pub const BOING_TESTNET_GENESIS_ACCOUNT: AccountId = AccountId([1u8; 32]);
@@ -92,6 +93,9 @@ pub const BOING_TESTNET_QA_CANONICAL_FROM: u64 = 1_700;
 pub struct GenesisSpec {
     pub proposer: AccountId,
     pub allocations: Vec<(AccountId, u128)>,
+    /// QA rule registry JSON committed into state at height 0 (mainnet beta: v11-only pools).
+    /// `None` = protocol default registry.
+    pub qa_registry_json: Option<Vec<u8>>,
 }
 
 /// Everything a node needs to follow a known network from genesis.
@@ -265,6 +269,7 @@ pub fn boing_testnet_genesis() -> GenesisSpec {
                 faucet::FAUCET_INITIAL_BALANCE,
             ),
         ],
+        qa_registry_json: None,
     }
 }
 
@@ -292,9 +297,16 @@ pub fn boing_testnet_preset() -> NetworkPreset {
     }
 }
 
-/// Preset for `chain_id`, if it is a known network.
+/// Preset for `chain_id`, if it is a known network. Mainnet (6914) resolves only once its genesis
+/// file is finalized; `main` refuses to start on 6914 before that, with the reason.
 pub fn preset_for_chain(chain_id: u64) -> Option<NetworkPreset> {
-    (chain_id == BOING_TESTNET_CHAIN_ID).then(boing_testnet_preset)
+    match chain_id {
+        BOING_TESTNET_CHAIN_ID => Some(boing_testnet_preset()),
+        BOING_MAINNET_CHAIN_ID => crate::mainnet_genesis::load_mainnet_genesis()
+            .ok()
+            .map(|g| crate::mainnet_genesis::mainnet_preset(&g)),
+        _ => None,
+    }
 }
 
 /// Resolve from env: `BOING_CHAIN_ID` selects the preset; `BOING_NETWORK_PRESET=none` disables it
@@ -496,12 +508,22 @@ mod preset_scope_tests {
     use super::*;
 
     /// Security review #13: the testnet replay preset (historical eras + fixed genesis) applies to chain
-    /// 6913 only. Any other chain id (local dev, a future mainnet id) gets no preset and therefore the
-    /// current rules from genesis and its own genesis.
+    /// 6913 only. Mainnet (6914) has its own pinned preset, which does not resolve until the genesis
+    /// file is finalized. Any other chain id (local dev) gets no preset.
     #[test]
-    fn preset_only_for_testnet_chain_id() {
+    fn preset_only_for_known_chain_ids() {
         assert!(preset_for_chain(BOING_TESTNET_CHAIN_ID).is_some());
-        for other in [0u64, 1, 6912, 6914, 69_130, u64::MAX] {
+        assert_eq!(
+            preset_for_chain(BOING_TESTNET_CHAIN_ID).unwrap().chain_id,
+            BOING_TESTNET_CHAIN_ID
+        );
+        if std::env::var(crate::mainnet_genesis::MAINNET_GENESIS_FILE_ENV).is_err() {
+            assert!(
+                preset_for_chain(BOING_MAINNET_CHAIN_ID).is_none(),
+                "unfinalized mainnet genesis must not yield a preset"
+            );
+        }
+        for other in [0u64, 1, 6912, 69_130, u64::MAX] {
             assert!(
                 preset_for_chain(other).is_none(),
                 "chain {other} must not get the testnet preset"

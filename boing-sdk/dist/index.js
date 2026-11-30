@@ -111,3 +111,4 @@ export * from './interfaceBlobStore.js';
 export { DEFAULT_INTERFACE_REGISTRY_BYTECODE_HEX } from './defaultInterfaceRegistryBytecodeHex.js';
 export * from './mediaBlob.js';
 export * from './nativeValue.js';
+export * from './mainnetBeta.js';

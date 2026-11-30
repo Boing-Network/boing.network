@@ -58,3 +58,54 @@ name = "RL_FAUCET"
 namespace_id = "691305"
 simple = { limit = 3, period = 60 }
 # END GENERATED public-rpc-policy
+
+# --- Mainnet beta (chain 6914) edge: https://rpc.boing.network/ ---------------------------------
+# Deploy: npx wrangler deploy --env mainnet   (separate Worker "boing-public-rpc-gateway-mainnet").
+# Do NOT deploy before genesis: docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §4. Same Free-plan account budget as
+# testnet (100k Worker requests/day shared, Error 1027 past it): the probe alerts on it; Workers Paid is
+# Nico's call, not part of this config.
+# Secrets (wrangler secret put … --env mainnet): BOING_ORIGIN_GATE_TOKEN (same value as the Fly apps').
+# Env sections do not inherit routes, vars, services or rate limits, so all are repeated here.
+[env.mainnet]
+name = "boing-public-rpc-gateway-mainnet"
+workers_dev = false
+
+[[env.mainnet.routes]]
+pattern = "rpc.boing.network/*"
+zone_name = "boing.network"
+
+[env.mainnet.vars]
+# Validator first, hot standby second (read failover; writes still reach the validator through P2P gossip).
+RPC_BACKENDS = "https://boing-mainnet-1.fly.dev,https://boing-mainnet-standby.fly.dev"
+EDGE_POLICY_MODE = "enforce"
+# No faucet on mainnet: the node refuses to start with one, so boing_faucetRequest always errors at the origin.
+
+[env.mainnet.observability]
+enabled = true
+head_sampling_rate = 1
+
+# Same limits as the generated testnet policy above; distinct namespaces so the two networks do not share counters.
+[[env.mainnet.ratelimits]]
+name = "RL_READ"
+namespace_id = "691401"
+simple = { limit = 600, period = 60 }
+
+[[env.mainnet.ratelimits]]
+name = "RL_HEAVY"
+namespace_id = "691402"
+simple = { limit = 30, period = 60 }
+
+[[env.mainnet.ratelimits]]
+name = "RL_SUBMIT"
+namespace_id = "691403"
+simple = { limit = 30, period = 60 }
+
+[[env.mainnet.ratelimits]]
+name = "RL_WRITE"
+namespace_id = "691404"
+simple = { limit = 10, period = 60 }
+
+[[env.mainnet.ratelimits]]
+name = "RL_FAUCET"
+namespace_id = "691405"
+simple = { limit = 1, period = 60 }

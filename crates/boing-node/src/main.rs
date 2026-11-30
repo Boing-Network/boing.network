@@ -248,6 +248,9 @@ async fn main() -> anyhow::Result<()> {
             args.faucet_enable,
         )
         .map_err(|e| anyhow::anyhow!(e))?;
+        if chain_id == Some(boing_node::network_preset::BOING_MAINNET_CHAIN_ID) {
+            boing_node::mainnet_genesis::load_mainnet_genesis().map_err(|e| anyhow::anyhow!(e))?;
+        }
     }
     let name_params =
         boing_node::name_config::resolve_name_registry_params(args.name_registry_activation_height)
@@ -425,6 +428,65 @@ async fn main() -> anyhow::Result<()> {
             .unwrap_or_else(|| "off".into()),
         leader_election
     );
+
+    if boing_node::network_preset::configured_chain_id()
+        == Some(boing_node::network_preset::BOING_MAINNET_CHAIN_ID)
+    {
+        // Mainnet beta rails (security review 2026-11): refuse to start outside them.
+        let genesis =
+            boing_node::mainnet_genesis::load_mainnet_genesis().map_err(|e| anyhow::anyhow!(e))?;
+        let mut gate_overrides = boing_node::mainnet_genesis::set_pinned_gate_envs();
+        for (flag, set) in [
+            (
+                "--micro-fees-activation-height",
+                args.micro_fees_activation_height.is_some(),
+            ),
+            (
+                "--vm-hardening-activation-height",
+                args.vm_hardening_activation_height.is_some(),
+            ),
+            (
+                "--storage-tree-v2-activation-height",
+                args.storage_tree_v2_activation_height.is_some(),
+            ),
+            (
+                "--account-tree-v3-activation-height",
+                args.account_tree_v3_activation_height.is_some(),
+            ),
+        ] {
+            if set {
+                gate_overrides.push(flag.to_string());
+            }
+        }
+        let sync_trusted_set = std::env::var("BOING_SYNC_TRUSTED_PEERS")
+            .is_ok_and(|v| v.split(',').any(|p| !p.trim().is_empty()));
+        boing_node::mainnet_genesis::check_mainnet_beta_rails(
+            &genesis,
+            &boing_node::mainnet_genesis::BetaRailsInput {
+                validators: validators.clone(),
+                open_validator_set: open_set.is_some(),
+                stake_validator_set: stake_set.is_some(),
+                vrf_leader_election: matches!(
+                    leader_election,
+                    boing_consensus::LeaderElection::Vrf
+                ),
+                p2p_without_sync_trusted_peers: args.p2p_listen.is_some() && !sync_trusted_set,
+                liveness_slash_from,
+                governance_consensus_from,
+                blake3_opcode_from: blake3_from,
+                bridge_from,
+                media_blobs_from,
+                gate_overrides,
+            },
+        )
+        .map_err(|e| anyhow::anyhow!(e))?;
+        tracing::info!(
+            "Mainnet beta: genesis file blake3=0x{} validator={} allocations={} (rails: single validator, v11-only DEX QA registry, slashing/bridge/blobs/governance off)",
+            hex::encode(genesis.file_hash),
+            hex::encode(genesis.validator.0),
+            genesis.allocations.len()
+        );
+    }
 
     let mut rate_limit = rate_limit_config_from_args(args.dev_rate_limits);
     if let Some(n) = args.pending_txs_per_sender {
@@ -851,6 +913,16 @@ async fn main() -> anyhow::Result<()> {
         };
         n.set_qa_policy(registry, pool_cfg);
         tracing::info!("Applied QA policy from CLI (--qa-registry / --qa-pool-config)");
+    }
+    if args.qa_registry.is_none()
+        && boing_node::network_preset::configured_chain_id()
+            == Some(boing_node::network_preset::BOING_MAINNET_CHAIN_ID)
+    {
+        // Mainnet beta: admit exactly what blocks will execute (the committed v11-only registry),
+        // so a v1–v10 pool deploy is refused at the mempool instead of failing in a block.
+        let mut n = node.write().await;
+        let (registry, _) = boing_execution::canonical_qa_policy(&n.state);
+        n.mempool.set_qa_registry(registry);
     }
 
     if let Some(ref path) = args.network_fee_config {
