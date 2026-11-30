@@ -28,6 +28,10 @@ pub struct ProducedProposal {
 /// (internal review 2026-11, VM-3). Not a consensus rule: importers accept larger blocks.
 pub const MAX_BLOCK_VM_GAS: u64 = 10 * boing_execution::GAS_PER_CONTRACT_CALL;
 
+/// The builder's VM budget is also at most this many full contract-call budgets of the network
+/// (mainnet's 10M call limit → 100M gas per block).
+pub const MAX_BLOCK_VM_CALL_BUDGETS: u64 = 10;
+
 /// Block producer — drains mempool, executes, builds block. Does not append to the chain.
 pub struct BlockProducer {
     proposer: AccountId,
@@ -103,8 +107,15 @@ impl BlockProducer {
         if !is_leader && !fallback_ok {
             return None; // Not our turn to propose
         }
-        let mut signed_txs =
-            mempool.drain_for_block_with_vm_budget(self.max_txs_per_block, self.max_block_vm_gas);
+        let call_gas_limit = executor.vm().call_gas_limit();
+        let vm_budget = self
+            .max_block_vm_gas
+            .min(MAX_BLOCK_VM_CALL_BUDGETS.saturating_mul(call_gas_limit));
+        let mut signed_txs = mempool.drain_for_block_with_vm_budget(
+            self.max_txs_per_block,
+            vm_budget,
+            call_gas_limit,
+        );
         let parent_hash = chain.parent_hash();
         let height = chain.height() + 1;
         // Importers verify every tx signature against the rule for this height (security review

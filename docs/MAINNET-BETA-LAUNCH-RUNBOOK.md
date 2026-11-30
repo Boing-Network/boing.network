@@ -16,7 +16,8 @@
 | **Governance txs, Blake3 opcode, media blobs, Base bridge off** | Node refuses to start with any activation height set | Each gets its own review and a release |
 | **DEX: pool v11 only.** v1–v10 deploys are rejected by the QA registry committed at genesis. The blocklist matches exact code hashes, so a copy with one byte changed passes it: the app-side v11 hash check below is the control that matters | `crates/boing-node/config/qa_registry.mainnet-beta.json` | v12 with a fee cap or timelock (M2) |
 | **No community QA review.** An Unsure deploy is rejected (public review would let any two funded accounts approve it) | `crates/boing-node/config/qa_pool_config.mainnet-beta.json` | Stake-gated or appointed reviewers |
-| **VM work is paid up front.** Contract calls, batches and deploys need the fee for their max gas; failed VM txs pay the gas they used; the builder caps VM work per block | `mainnet_history().vm_gas_upfront_from`, `MAX_BLOCK_VM_GAS` | Permanent |
+| **VM work is paid up front.** Contract calls, batches and deploys need the fee for their max gas (0.1 BOING for a call); failed VM txs pay the gas they used; the builder caps VM work per block | `mainnet_history().vm_gas_upfront_from`, `MAX_BLOCK_VM_GAS` | Permanent |
+| **10M gas per contract call** (testnet 40M). Heaviest DEX op ≈ 3.6M; NFT `mint_batch` ≈ 140 per call | `MAINNET_CONTRACT_CALL_GAS_LIMIT` | A declared per-tx gas limit (post-launch release) |
 | Apps refuse any pool that is not v11 with the keyless fee admin and a 30 bps fee | SDK `assertMainnetBetaPool`; Finance `mainnetBetaRails.js` | Same as above |
 | Per-token swap and pool caps, labelled "Mainnet beta: limits apply"; multihop off | Finance (`REACT_APP_MAINNET_BETA_CAPS_JSON`) | Bounty has run clean for a few weeks, then raise in steps |
 | Base vault mint caps (`setMintCaps`), mint refused until set | `boing.finance/contracts/bridge` | Multi-validator attestation |

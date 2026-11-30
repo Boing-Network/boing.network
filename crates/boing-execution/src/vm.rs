@@ -55,10 +55,18 @@ pub const GAS_BATCH_CONTRACT_BUDGET: u64 = GAS_PER_CONTRACT_CALL;
 /// ([`crate::ExecutionHistory::vm_gas_upfront_from`]) the sender must hold the fee for this much gas
 /// (plus any native value) before the VM runs, and a failing tx is charged the gas it consumed, so
 /// VM work is always paid for (internal review 2026-11, VM-2).
+///
+/// Uses the default per-call limit [`GAS_PER_CONTRACT_CALL`]; a network with its own limit
+/// ([`crate::ExecutionHistory::contract_call_gas_limit`]) uses [`max_vm_gas_with`] / [`Vm::max_vm_gas`].
 pub fn max_vm_gas(payload: &TransactionPayload) -> Option<u64> {
+    max_vm_gas_with(payload, GAS_PER_CONTRACT_CALL)
+}
+
+/// [`max_vm_gas`] for a network whose per-call interpreter budget is `call_gas_limit`.
+pub fn max_vm_gas_with(payload: &TransactionPayload, call_gas_limit: u64) -> Option<u64> {
     match payload {
         TransactionPayload::ContractCall { .. }
-        | TransactionPayload::ContractCallWithValue { .. } => Some(GAS_PER_CONTRACT_CALL),
+        | TransactionPayload::ContractCallWithValue { .. } => Some(call_gas_limit),
         TransactionPayload::Batch { calls } => {
             let n = calls.len() as u64;
             let has_call = calls
@@ -70,11 +78,7 @@ pub fn max_vm_gas(payload: &TransactionPayload) -> Option<u64> {
             Some(
                 GAS_BATCH_BASE
                     .saturating_add(steps)
-                    .saturating_add(if has_call {
-                        GAS_BATCH_CONTRACT_BUDGET
-                    } else {
-                        0
-                    }),
+                    .saturating_add(if has_call { call_gas_limit } else { 0 }),
             )
         }
         p => p.as_contract_deploy().map(|(bytecode, ..)| {
@@ -213,6 +217,9 @@ pub struct Vm {
     /// `None` = never admitted.
     bridge_from: Option<u64>,
     vm_jump_strict_from: u64,
+    /// Interpreter budget of one contract call (and of all call steps of one batch). Default
+    /// [`GAS_PER_CONTRACT_CALL`]; a network history may set its own (mainnet beta: 10M).
+    call_gas_limit: u64,
     /// Canonical on-chain QA policy gate (`None` = off). See [`ExecutionHistory::qa_canonical_from`].
     ///
     /// [`ExecutionHistory::qa_canonical_from`]: crate::ExecutionHistory::qa_canonical_from
@@ -408,6 +415,20 @@ impl Vm {
 
     /// Activation height of the strict-jump rules (#147: taken OOB `JumpI` faults,
     /// `NativeAmountExceedsU128`).
+    /// Per-call interpreter budget (see [`crate::ExecutionHistory::contract_call_gas_limit`]).
+    pub fn set_call_gas_limit(&mut self, limit: u64) {
+        self.call_gas_limit = limit;
+    }
+
+    pub fn call_gas_limit(&self) -> u64 {
+        self.call_gas_limit
+    }
+
+    /// [`max_vm_gas`] under this VM's per-call budget.
+    pub fn max_vm_gas(&self, payload: &TransactionPayload) -> Option<u64> {
+        max_vm_gas_with(payload, self.call_gas_limit)
+    }
+
     pub fn set_vm_jump_strict_from(&mut self, from: u64) {
         self.vm_jump_strict_from = from;
     }
@@ -520,6 +541,7 @@ impl Vm {
             liveness_slash_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
+            call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
@@ -546,6 +568,7 @@ impl Vm {
             liveness_slash_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
+            call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
@@ -575,6 +598,7 @@ impl Vm {
             liveness_slash_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
+            call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_pool_config,
             registration_chain_id: None,
@@ -2820,7 +2844,7 @@ impl Vm {
             .ok_or(VmError::NonceOverflow)?;
 
         let mut gas_used = GAS_BATCH_BASE;
-        let mut vm_budget = GAS_BATCH_CONTRACT_BUDGET;
+        let mut vm_budget = self.call_gas_limit;
         let mut logs = Vec::new();
         let mut return_data = Vec::new();
         for (index, call) in calls.iter().enumerate() {
@@ -2948,7 +2972,7 @@ impl Vm {
         if value > 0 {
             move_native(state, tx.sender, *contract, value)?;
         }
-        let mut interpreter = Interpreter::new(code, GAS_PER_CONTRACT_CALL);
+        let mut interpreter = Interpreter::new(code, self.call_gas_limit);
         interpreter.call_value = value;
         let gas_used = interpreter
             .run_with_qa(
@@ -2959,7 +2983,7 @@ impl Vm {
                 &self.qa_at(exec_ctx),
                 exec_ctx,
             )
-            .inspect_err(|_| *failed_gas = interpreter.gas_used.min(GAS_PER_CONTRACT_CALL))?;
+            .inspect_err(|_| *failed_gas = interpreter.gas_used.min(self.call_gas_limit))?;
         let return_data = interpreter.return_data.take().unwrap_or_default();
         let logs = std::mem::take(&mut interpreter.logs);
         Ok(VmExecutionResult {

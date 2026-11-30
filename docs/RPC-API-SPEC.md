@@ -824,13 +824,19 @@ fee once. Below the activation height a failed tx paid nothing (`gas_used: 0`).
 
 **Up-front VM gas** (internal review 2026-11, VM-2; mainnet and new chains from genesis, not on
 testnet yet): a `ContractCall`, `ContractCallWithValue`, `Batch` or contract deploy runs only if the
-sender holds the fee for its **maximum** gas (40,000,000 for a call; batch base + 7,000 per step +
-40,000,000 when it has a call step; 200,000 + 5,000,000 init for a deploy) plus tip plus any native
+sender holds the fee for its **maximum** gas (the network's per-call limit for a call: 10,000,000
+on mainnet, 40,000,000 elsewhere; batch base + 7,000 per step + the per-call limit when it has a call
+step; 200,000 + 5,000,000 init for a deploy) plus tip plus any native
 value. Otherwise it fails before the VM runs (error `Insufficient balance for the maximum VM fee`,
 `gas_used: 21000`) and admission refuses it with `insufficient_fee`. A VM tx that fails after running
 (out of gas, division by zero, failing nested `CALL`, ...) is charged the gas it consumed, at least
 21,000 (`gas_used` in the receipt). A successful tx still pays only the gas it used. At the micro fee
-the 40M-gas reserve is ≈ **0.4 BOING** of balance; it is a balance check, not a charge.
+the mainnet call reserve is **0.1 BOING** of balance; it is a balance check, not a charge.
+
+**Per-call gas limit:** one contract call (and all call steps of one batch together) may use at most
+**10,000,000** gas on mainnet (chain 6914) and 40,000,000 on testnet. The heaviest native DEX op
+(create + seed a pool) uses ≈ 3.6M, a v11 swap or add-liquidity ≈ 0.27M; a reference-NFT
+`mint_batch` fits ≈ 140 tokens per call on mainnet.
 
 ---
 

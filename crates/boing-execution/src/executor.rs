@@ -80,7 +80,12 @@ impl BlockExecutor {
                 .set_equivocation_slash_from(h.equivocation_slash_from);
             self.vm.set_vm_jump_strict_from(h.vm_jump_strict_from);
             self.vm.set_qa_canonical_from(h.qa_canonical_from);
+            self.vm.set_call_gas_limit(
+                h.contract_call_gas_limit
+                    .unwrap_or(crate::vm::GAS_PER_CONTRACT_CALL),
+            );
         } else {
+            self.vm.set_call_gas_limit(crate::vm::GAS_PER_CONTRACT_CALL);
             self.vm.set_base_units_from(0);
             self.vm.set_native_value_from(0);
             self.vm.set_vm_hardening_from(0);
@@ -470,9 +475,14 @@ impl BlockExecutor {
                     let tx = &txs[idx];
                     let tx_ckpt = state.checkpoint();
                     if vm_gas_upfront {
-                        if let Some(e) =
-                            upfront_vm_fee_shortfall(state, tx, tip_at(idx), &fee_policy, denom)
-                        {
+                        if let Some(e) = upfront_vm_fee_shortfall(
+                            state,
+                            tx,
+                            vm.call_gas_limit(),
+                            tip_at(idx),
+                            &fee_policy,
+                            denom,
+                        ) {
                             total_gas = total_gas.saturating_add(apply_failed_tx_consuming_nonce(
                                 state,
                                 tx,
@@ -610,11 +620,12 @@ fn failed_tx_fee_for_gas_in(gas: u64, policy: &NetworkFeePolicy, denom: Denomina
 fn upfront_vm_fee_shortfall(
     state: &StateStore,
     tx: &Transaction,
+    call_gas_limit: u64,
     tip: u128,
     policy: &NetworkFeePolicy,
     denom: Denomination,
 ) -> Option<String> {
-    let max_gas = crate::vm::max_vm_gas(&tx.payload)?;
+    let max_gas = crate::vm::max_vm_gas_with(&tx.payload, call_gas_limit)?;
     let sender = state.get(&tx.sender)?;
     if sender.nonce != tx.nonce {
         return None;

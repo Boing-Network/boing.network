@@ -83,6 +83,11 @@ pub struct ExecutionHistory {
     /// is charged the gas it consumed (at least the failed-tx gas), not only the transfer gas.
     /// `None` = never (testnet history); mainnet and new chains run it from genesis.
     pub vm_gas_upfront_from: Option<u64>,
+    /// Interpreter gas budget of one contract call (and shared by all call steps of one batch) on
+    /// this network, at every height. `None` = [`crate::vm::GAS_PER_CONTRACT_CALL`] (40M; testnet).
+    /// Mainnet beta: 10M, which keeps the up-front VM fee check at 0.1 BOING under the micro fee
+    /// while the heaviest DEX op (create + seed a pool) uses ~3.6M.
+    pub contract_call_gas_limit: Option<u64>,
 }
 
 impl ExecutionHistory {

@@ -416,11 +416,12 @@ impl Mempool {
     ///
     /// Cost is `O(max * log(senders))` rather than sorting every pending tx each block.
     pub fn drain_for_block(&self, max: usize) -> Vec<SignedTransaction> {
-        self.drain_for_block_with_vm_budget(max, u64::MAX)
+        self.drain_for_block_with_vm_budget(max, u64::MAX, boing_execution::GAS_PER_CONTRACT_CALL)
     }
 
     /// [`Self::drain_for_block`] with a builder-side cap on VM work: each tx weighs its
-    /// [`boing_execution::max_vm_gas`] (0 for transfers and other fixed-cost txs), and once the
+    /// [`boing_execution::max_vm_gas_with`] under `call_gas_limit` (0 for transfers and other
+    /// fixed-cost txs), and once the
     /// block's total would pass `vm_gas_budget` a sender whose next tx is VM work is skipped for this
     /// block (that tx and its later nonces stay pending, so no nonce gap is created). The first VM tx
     /// is always admitted, so a block can always make progress.
@@ -431,6 +432,7 @@ impl Mempool {
         &self,
         max: usize,
         vm_gas_budget: u64,
+        call_gas_limit: u64,
     ) -> Vec<SignedTransaction> {
         use std::cmp::Reverse;
         use std::collections::BinaryHeap;
@@ -456,7 +458,7 @@ impl Mempool {
                 };
                 let weight = by_nonce
                     .get(&nonce)
-                    .and_then(|s| boing_execution::max_vm_gas(&s.tx.payload))
+                    .and_then(|s| boing_execution::max_vm_gas_with(&s.tx.payload, call_gas_limit))
                     .unwrap_or(0);
                 if weight > 0 {
                     let after = vm_gas.saturating_add(weight);
@@ -1003,7 +1005,7 @@ mod tests {
             pool.insert(transfer(&light, n)).unwrap();
         }
         let call_gas = boing_execution::GAS_PER_CONTRACT_CALL;
-        let out = pool.drain_for_block_with_vm_budget(100, 2 * call_gas);
+        let out = pool.drain_for_block_with_vm_budget(100, 2 * call_gas, call_gas);
         let calls = out
             .iter()
             .filter(|s| matches!(s.tx.payload, TransactionPayload::ContractCall { .. }))
@@ -1029,7 +1031,7 @@ mod tests {
             "the other two heavy senders wait with both txs"
         );
         // A budget below one call still lets the first call through.
-        let out = pool.drain_for_block_with_vm_budget(100, 1);
+        let out = pool.drain_for_block_with_vm_budget(100, 1, call_gas);
         assert_eq!(out.len(), 2);
     }
 

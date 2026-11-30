@@ -1748,7 +1748,7 @@ impl BoingNode {
         // fail before running, and never dry-run 40M gas of VM work for a sender who cannot pay it.
         let next = height.saturating_add(1);
         if self.executor.vm_gas_upfront_active(next) {
-            if let Some(max_gas) = boing_execution::max_vm_gas(&signed.tx.payload) {
+            if let Some(max_gas) = self.executor.vm().max_vm_gas(&signed.tx.payload) {
                 let nonce_ok = state_copy
                     .get(&signed.tx.sender)
                     .is_some_and(|s| s.nonce == signed.tx.nonce);
@@ -2580,6 +2580,7 @@ impl BoingNode {
         vm.set_bls_committee_flip_from(self.executor.vm().bls_committee_flip_from());
         vm.set_governance_consensus_from(self.executor.vm().governance_consensus_from());
         vm.set_blake3_from(self.executor.vm().blake3_from());
+        vm.set_call_gas_limit(self.executor.vm().call_gas_limit());
         vm
     }
 

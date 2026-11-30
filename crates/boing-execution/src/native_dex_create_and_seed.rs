@@ -225,7 +225,9 @@ mod tests {
 
     fn call(state: &mut StateStore, who: AccountId, to: AccountId, cd: Vec<u8>) {
         let code = state.get_contract_code(&to).unwrap().clone();
-        let mut it = Interpreter::new(code, 40_000_000);
+        // Mainnet beta's per-call budget (`MAINNET_CONTRACT_CALL_GAS_LIMIT` in boing-node): the
+        // heaviest DEX op (CREATE2 a pool + seed, ~3.6M) must fit it.
+        let mut it = Interpreter::new(code, 10_000_000);
         it.run_with_qa(who, to, &cd, state, &RuleRegistry::new(), ctx())
             .unwrap_or_else(|e| panic!("call failed: {e:?}"));
     }
@@ -249,6 +251,20 @@ mod tests {
 
     #[test]
     fn create_and_seed_deploys_binds_registers_then_user_seeds() {
+        create_and_seed_flow(constant_product_pool_bytecode_v8(), 1_000);
+    }
+
+    /// Mainnet beta's only pool template; also checks the whole flow fits a 10M call budget.
+    #[test]
+    fn create_and_seed_v11_fits_mainnet_call_budget() {
+        // v11 first mint: floor(sqrt(1_000 * 2_000)) = 1_414.
+        create_and_seed_flow(
+            crate::native_amm_v8::constant_product_pool_bytecode_v11(),
+            1_414,
+        );
+    }
+
+    fn create_and_seed_flow(pool_code: Vec<u8>, expected_lp: u128) {
         let mut state = StateStore::new();
         for (id, code) in [
             (FACTORY, native_dex_create_and_seed_bytecode()),
@@ -280,7 +296,6 @@ mod tests {
             encode_mint_first_calldata(&USER, 1_000_000),
         );
 
-        let pool_code = constant_product_pool_bytecode_v8();
         let salt = [7u8; 32];
         let predicted = create2_contract_address(&FACTORY, &salt, &pool_code);
 
@@ -322,7 +337,7 @@ mod tests {
         );
         assert_eq!(
             u128_word(state.get_contract_storage(&predicted, &lp_balance_storage_key(&USER.0))),
-            1_000
+            expected_lp
         );
     }
 
