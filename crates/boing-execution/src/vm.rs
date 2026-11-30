@@ -50,6 +50,43 @@ pub const GAS_PER_BATCH_CONTRACT_CALL_STEP: u64 = 7_000;
 /// so a batch can never consume more VM work than a single `ContractCall`.
 pub const GAS_BATCH_CONTRACT_BUDGET: u64 = GAS_PER_CONTRACT_CALL;
 
+/// Most gas a VM-executing payload can consume (contract call, batch with a call step, deploy), or
+/// `None` for payloads with a fixed, small gas cost. With the up-front gas rule active
+/// ([`crate::ExecutionHistory::vm_gas_upfront_from`]) the sender must hold the fee for this much gas
+/// (plus any native value) before the VM runs, and a failing tx is charged the gas it consumed, so
+/// VM work is always paid for (internal review 2026-11, VM-2).
+pub fn max_vm_gas(payload: &TransactionPayload) -> Option<u64> {
+    match payload {
+        TransactionPayload::ContractCall { .. }
+        | TransactionPayload::ContractCallWithValue { .. } => Some(GAS_PER_CONTRACT_CALL),
+        TransactionPayload::Batch { calls } => {
+            let n = calls.len() as u64;
+            let has_call = calls
+                .iter()
+                .any(|c| !matches!(c, BatchCall::Transfer { .. }));
+            let steps = GAS_PER_BATCH_TRANSFER
+                .max(GAS_PER_BATCH_CONTRACT_CALL_STEP)
+                .saturating_mul(n);
+            Some(
+                GAS_BATCH_BASE
+                    .saturating_add(steps)
+                    .saturating_add(if has_call {
+                        GAS_BATCH_CONTRACT_BUDGET
+                    } else {
+                        0
+                    }),
+            )
+        }
+        p => p.as_contract_deploy().map(|(bytecode, ..)| {
+            if contract_deploy_uses_init_code(bytecode) {
+                GAS_PER_CONTRACT_DEPLOY.saturating_add(GAS_PER_CONTRACT_DEPLOY_INIT)
+            } else {
+                GAS_PER_CONTRACT_DEPLOY
+            }
+        }),
+    }
+}
+
 /// Successful VM / tx application outcome (for receipts and simulation).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VmExecutionResult {
@@ -639,6 +676,35 @@ impl Vm {
         state: &mut StateStore,
         exec_ctx: VmExecutionContext,
     ) -> Result<VmExecutionResult, VmError> {
+        self.execute_with_context_metered(tx, state, exec_ctx).0
+    }
+
+    /// Like [`Self::execute_with_context`], and also returns the gas the tx consumed before it
+    /// failed (`0` on success, and for failures before any VM work, e.g. a bad nonce). Interpreter
+    /// gas of a failed contract call, batch step or deploy init is counted, including nested
+    /// `CALL` frames, so a failing tx can be charged for the work it made every validator do
+    /// (internal review 2026-11, VM-2).
+    pub fn execute_with_context_metered(
+        &self,
+        tx: &Transaction,
+        state: &mut StateStore,
+        exec_ctx: VmExecutionContext,
+    ) -> (Result<VmExecutionResult, VmError>, u64) {
+        let mut failed_gas = 0u64;
+        let r = self.execute_inner(tx, state, exec_ctx, &mut failed_gas);
+        if r.is_ok() {
+            failed_gas = 0;
+        }
+        (r, failed_gas)
+    }
+
+    fn execute_inner(
+        &self,
+        tx: &Transaction,
+        state: &mut StateStore,
+        exec_ctx: VmExecutionContext,
+        failed_gas: &mut u64,
+    ) -> Result<VmExecutionResult, VmError> {
         let exec_ctx = self.ctx_at(exec_ctx);
         // Nonce validation
         let sender_state = state.get(&tx.sender).ok_or(VmError::AccountNotFound)?;
@@ -735,7 +801,8 @@ impl Vm {
                 GAS_PER_TRANSFER
             }
             TransactionPayload::ContractCall { contract, calldata } => {
-                return self.execute_contract_call(state, tx, contract, calldata, 0, exec_ctx);
+                return self
+                    .execute_contract_call(state, tx, contract, calldata, 0, exec_ctx, failed_gas);
             }
             TransactionPayload::ContractCallWithValue {
                 contract,
@@ -745,18 +812,20 @@ impl Vm {
                 if !exec_ctx.native_value {
                     return Err(VmError::NativeValueNotActive);
                 }
-                return self.execute_contract_call(state, tx, contract, calldata, *value, exec_ctx);
+                return self.execute_contract_call(
+                    state, tx, contract, calldata, *value, exec_ctx, failed_gas,
+                );
             }
             TransactionPayload::ContractDeploy { .. }
             | TransactionPayload::ContractDeployWithPurpose { .. }
             | TransactionPayload::ContractDeployWithPurposeAndMetadata { .. } => {
-                return self.execute_contract_deploy(state, tx, exec_ctx);
+                return self.execute_contract_deploy(state, tx, exec_ctx, failed_gas);
             }
             TransactionPayload::QaPoolVote { subject, vote } => {
                 return self.execute_qa_pool_vote(state, tx, *subject, *vote, exec_ctx);
             }
             TransactionPayload::Batch { calls } => {
-                return self.execute_batch(state, tx, calls, exec_ctx);
+                return self.execute_batch(state, tx, calls, exec_ctx, failed_gas);
             }
             TransactionPayload::ValidatorRegister {
                 node_id,
@@ -2410,6 +2479,7 @@ impl Vm {
         state: &mut StateStore,
         tx: &Transaction,
         exec_ctx: VmExecutionContext,
+        failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         // Defense in depth: same full QA path as mempool (`Mempool::insert`), using payload fields.
         // Malicious blocks must not apply deploys that honest mempools would reject.
@@ -2487,14 +2557,19 @@ impl Vm {
         let (gas_used, logs, stored_code) = if uses_init {
             let mut interpreter =
                 Interpreter::new(init_body.to_vec(), GAS_PER_CONTRACT_DEPLOY_INIT);
-            let g_init = interpreter.run_with_qa(
-                tx.sender,
-                contract_addr,
-                &[],
-                state,
-                &self.qa_at(exec_ctx),
-                exec_ctx,
-            )?;
+            let g_init = interpreter
+                .run_with_qa(
+                    tx.sender,
+                    contract_addr,
+                    &[],
+                    state,
+                    &self.qa_at(exec_ctx),
+                    exec_ctx,
+                )
+                .inspect_err(|_| {
+                    *failed_gas = GAS_PER_CONTRACT_DEPLOY
+                        .saturating_add(interpreter.gas_used.min(GAS_PER_CONTRACT_DEPLOY_INIT));
+                })?;
             let runtime = interpreter.return_data.take().unwrap_or_default();
             if exec_ctx.vm_hardening {
                 qa_check_init_runtime(
@@ -2504,7 +2579,10 @@ impl Vm {
                     asset_name,
                     asset_symbol,
                     &self.qa_at(exec_ctx),
-                )?;
+                )
+                .inspect_err(|_| {
+                    *failed_gas = GAS_PER_CONTRACT_DEPLOY.saturating_add(g_init);
+                })?;
             }
             let logs = std::mem::take(&mut interpreter.logs);
             let gas = GAS_PER_CONTRACT_DEPLOY.saturating_add(g_init);
@@ -2732,6 +2810,7 @@ impl Vm {
         tx: &Transaction,
         calls: &[BatchCall],
         exec_ctx: VmExecutionContext,
+        failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         validate_batch_calls(calls).map_err(|e| VmError::InvalidBatch(e.to_string()))?;
         let sender_state = state.get_mut(&tx.sender).ok_or(VmError::AccountNotFound)?;
@@ -2749,6 +2828,7 @@ impl Vm {
                 index,
                 reason: e.to_string(),
             };
+            *failed_gas = gas_used;
             match call {
                 BatchCall::Transfer { to, amount } => {
                     let s = state.get_mut(&tx.sender).ok_or(VmError::AccountNotFound)?;
@@ -2783,7 +2863,12 @@ impl Vm {
                             &self.qa_at(exec_ctx),
                             exec_ctx,
                         )
-                        .map_err(step_err)?;
+                        .map_err(|e| {
+                            *failed_gas = gas_used
+                                .saturating_add(GAS_PER_BATCH_CONTRACT_CALL_STEP)
+                                .saturating_add(interpreter.gas_used.min(vm_budget));
+                            step_err(e)
+                        })?;
                     vm_budget = vm_budget.saturating_sub(g);
                     logs.append(&mut interpreter.logs);
                     return_data = interpreter.return_data.take().unwrap_or_default();
@@ -2815,7 +2900,12 @@ impl Vm {
                             &self.qa_at(exec_ctx),
                             exec_ctx,
                         )
-                        .map_err(step_err)?;
+                        .map_err(|e| {
+                            *failed_gas = gas_used
+                                .saturating_add(GAS_PER_BATCH_CONTRACT_CALL_STEP)
+                                .saturating_add(interpreter.gas_used.min(vm_budget));
+                            step_err(e)
+                        })?;
                     vm_budget = vm_budget.saturating_sub(g);
                     logs.append(&mut interpreter.logs);
                     return_data = interpreter.return_data.take().unwrap_or_default();
@@ -2832,6 +2922,7 @@ impl Vm {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn execute_contract_call(
         &self,
         state: &mut StateStore,
@@ -2840,6 +2931,7 @@ impl Vm {
         calldata: &[u8],
         value: u128,
         exec_ctx: VmExecutionContext,
+        failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         let sender_state = state.get_mut(&tx.sender).ok_or(VmError::AccountNotFound)?;
         sender_state.nonce = sender_state
@@ -2858,14 +2950,16 @@ impl Vm {
         }
         let mut interpreter = Interpreter::new(code, GAS_PER_CONTRACT_CALL);
         interpreter.call_value = value;
-        let gas_used = interpreter.run_with_qa(
-            tx.sender,
-            *contract,
-            calldata,
-            state,
-            &self.qa_at(exec_ctx),
-            exec_ctx,
-        )?;
+        let gas_used = interpreter
+            .run_with_qa(
+                tx.sender,
+                *contract,
+                calldata,
+                state,
+                &self.qa_at(exec_ctx),
+                exec_ctx,
+            )
+            .inspect_err(|_| *failed_gas = interpreter.gas_used.min(GAS_PER_CONTRACT_CALL))?;
         let return_data = interpreter.return_data.take().unwrap_or_default();
         let logs = std::mem::take(&mut interpreter.logs);
         Ok(VmExecutionResult {

@@ -77,6 +77,12 @@ pub struct ExecutionHistory {
     /// if the committed pool turns public membership off; undecided items expire on chain; in-contract `CREATE2`
     /// init code is capped at the registry's `max_bytecode_size`. `None` = never (mainnet / dev).
     pub qa_canonical_from: Option<u64>,
+    /// First height of the up-front VM gas rule (internal review 2026-11, VM-2): a contract call,
+    /// batch or deploy runs only if the sender holds the fee for its [`crate::vm::max_vm_gas`] (plus
+    /// tip and native value); otherwise it fails before the VM runs. A tx that fails after VM work
+    /// is charged the gas it consumed (at least the failed-tx gas), not only the transfer gas.
+    /// `None` = never (testnet history); mainnet and new chains run it from genesis.
+    pub vm_gas_upfront_from: Option<u64>,
 }
 
 impl ExecutionHistory {
@@ -115,6 +121,10 @@ impl ExecutionHistory {
 
     pub fn vm_jump_strict_active(&self, height: u64) -> bool {
         height >= self.vm_jump_strict_from
+    }
+
+    pub fn vm_gas_upfront_active(&self, height: u64) -> bool {
+        matches!(self.vm_gas_upfront_from, Some(f) if height >= f)
     }
 
     pub fn qa_canonical_active(&self, height: u64) -> bool {

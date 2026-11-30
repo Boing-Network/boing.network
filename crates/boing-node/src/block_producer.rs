@@ -21,10 +21,18 @@ pub struct ProducedProposal {
     pub new_state: StateStore,
 }
 
+/// Builder-side cap on the VM work one block may carry, counted as the sum of each tx's
+/// [`boing_execution::max_vm_gas`]: ten full contract-call budgets. The node executes a block while
+/// holding its state lock, and VM work runs at roughly 40–100M gas per second (worst-case opcodes),
+/// so without a cap 100 failing 40M-gas calls held block production and RPC for over a minute
+/// (internal review 2026-11, VM-3). Not a consensus rule: importers accept larger blocks.
+pub const MAX_BLOCK_VM_GAS: u64 = 10 * boing_execution::GAS_PER_CONTRACT_CALL;
+
 /// Block producer — drains mempool, executes, builds block. Does not append to the chain.
 pub struct BlockProducer {
     proposer: AccountId,
     max_txs_per_block: usize,
+    max_block_vm_gas: u64,
     /// Phase 3: when `Some(h)`, headers at height ≥ `h` carry `blobs_root`.
     blobs_root_header_from: Option<u64>,
 }
@@ -34,6 +42,7 @@ impl BlockProducer {
         Self {
             proposer,
             max_txs_per_block: 1000,
+            max_block_vm_gas: MAX_BLOCK_VM_GAS,
             blobs_root_header_from: None,
         }
     }
@@ -44,6 +53,11 @@ impl BlockProducer {
 
     pub fn with_max_txs(mut self, max: usize) -> Self {
         self.max_txs_per_block = max;
+        self
+    }
+
+    pub fn with_max_block_vm_gas(mut self, gas: u64) -> Self {
+        self.max_block_vm_gas = gas;
         self
     }
 
@@ -89,7 +103,8 @@ impl BlockProducer {
         if !is_leader && !fallback_ok {
             return None; // Not our turn to propose
         }
-        let mut signed_txs = mempool.drain_for_block(self.max_txs_per_block);
+        let mut signed_txs =
+            mempool.drain_for_block_with_vm_budget(self.max_txs_per_block, self.max_block_vm_gas);
         let parent_hash = chain.parent_hash();
         let height = chain.height() + 1;
         // Importers verify every tx signature against the rule for this height (security review

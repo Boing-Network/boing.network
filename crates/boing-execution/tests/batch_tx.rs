@@ -182,7 +182,10 @@ fn failing_step_reverts_the_whole_batch_in_block_execution() {
             ],
         },
     );
-    let exec = BlockExecutor::new();
+    // Step-level failure semantics, without the up-front VM gas rule (VM-2): under it this batch
+    // fails before running because it moves more value than alice holds.
+    let mut exec = BlockExecutor::new();
+    exec.set_execution_history(Some(boing_execution::ExecutionHistory::default()));
     let (_gas, receipts) = exec
         .execute_block(11, 1_700_000_001, &[batch], &mut state, acct(0xfe))
         .unwrap();

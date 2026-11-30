@@ -14,7 +14,9 @@
 | Block sync only from **trusted peers** (`BOING_SYNC_TRUSTED_PEERS`) | Node refuses to start a P2P node without it | Blocks carry a verified commit certificate (C1) |
 | **Equivocation and liveness slashing off** | Pinned in the mainnet preset; env overrides refused | Same as the first row |
 | **Governance txs, Blake3 opcode, media blobs, Base bridge off** | Node refuses to start with any activation height set | Each gets its own review and a release |
-| **DEX: pool v11 only.** v1–v10 deploys are rejected by the QA registry committed at genesis | `crates/boing-node/config/qa_registry.mainnet-beta.json` | v12 with a fee cap or timelock (M2) |
+| **DEX: pool v11 only.** v1–v10 deploys are rejected by the QA registry committed at genesis. The blocklist matches exact code hashes, so a copy with one byte changed passes it: the app-side v11 hash check below is the control that matters | `crates/boing-node/config/qa_registry.mainnet-beta.json` | v12 with a fee cap or timelock (M2) |
+| **No community QA review.** An Unsure deploy is rejected (public review would let any two funded accounts approve it) | `crates/boing-node/config/qa_pool_config.mainnet-beta.json` | Stake-gated or appointed reviewers |
+| **VM work is paid up front.** Contract calls, batches and deploys need the fee for their max gas; failed VM txs pay the gas they used; the builder caps VM work per block | `mainnet_history().vm_gas_upfront_from`, `MAX_BLOCK_VM_GAS` | Permanent |
 | Apps refuse any pool that is not v11 with the keyless fee admin and a 30 bps fee | SDK `assertMainnetBetaPool`; Finance `mainnetBetaRails.js` | Same as above |
 | Per-token swap and pool caps, labelled "Mainnet beta: limits apply"; multihop off | Finance (`REACT_APP_MAINNET_BETA_CAPS_JSON`) | Bounty has run clean for a few weeks, then raise in steps |
 | Base vault mint caps (`setMintCaps`), mint refused until set | `boing.finance/contracts/bridge` | Multi-validator attestation |

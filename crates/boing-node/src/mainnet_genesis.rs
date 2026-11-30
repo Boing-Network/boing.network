@@ -31,6 +31,14 @@ pub const MAINNET_GENESIS_JSON: &str = include_str!("../config/genesis.mainnet-6
 pub const MAINNET_BETA_QA_REGISTRY_JSON: &str =
     include_str!("../config/qa_registry.mainnet-beta.json");
 
+/// QA pool config committed into state at genesis: public review off (`public_membership: false`,
+/// no administrators, empty queue). With canonical QA on, an Unsure deploy is then rejected. Under
+/// the protocol default any two funded accounts other than the deployer decide a review, so a
+/// deployer could approve their own Unsure deploy with two fresh accounts (internal review 2026-11,
+/// QG-1). Fixed bytes on purpose: they are part of the genesis state root.
+pub const MAINNET_BETA_QA_POOL_CONFIG_JSON: &str =
+    include_str!("../config/qa_pool_config.mainnet-beta.json");
+
 /// Path override for the genesis file (rehearsals; the published release pins the compiled-in one).
 pub const MAINNET_GENESIS_FILE_ENV: &str = "BOING_MAINNET_GENESIS_FILE";
 
@@ -217,6 +225,7 @@ pub fn mainnet_history() -> ExecutionHistory {
         equivocation_slash_from: u64::MAX,
         vm_jump_strict_from: 0,
         qa_canonical_from: Some(0),
+        vm_gas_upfront_from: Some(0),
     }
 }
 
@@ -235,6 +244,7 @@ pub fn mainnet_genesis_spec(g: &MainnetGenesis) -> GenesisSpec {
             })
             .collect(),
         qa_registry_json: Some(MAINNET_BETA_QA_REGISTRY_JSON.as_bytes().to_vec()),
+        qa_pool_config_json: Some(MAINNET_BETA_QA_POOL_CONFIG_JSON.as_bytes().to_vec()),
     }
 }
 
@@ -407,6 +417,69 @@ mod tests {
         let reg = boing_qa::rule_registry_from_json(spec.qa_registry_json.as_ref().unwrap())
             .expect("registry parses");
         reg.validate().expect("registry valid");
+    }
+
+    #[test]
+    fn genesis_qa_pool_config_turns_public_review_off() {
+        let g = parse_mainnet_genesis(&finalized_json()).unwrap();
+        let spec = mainnet_genesis_spec(&g);
+        let cfg = boing_qa::qa_pool_config_from_json(spec.qa_pool_config_json.as_ref().unwrap())
+            .expect("pool config parses");
+        cfg.validate().expect("pool config valid");
+        assert!(!cfg.public_membership && !cfg.dev_open_voting);
+        assert!(cfg.administrators.is_empty());
+        assert!(
+            !cfg.accepts_new_pending(),
+            "no Unsure review queue on the beta"
+        );
+    }
+
+    /// QG-1 end to end: on the mainnet rules an Unsure deploy ("other" with no description) is
+    /// rejected in the block, not queued for a review two sock-puppet accounts could approve.
+    #[test]
+    fn unsure_deploy_is_rejected_on_mainnet_rules() {
+        use boing_primitives::{
+            AccessList, Account, AccountState, Transaction, TransactionPayload,
+            BASE_UNITS_PER_BOING,
+        };
+        let g = parse_mainnet_genesis(&finalized_json()).unwrap();
+        let spec = mainnet_genesis_spec(&g);
+        let mut state = boing_state::StateStore::new();
+        state.qa_policy_mut().registry_json = spec.qa_registry_json.clone();
+        state.qa_policy_mut().pool_config_json = spec.qa_pool_config_json.clone();
+        let deployer = AccountId([0x42; 32]);
+        state.insert(Account {
+            id: deployer,
+            state: AccountState {
+                balance: 1_000 * BASE_UNITS_PER_BOING,
+                ..Default::default()
+            },
+        });
+        let mut exec = boing_execution::BlockExecutor::new();
+        exec.set_fee_policy(NetworkFeePolicy::micro_fee_default());
+        exec.set_execution_history(Some(mainnet_history()));
+        let deploy = Transaction {
+            nonce: 0,
+            sender: deployer,
+            payload: TransactionPayload::ContractDeployWithPurposeAndMetadata {
+                bytecode: vec![0x00],
+                purpose_category: "other".into(),
+                description_hash: None,
+                asset_name: None,
+                asset_symbol: None,
+                create2_salt: None,
+            },
+            access_list: AccessList::default(),
+        };
+        let (_, r) = exec
+            .execute_block(1, 1, &[deploy], &mut state, g.validator)
+            .unwrap();
+        assert!(
+            !r[0].success,
+            "Unsure deploy must not be queued or installed"
+        );
+        let err = r[0].error.as_deref().unwrap_or("");
+        assert!(err.contains("public QA membership off"), "{err}");
     }
 
     #[test]

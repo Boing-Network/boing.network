@@ -416,6 +416,22 @@ impl Mempool {
     ///
     /// Cost is `O(max * log(senders))` rather than sorting every pending tx each block.
     pub fn drain_for_block(&self, max: usize) -> Vec<SignedTransaction> {
+        self.drain_for_block_with_vm_budget(max, u64::MAX)
+    }
+
+    /// [`Self::drain_for_block`] with a builder-side cap on VM work: each tx weighs its
+    /// [`boing_execution::max_vm_gas`] (0 for transfers and other fixed-cost txs), and once the
+    /// block's total would pass `vm_gas_budget` a sender whose next tx is VM work is skipped for this
+    /// block (that tx and its later nonces stay pending, so no nonce gap is created). The first VM tx
+    /// is always admitted, so a block can always make progress.
+    ///
+    /// Builder policy only: importers do not check it, so it changes no consensus rule
+    /// (internal review 2026-11, VM-3).
+    pub fn drain_for_block_with_vm_budget(
+        &self,
+        max: usize,
+        vm_gas_budget: u64,
+    ) -> Vec<SignedTransaction> {
         use std::cmp::Reverse;
         use std::collections::BinaryHeap;
 
@@ -428,6 +444,7 @@ impl Mempool {
             }
         }
         let mut out = Vec::with_capacity(max.min(inner.len));
+        let mut vm_gas = 0u64;
         while out.len() < max {
             let Some((_tip, Reverse(nonce), Reverse(sender_bytes))) = heap.pop() else {
                 break;
@@ -437,6 +454,17 @@ impl Mempool {
                 let Some(by_nonce) = inner.by_sender.get_mut(&sender) else {
                     continue;
                 };
+                let weight = by_nonce
+                    .get(&nonce)
+                    .and_then(|s| boing_execution::max_vm_gas(&s.tx.payload))
+                    .unwrap_or(0);
+                if weight > 0 {
+                    let after = vm_gas.saturating_add(weight);
+                    if vm_gas > 0 && after > vm_gas_budget {
+                        continue; // leave this sender's queue for the next block
+                    }
+                    vm_gas = after;
+                }
                 let Some(signed) = by_nonce.remove(&nonce) else {
                     continue;
                 };
@@ -942,6 +970,67 @@ mod tests {
         ));
         pool.insert(mk(4, 6)).unwrap();
         assert_eq!(pool.len(), 1);
+    }
+
+    fn contract_call(key: &SigningKey, nonce: u64) -> SignedTransaction {
+        let sender = AccountId(key.verifying_key().to_bytes());
+        SignedTransaction::new(
+            Transaction {
+                nonce,
+                sender,
+                payload: TransactionPayload::ContractCall {
+                    contract: AccountId([7u8; 32]),
+                    calldata: vec![],
+                },
+                access_list: AccessList::default(),
+            },
+            key,
+        )
+    }
+
+    /// VM-3: the builder caps VM work per block; skipped senders keep their whole queue (no nonce
+    /// gap), transfers still fill the block, and the first VM tx always fits.
+    #[test]
+    fn drain_respects_vm_gas_budget_without_nonce_gaps() {
+        let pool = Mempool::new();
+        let heavy: Vec<SigningKey> = (0..4).map(|_| SigningKey::generate(&mut OsRng)).collect();
+        for k in &heavy {
+            pool.insert(contract_call(k, 0)).unwrap();
+            pool.insert(transfer(k, 1)).unwrap();
+        }
+        let light = SigningKey::generate(&mut OsRng);
+        for n in 0..3 {
+            pool.insert(transfer(&light, n)).unwrap();
+        }
+        let call_gas = boing_execution::GAS_PER_CONTRACT_CALL;
+        let out = pool.drain_for_block_with_vm_budget(100, 2 * call_gas);
+        let calls = out
+            .iter()
+            .filter(|s| matches!(s.tx.payload, TransactionPayload::ContractCall { .. }))
+            .count();
+        assert_eq!(calls, 2, "two 40M-gas calls fit an 80M budget");
+        assert_eq!(
+            out.len(),
+            2 * 2 + 3,
+            "2 heavy senders (call + transfer) + 3 light transfers"
+        );
+        // Every drained sender's nonces are contiguous from 0.
+        for s in &out {
+            let mine: Vec<u64> = out
+                .iter()
+                .filter(|o| o.tx.sender == s.tx.sender)
+                .map(|o| o.tx.nonce)
+                .collect();
+            assert_eq!(mine, (0..mine.len() as u64).collect::<Vec<_>>());
+        }
+        assert_eq!(
+            pool.len(),
+            4,
+            "the other two heavy senders wait with both txs"
+        );
+        // A budget below one call still lets the first call through.
+        let out = pool.drain_for_block_with_vm_budget(100, 1);
+        assert_eq!(out.len(), 2);
     }
 
     #[test]
