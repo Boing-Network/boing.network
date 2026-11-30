@@ -712,6 +712,14 @@ export interface TransactionInput {
    * signed-tx encoding (matches Rust `SignedTransaction.priority_tip`).
    */
   priorityTip?: bigint;
+  /**
+   * Optional declared gas limit (u64). `0` / omitted = the network default budget. Non-zero only on
+   * contract calls, deploys and batches, on networks whose node reports `gas_limit_supported` in
+   * `boing_simulateTransaction` (mainnet). Signed with the `BOING_TX_GAS` domain and appended after
+   * the tip in the signed-tx encoding (matches Rust `SignedTransaction.gas_limit`). The sender then
+   * only needs the fee for this much gas in its balance, instead of the fee for the whole budget.
+   */
+  gasLimit?: bigint;
 }
 
 export function encodeTransaction(tx: TransactionInput): Uint8Array {
@@ -732,8 +740,11 @@ export function encodeSignature(signature64: Uint8Array): Uint8Array {
 
 export function encodeSignedTransaction(tx: TransactionInput, signature64: Uint8Array): Uint8Array {
   const tip = tx.priorityTip ?? 0n;
+  const gas = tx.gasLimit ?? 0n;
   const base = concatBytes(encodeTransaction(tx), encodeSignature(signature64));
-  // Match Rust `skip_serializing_if = is_zero_u128`: tip omitted when zero.
+  // Match Rust `SignedTransaction` serde: tip written when tip or gas limit is non-zero, gas limit
+  // written when non-zero (historical encodings unchanged).
+  if (gas !== 0n) return concatBytes(base, writeU128Le(tip), writeU64Le(gas));
   if (tip === 0n) return base;
   return concatBytes(base, writeU128Le(tip));
 }
@@ -798,8 +809,37 @@ export function signableTransactionHashWithTip(
   return blake3(preimage);
 }
 
+/** Domain tag when a non-zero declared gas limit is bound into the signature. */
+export const TX_SIGNING_DOMAIN_GAS = new TextEncoder().encode('BOING_TX_GAS');
+
+/**
+ * Signable digest including an optional tip and declared gas limit. Gas limit `0` ==
+ * [`signableTransactionHashWithTip`]. Non-zero: BLAKE3(`BOING_TX_GAS` || chain_id || nonce || sender ||
+ * payload || access_list || tip_le16 || gas_limit_le8). Matches Rust `signable_transaction_hash_full`.
+ */
+export function signableTransactionHashFull(
+  tx: TransactionInput,
+  chainId: bigint | number,
+  priorityTip: bigint = tx.priorityTip ?? 0n,
+  gasLimit: bigint = tx.gasLimit ?? 0n,
+): Uint8Array {
+  if (gasLimit === 0n) return signableTransactionHashWithTip(tx, chainId, priorityTip);
+  const preimage = concatBytes(
+    TX_SIGNING_DOMAIN_GAS,
+    writeU64Le(BigInt(chainId)),
+    writeU64Le(tx.nonce),
+    tx.sender,
+    encodeTransactionPayload(tx.payload),
+    encodeAccessList(tx.accessList.read, tx.accessList.write),
+    writeU128Le(priorityTip),
+    writeU64Le(gasLimit),
+  );
+  return blake3(preimage);
+}
+
 const SIGNED_TX_SIGNATURE_TRAIL_BYTES = 8 + 64;
 const SIGNED_TX_TIP_BYTES = 16;
+const SIGNED_TX_GAS_BYTES = 8;
 
 /**
  * Derives the mempool / receipt **`tx_id`** (32-byte BLAKE3) from **`0x` + bincode(`SignedTransaction`)** hex
@@ -822,7 +862,13 @@ export function transactionIdFromSignedTransactionHex(signedTxHex: string): stri
     const txBody = bytes.subarray(0, sigLenOffset);
     return bytesToHex(blake3(txBody));
   };
-  // Prefer tipped layout (sig then tip) when the trailing 16 bytes look like a tip extension.
+  // Gas-limit layout (sig, tip, gas limit), then tipped (sig, tip), then plain.
+  if (bytes.length >= SIGNED_TX_SIGNATURE_TRAIL_BYTES + SIGNED_TX_TIP_BYTES + SIGNED_TX_GAS_BYTES + 1) {
+    const withGas = tryOffset(
+      bytes.length - SIGNED_TX_SIGNATURE_TRAIL_BYTES - SIGNED_TX_TIP_BYTES - SIGNED_TX_GAS_BYTES,
+    );
+    if (withGas) return withGas;
+  }
   if (bytes.length >= SIGNED_TX_SIGNATURE_TRAIL_BYTES + SIGNED_TX_TIP_BYTES + 1) {
     const tipped = tryOffset(bytes.length - SIGNED_TX_SIGNATURE_TRAIL_BYTES - SIGNED_TX_TIP_BYTES);
     if (tipped) return tipped;

@@ -511,6 +511,18 @@ pub fn block_to_rpc_json(block: &Block, include_code: bool) -> Value {
             Value::Array(block.priority_tips.iter().copied().map(u128_json).collect()),
         );
     }
+    if !block.gas_limits.is_empty() {
+        map.insert(
+            "gas_limits".into(),
+            Value::Array(
+                block
+                    .gas_limits
+                    .iter()
+                    .map(|&g| u128_json(u128::from(g)))
+                    .collect(),
+            ),
+        );
+    }
     obj
 }
 
@@ -543,6 +555,7 @@ mod tests {
             transactions: vec![tx],
             signatures: vec![],
             priority_tips: vec![],
+            gas_limits: Vec::new(),
         }
     }
 

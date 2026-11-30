@@ -55,10 +55,48 @@ pub const GAS_BATCH_CONTRACT_BUDGET: u64 = GAS_PER_CONTRACT_CALL;
 /// ([`crate::ExecutionHistory::vm_gas_upfront_from`]) the sender must hold the fee for this much gas
 /// (plus any native value) before the VM runs, and a failing tx is charged the gas it consumed, so
 /// VM work is always paid for (internal review 2026-11, VM-2).
+///
+/// Uses the default per-call limit [`GAS_PER_CONTRACT_CALL`]; a network with its own limit
+/// ([`crate::ExecutionHistory::contract_call_gas_limit`]) uses [`max_vm_gas_with`] / [`Vm::max_vm_gas`].
 pub fn max_vm_gas(payload: &TransactionPayload) -> Option<u64> {
+    max_vm_gas_with(payload, GAS_PER_CONTRACT_CALL)
+}
+
+/// Interpreter budget under a declared gas limit: `max_budget` when nothing is declared, else what
+/// the declared total leaves after the payload's `fixed` gas (never above `max_budget`).
+fn declared_budget(max_budget: u64, declared: u64, fixed: u64) -> u64 {
+    if declared == 0 {
+        max_budget
+    } else {
+        max_budget.min(declared.saturating_sub(fixed))
+    }
+}
+
+/// Fixed (non-interpreter) gas of a batch with `n` steps: envelope plus one step charge each.
+fn batch_fixed_gas(n: usize) -> u64 {
+    GAS_BATCH_BASE.saturating_add(
+        GAS_PER_BATCH_TRANSFER
+            .max(GAS_PER_BATCH_CONTRACT_CALL_STEP)
+            .saturating_mul(n as u64),
+    )
+}
+
+/// Most gas a VM payload may use under the network budget `call_gas_limit` and a declared
+/// `gas_limit` (`0` = none). This is what the up-front VM fee check reserves.
+pub fn max_vm_gas_declared(
+    payload: &TransactionPayload,
+    call_gas_limit: u64,
+    gas_limit: u64,
+) -> Option<u64> {
+    max_vm_gas_with(payload, call_gas_limit)
+        .map(|m| if gas_limit == 0 { m } else { m.min(gas_limit) })
+}
+
+/// [`max_vm_gas`] for a network whose per-call interpreter budget is `call_gas_limit`.
+pub fn max_vm_gas_with(payload: &TransactionPayload, call_gas_limit: u64) -> Option<u64> {
     match payload {
         TransactionPayload::ContractCall { .. }
-        | TransactionPayload::ContractCallWithValue { .. } => Some(GAS_PER_CONTRACT_CALL),
+        | TransactionPayload::ContractCallWithValue { .. } => Some(call_gas_limit),
         TransactionPayload::Batch { calls } => {
             let n = calls.len() as u64;
             let has_call = calls
@@ -70,11 +108,7 @@ pub fn max_vm_gas(payload: &TransactionPayload) -> Option<u64> {
             Some(
                 GAS_BATCH_BASE
                     .saturating_add(steps)
-                    .saturating_add(if has_call {
-                        GAS_BATCH_CONTRACT_BUDGET
-                    } else {
-                        0
-                    }),
+                    .saturating_add(if has_call { call_gas_limit } else { 0 }),
             )
         }
         p => p.as_contract_deploy().map(|(bytecode, ..)| {
@@ -213,6 +247,9 @@ pub struct Vm {
     /// `None` = never admitted.
     bridge_from: Option<u64>,
     vm_jump_strict_from: u64,
+    /// Interpreter budget of one contract call (and of all call steps of one batch). Default
+    /// [`GAS_PER_CONTRACT_CALL`]; a network history may set its own (mainnet beta: 10M).
+    call_gas_limit: u64,
     /// Canonical on-chain QA policy gate (`None` = off). See [`ExecutionHistory::qa_canonical_from`].
     ///
     /// [`ExecutionHistory::qa_canonical_from`]: crate::ExecutionHistory::qa_canonical_from
@@ -408,6 +445,20 @@ impl Vm {
 
     /// Activation height of the strict-jump rules (#147: taken OOB `JumpI` faults,
     /// `NativeAmountExceedsU128`).
+    /// Per-call interpreter budget (see [`crate::ExecutionHistory::contract_call_gas_limit`]).
+    pub fn set_call_gas_limit(&mut self, limit: u64) {
+        self.call_gas_limit = limit;
+    }
+
+    pub fn call_gas_limit(&self) -> u64 {
+        self.call_gas_limit
+    }
+
+    /// [`max_vm_gas`] under this VM's per-call budget.
+    pub fn max_vm_gas(&self, payload: &TransactionPayload) -> Option<u64> {
+        max_vm_gas_with(payload, self.call_gas_limit)
+    }
+
     pub fn set_vm_jump_strict_from(&mut self, from: u64) {
         self.vm_jump_strict_from = from;
     }
@@ -520,6 +571,7 @@ impl Vm {
             liveness_slash_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
+            call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
@@ -546,6 +598,7 @@ impl Vm {
             liveness_slash_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
+            call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
@@ -575,6 +628,7 @@ impl Vm {
             liveness_slash_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
+            call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_pool_config,
             registration_chain_id: None,
@@ -690,8 +744,30 @@ impl Vm {
         state: &mut StateStore,
         exec_ctx: VmExecutionContext,
     ) -> (Result<VmExecutionResult, VmError>, u64) {
+        self.execute_with_context_metered_limit(tx, state, exec_ctx, 0)
+    }
+
+    /// Like [`Self::execute_with_context_metered`] under a declared gas limit (`0` = none): a
+    /// contract call, batch or deploy may use at most `gas_limit` gas in total (still capped by the
+    /// network's per-call budget); going over fails the tx with `OutOfGas`.
+    pub fn execute_with_context_metered_limit(
+        &self,
+        tx: &Transaction,
+        state: &mut StateStore,
+        exec_ctx: VmExecutionContext,
+        gas_limit: u64,
+    ) -> (Result<VmExecutionResult, VmError>, u64) {
         let mut failed_gas = 0u64;
-        let r = self.execute_inner(tx, state, exec_ctx, &mut failed_gas);
+        let mut r = self.execute_inner(tx, state, exec_ctx, gas_limit, &mut failed_gas);
+        // Fixed (non-interpreter) gas can exceed a tiny declared limit; the total is what counts.
+        if gas_limit != 0 && max_vm_gas_with(&tx.payload, 0).is_some() {
+            if let Ok(out) = &r {
+                if out.gas_used > gas_limit {
+                    failed_gas = gas_limit;
+                    r = Err(VmError::OutOfGas);
+                }
+            }
+        }
         if r.is_ok() {
             failed_gas = 0;
         }
@@ -703,6 +779,7 @@ impl Vm {
         tx: &Transaction,
         state: &mut StateStore,
         exec_ctx: VmExecutionContext,
+        gas_limit: u64,
         failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         let exec_ctx = self.ctx_at(exec_ctx);
@@ -801,8 +878,9 @@ impl Vm {
                 GAS_PER_TRANSFER
             }
             TransactionPayload::ContractCall { contract, calldata } => {
-                return self
-                    .execute_contract_call(state, tx, contract, calldata, 0, exec_ctx, failed_gas);
+                return self.execute_contract_call(
+                    state, tx, contract, calldata, 0, exec_ctx, gas_limit, failed_gas,
+                );
             }
             TransactionPayload::ContractCallWithValue {
                 contract,
@@ -813,19 +891,19 @@ impl Vm {
                     return Err(VmError::NativeValueNotActive);
                 }
                 return self.execute_contract_call(
-                    state, tx, contract, calldata, *value, exec_ctx, failed_gas,
+                    state, tx, contract, calldata, *value, exec_ctx, gas_limit, failed_gas,
                 );
             }
             TransactionPayload::ContractDeploy { .. }
             | TransactionPayload::ContractDeployWithPurpose { .. }
             | TransactionPayload::ContractDeployWithPurposeAndMetadata { .. } => {
-                return self.execute_contract_deploy(state, tx, exec_ctx, failed_gas);
+                return self.execute_contract_deploy(state, tx, exec_ctx, gas_limit, failed_gas);
             }
             TransactionPayload::QaPoolVote { subject, vote } => {
                 return self.execute_qa_pool_vote(state, tx, *subject, *vote, exec_ctx);
             }
             TransactionPayload::Batch { calls } => {
-                return self.execute_batch(state, tx, calls, exec_ctx, failed_gas);
+                return self.execute_batch(state, tx, calls, exec_ctx, gas_limit, failed_gas);
             }
             TransactionPayload::ValidatorRegister {
                 node_id,
@@ -2479,6 +2557,7 @@ impl Vm {
         state: &mut StateStore,
         tx: &Transaction,
         exec_ctx: VmExecutionContext,
+        gas_limit: u64,
         failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         // Defense in depth: same full QA path as mempool (`Mempool::insert`), using payload fields.
@@ -2555,8 +2634,12 @@ impl Vm {
         let uses_init = contract_deploy_uses_init_code(bytecode);
         let init_body = contract_deploy_init_body(bytecode);
         let (gas_used, logs, stored_code) = if uses_init {
-            let mut interpreter =
-                Interpreter::new(init_body.to_vec(), GAS_PER_CONTRACT_DEPLOY_INIT);
+            let init_budget = declared_budget(
+                GAS_PER_CONTRACT_DEPLOY_INIT,
+                gas_limit,
+                GAS_PER_CONTRACT_DEPLOY,
+            );
+            let mut interpreter = Interpreter::new(init_body.to_vec(), init_budget);
             let g_init = interpreter
                 .run_with_qa(
                     tx.sender,
@@ -2810,6 +2893,7 @@ impl Vm {
         tx: &Transaction,
         calls: &[BatchCall],
         exec_ctx: VmExecutionContext,
+        gas_limit: u64,
         failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         validate_batch_calls(calls).map_err(|e| VmError::InvalidBatch(e.to_string()))?;
@@ -2820,7 +2904,8 @@ impl Vm {
             .ok_or(VmError::NonceOverflow)?;
 
         let mut gas_used = GAS_BATCH_BASE;
-        let mut vm_budget = GAS_BATCH_CONTRACT_BUDGET;
+        let mut vm_budget =
+            declared_budget(self.call_gas_limit, gas_limit, batch_fixed_gas(calls.len()));
         let mut logs = Vec::new();
         let mut return_data = Vec::new();
         for (index, call) in calls.iter().enumerate() {
@@ -2931,6 +3016,7 @@ impl Vm {
         calldata: &[u8],
         value: u128,
         exec_ctx: VmExecutionContext,
+        gas_limit: u64,
         failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         let sender_state = state.get_mut(&tx.sender).ok_or(VmError::AccountNotFound)?;
@@ -2948,7 +3034,8 @@ impl Vm {
         if value > 0 {
             move_native(state, tx.sender, *contract, value)?;
         }
-        let mut interpreter = Interpreter::new(code, GAS_PER_CONTRACT_CALL);
+        let budget = declared_budget(self.call_gas_limit, gas_limit, 0);
+        let mut interpreter = Interpreter::new(code, budget);
         interpreter.call_value = value;
         let gas_used = interpreter
             .run_with_qa(
@@ -2959,7 +3046,7 @@ impl Vm {
                 &self.qa_at(exec_ctx),
                 exec_ctx,
             )
-            .inspect_err(|_| *failed_gas = interpreter.gas_used.min(GAS_PER_CONTRACT_CALL))?;
+            .inspect_err(|_| *failed_gas = interpreter.gas_used.min(budget))?;
         let return_data = interpreter.return_data.take().unwrap_or_default();
         let logs = std::mem::take(&mut interpreter.logs);
         Ok(VmExecutionResult {

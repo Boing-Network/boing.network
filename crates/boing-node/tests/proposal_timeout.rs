@@ -100,6 +100,7 @@ fn proposal_timeout_clears_pending_and_advances_view() {
         transactions: vec![],
         signatures: vec![],
         priority_tips: vec![],
+        gas_limits: Vec::new(),
     };
     node.consensus.accept_proposal(stuck.clone()).unwrap();
     node.pending_commit = Some(boing_node::node::PendingCommit {
@@ -163,6 +164,7 @@ fn after_timeout_new_view_leader_can_propose() {
         transactions: vec![],
         signatures: vec![],
         priority_tips: vec![],
+        gas_limits: Vec::new(),
     };
     node.consensus.accept_proposal(stuck.clone()).unwrap();
     node.pending_commit = Some(boing_node::node::PendingCommit {

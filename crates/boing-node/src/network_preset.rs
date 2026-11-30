@@ -162,6 +162,7 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // Up-front VM gas (internal review 2026-11, VM-2): not on testnet yet. Turning it on is an
         // activation height above the tip in a release, like every other rule here.
         vm_gas_upfront_from: None,
+        contract_call_gas_limit: None,
     }
 }
 

@@ -542,6 +542,14 @@ export interface SimulateResult {
   network_fee?: string;
   /** Ledger decimals of `network_fee` (18 = base units). */
   network_fee_decimals?: number;
+  /** Protocol fee part of `network_fee` (ledger units, decimal string). */
+  protocol_fee?: string;
+  /** Priority tip part of `network_fee` (ledger units, decimal string). */
+  priority_tip?: string;
+  /** Whether the next block accepts a declared per-tx gas limit (`gasLimit`). */
+  gas_limit_supported?: boolean;
+  /** Gas limit to declare for this tx (VM txs only; `null` otherwise). */
+  suggested_gas_limit?: number | null;
 }
 
 /** One 32-byte contract storage word (`boing_getContractStorage`). */

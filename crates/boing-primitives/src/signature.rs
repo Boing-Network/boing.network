@@ -93,6 +93,10 @@ pub const TX_SIGNING_DOMAIN_V2: &[u8] = b"BOING_TX_V2";
 /// Tip `0` keeps the historical v2 preimage so untipped txs stay compatible.
 pub const TX_SIGNING_DOMAIN_PRIORITY: &[u8] = b"BOING_TX_PRIORITY";
 
+/// Domain tag when a non-zero declared gas limit is bound into the signature (with the tip, which
+/// may be `0`). Gas limit `0` (= network default) keeps the tip / v2 preimage.
+pub const TX_SIGNING_DOMAIN_GAS: &[u8] = b"BOING_TX_GAS";
+
 /// v2 signing digest: BLAKE3(`"BOING_TX_V2"` || chain_id_le(8) || nonce_le || sender || bincode(payload)
 /// || bincode(access_list)). Binds the signature to one chain, so a tx signed for testnet (6913)
 /// cannot be replayed on mainnet (6914) or a devnet, and the tag separates tx signatures from any
@@ -130,6 +134,52 @@ pub fn signable_transaction_hash_with_tip(
     h.update(&bincode::serialize(&tx.access_list).unwrap_or_default());
     h.update(&priority_tip.to_le_bytes());
     *h.finalize().as_bytes()
+}
+
+/// Signable digest including an optional priority tip and an optional declared gas limit.
+///
+/// - `gas_limit == 0` → identical to [`signable_transaction_hash_with_tip`].
+/// - `gas_limit > 0` → BLAKE3(`"BOING_TX_GAS"` || chain_id || nonce || sender || payload ||
+///   access_list || tip_le16 || gas_limit_le8).
+pub fn signable_transaction_hash_full(
+    tx: &Transaction,
+    chain_id: u64,
+    priority_tip: u128,
+    gas_limit: u64,
+) -> [u8; 32] {
+    if gas_limit == 0 {
+        return signable_transaction_hash_with_tip(tx, chain_id, priority_tip);
+    }
+    let mut h = hasher();
+    h.update(TX_SIGNING_DOMAIN_GAS);
+    h.update(&chain_id.to_le_bytes());
+    h.update(&tx.nonce.to_le_bytes());
+    h.update(tx.sender.0.as_slice());
+    h.update(&bincode::serialize(&tx.payload).unwrap_or_default());
+    h.update(&bincode::serialize(&tx.access_list).unwrap_or_default());
+    h.update(&priority_tip.to_le_bytes());
+    h.update(&gas_limit.to_le_bytes());
+    *h.finalize().as_bytes()
+}
+
+/// Sign binding a priority tip and a declared gas limit (each `0` = absent).
+pub fn sign_transaction_full(
+    tx: &Transaction,
+    signing_key: &SigningKey,
+    chain_id: u64,
+    priority_tip: u128,
+    gas_limit: u64,
+) -> Signature {
+    Signature(
+        signing_key
+            .sign(&signable_transaction_hash_full(
+                tx,
+                chain_id,
+                priority_tip,
+                gas_limit,
+            ))
+            .to_bytes(),
+    )
 }
 
 /// Sign with the v2 (chain-bound) domain.
@@ -177,6 +227,29 @@ pub fn verify_signature_with(
     policy: TxSigPolicy,
 ) -> Result<(), SignatureError> {
     verify_signature_with_tip(tx, sig, sender, policy, 0)
+}
+
+/// Like [`verify_signature_with_tip`], with a declared gas limit bound into the signature when
+/// non-zero (chain-bound only; never a legacy fallback).
+pub fn verify_signature_full(
+    tx: &Transaction,
+    sig: &Signature,
+    sender: &AccountId,
+    policy: TxSigPolicy,
+    priority_tip: u128,
+    gas_limit: u64,
+) -> Result<(), SignatureError> {
+    if gas_limit == 0 {
+        return verify_signature_with_tip(tx, sig, sender, policy, priority_tip);
+    }
+    let pk = VerifyingKey::from_bytes(&sender.0).map_err(|_| SignatureError::InvalidPublicKey)?;
+    let ed_sig = Ed25519Signature::from_bytes(&sig.0);
+    let cid = policy.chain_id.ok_or(SignatureError::InvalidSignature)?;
+    pk.verify_strict(
+        &signable_transaction_hash_full(tx, cid, priority_tip, gas_limit),
+        &ed_sig,
+    )
+    .map_err(|_| SignatureError::InvalidSignature)
 }
 
 /// Like [`verify_signature_with`], but accepts a priority tip bound into the signature when non-zero.
@@ -285,28 +358,66 @@ pub fn verify_signature(
     Ok(())
 }
 
-fn is_zero_u128(v: &u128) -> bool {
-    *v == 0
-}
-
 /// Signed transaction — transaction + Ed25519 signature (+ optional priority tip).
 ///
 /// `priority_tip` is omitted from the wire encoding when zero so historical
 /// `(tx, signature)` bincode/JSON stay byte-identical. Use [`SignedTransaction::from_bincode`]
 /// when decoding untrusted bytes (RPC submit).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `gas_limit` (declared max gas, `0` = the network's default limit) is likewise omitted when zero.
+/// When it is non-zero the tip is always written before it (even `0`), so the bincode layouts are
+/// `(tx, sig)`, `(tx, sig, tip)` and `(tx, sig, tip, gas_limit)`, told apart by exact length in
+/// [`SignedTransaction::from_bincode`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct SignedTransaction {
     pub tx: Transaction,
     pub signature: Signature,
     /// Optional priority tip in ledger units (paid to the block proposer on inclusion).
-    #[serde(default, skip_serializing_if = "is_zero_u128")]
+    #[serde(default)]
     pub priority_tip: u128,
+    /// Optional declared gas limit: the most gas a VM tx (contract call, batch, deploy) may use, so
+    /// the up-front VM fee check reserves only this much (internal review 2026-11). `0` = the
+    /// network's per-call default. Ignored for txs that do not run the VM.
+    #[serde(default)]
+    pub gas_limit: u64,
+}
+
+impl Serialize for SignedTransaction {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let with_gas = self.gas_limit != 0;
+        let with_tip = with_gas || self.priority_tip != 0;
+        let n = 2 + usize::from(with_tip) + usize::from(with_gas);
+        let mut st = serializer.serialize_struct("SignedTransaction", n)?;
+        st.serialize_field("tx", &self.tx)?;
+        st.serialize_field("signature", &self.signature)?;
+        if with_tip {
+            st.serialize_field("priority_tip", &self.priority_tip)?;
+        }
+        if with_gas {
+            st.serialize_field("gas_limit", &self.gas_limit)?;
+        }
+        st.end()
+    }
 }
 
 #[derive(Deserialize)]
 struct LegacySignedTransaction {
     tx: Transaction,
     signature: Signature,
+}
+
+#[derive(Deserialize)]
+struct TippedSignedTransaction {
+    tx: Transaction,
+    signature: Signature,
+    priority_tip: u128,
+}
+
+fn decode_exact<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Option<T> {
+    let mut cur = std::io::Cursor::new(bytes);
+    let v = bincode::deserialize_from::<_, T>(&mut cur).ok()?;
+    (cur.position() as usize == bytes.len()).then_some(v)
 }
 
 impl SignedTransaction {
@@ -330,11 +441,23 @@ impl SignedTransaction {
         chain_id: u64,
         priority_tip: u128,
     ) -> Self {
-        let signature = sign_transaction_with_tip(&tx, signing_key, chain_id, priority_tip);
+        Self::new_for_chain_full(tx, signing_key, chain_id, priority_tip, 0)
+    }
+
+    /// Chain-bound signature committing to `priority_tip` and `gas_limit` (each `0` = absent).
+    pub fn new_for_chain_full(
+        tx: Transaction,
+        signing_key: &SigningKey,
+        chain_id: u64,
+        priority_tip: u128,
+        gas_limit: u64,
+    ) -> Self {
+        let signature = sign_transaction_full(&tx, signing_key, chain_id, priority_tip, gas_limit);
         Self {
             tx,
             signature,
             priority_tip,
+            gas_limit,
         }
     }
 
@@ -346,6 +469,7 @@ impl SignedTransaction {
             tx,
             signature,
             priority_tip: 0,
+            gas_limit: 0,
         }
     }
 
@@ -355,27 +479,39 @@ impl SignedTransaction {
             tx,
             signature,
             priority_tip: 0,
+            gas_limit: 0,
         }
     }
 
     pub fn from_parts_with_tip(tx: Transaction, signature: Signature, priority_tip: u128) -> Self {
+        Self::from_parts_full(tx, signature, priority_tip, 0)
+    }
+
+    pub fn from_parts_full(
+        tx: Transaction,
+        signature: Signature,
+        priority_tip: u128,
+        gas_limit: u64,
+    ) -> Self {
         Self {
             tx,
             signature,
             priority_tip,
+            gas_limit,
         }
     }
 
     /// Decode RPC / gossip bytes: tipped encoding or historical `(tx, signature)` only.
     pub fn from_bincode(bytes: &[u8]) -> Result<Self, bincode::Error> {
-        match bincode::deserialize::<SignedTransaction>(bytes) {
-            Ok(s) => Ok(s),
+        // Longest layout first, exact length only: a shorter layout would otherwise read a
+        // gas-limited encoding and silently drop the trailing gas limit.
+        if let Some(s) = decode_exact::<SignedTransaction>(bytes) {
+            return Ok(s);
+        }
+        match bincode::deserialize::<TippedSignedTransaction>(bytes) {
+            Ok(t) => Ok(Self::from_parts_with_tip(t.tx, t.signature, t.priority_tip)),
             Err(e) => bincode::deserialize::<LegacySignedTransaction>(bytes)
-                .map(|l| Self {
-                    tx: l.tx,
-                    signature: l.signature,
-                    priority_tip: 0,
-                })
+                .map(|l| Self::from_parts(l.tx, l.signature))
                 .map_err(|_| e),
         }
     }
@@ -387,12 +523,13 @@ impl SignedTransaction {
     }
 
     pub fn verify_with(&self, policy: TxSigPolicy) -> Result<(), SignatureError> {
-        verify_signature_with_tip(
+        verify_signature_full(
             &self.tx,
             &self.signature,
             &self.tx.sender,
             policy,
             self.priority_tip,
+            self.gas_limit,
         )
     }
 
@@ -451,6 +588,51 @@ mod v2_tests {
         // same bytes submitted to mainnet (6914): rejected before and after activation
         assert!(testnet.verify_with(p(6914, false)).is_err());
         assert!(testnet.verify_with(p(6914, true)).is_err());
+    }
+
+    /// Declared gas limit: bound into the signature, round-trips through every bincode layout, and
+    /// a shorter decoder can never silently drop it.
+    #[test]
+    fn gas_limit_is_signed_and_roundtrips() {
+        let key = SigningKey::from_bytes(&[7u8; 32]);
+        let p = TxSigPolicy {
+            chain_id: Some(6914),
+            require_v2: true,
+        };
+        let plain = SignedTransaction::new_for_chain(tx(&key), &key, 6914);
+        let plain_len = bincode::serialize(&plain).unwrap().len();
+        for (tip, gas) in [(0u128, 50_000u64), (42, 50_000), (42, 0), (0, 0)] {
+            let s = SignedTransaction::new_for_chain_full(tx(&key), &key, 6914, tip, gas);
+            assert!(s.verify_with(p).is_ok(), "tip={tip} gas={gas}");
+            let bytes = bincode::serialize(&s).unwrap();
+            let extra = match (tip, gas) {
+                (_, g) if g > 0 => 24,
+                (t, _) if t > 0 => 16,
+                _ => 0,
+            };
+            assert_eq!(bytes.len(), plain_len + extra);
+            assert_eq!(SignedTransaction::from_bincode(&bytes).unwrap(), s);
+            let json = serde_json::to_string(&s).unwrap();
+            assert_eq!(serde_json::from_str::<SignedTransaction>(&json).unwrap(), s);
+            // Tampering with the declared limit invalidates the signature.
+            let mut t = s.clone();
+            t.gas_limit = gas + 1;
+            assert!(t.verify_with(p).is_err());
+        }
+        // Zero gas limit keeps the exact pre-existing signature (old wallets unaffected).
+        let tipped = SignedTransaction::new_for_chain_with_tip(tx(&key), &key, 6914, 42);
+        assert_eq!(
+            SignedTransaction::new_for_chain_full(tx(&key), &key, 6914, 42, 0).signature,
+            tipped.signature
+        );
+        // Gas-limited signatures need a chain id (never legacy).
+        let s = SignedTransaction::new_for_chain_full(tx(&key), &key, 6914, 0, 1);
+        assert!(s
+            .verify_with(TxSigPolicy {
+                chain_id: None,
+                require_v2: false
+            })
+            .is_err());
     }
 
     /// Regression: `priority_tip` is skipped on the wire when zero, which plain

@@ -205,6 +205,12 @@ pub fn load_mainnet_genesis() -> Result<MainnetGenesis, String> {
     }
 }
 
+/// Per-call interpreter gas budget on mainnet. The up-front VM fee check reserves the fee for this
+/// much gas: 10M × 10^12 base units × 1% (micro fee) = 0.1 BOING. The heaviest measured DEX op
+/// (create + seed a pool) uses ~3.6M; a v11 swap or add-liquidity ~0.27M. A reference-NFT
+/// `mint_batch` fits ~140 tokens per call (the 500 max needs ~33M).
+pub const MAINNET_CONTRACT_CALL_GAS_LIMIT: u64 = 10_000_000;
+
 /// Mainnet runs every current rule from genesis, except equivocation slashing, which stays off
 /// until votes are bound to the view (review H1). Canonical on-chain QA is on from genesis so the
 /// committed v11-only registry governs block execution.
@@ -226,6 +232,7 @@ pub fn mainnet_history() -> ExecutionHistory {
         vm_jump_strict_from: 0,
         qa_canonical_from: Some(0),
         vm_gas_upfront_from: Some(0),
+        contract_call_gas_limit: Some(MAINNET_CONTRACT_CALL_GAS_LIMIT),
     }
 }
 
@@ -480,6 +487,24 @@ mod tests {
         );
         let err = r[0].error.as_deref().unwrap_or("");
         assert!(err.contains("public QA membership off"), "{err}");
+    }
+
+    #[test]
+    fn mainnet_call_budget_and_upfront_reserve() {
+        let mut exec = boing_execution::BlockExecutor::new();
+        exec.set_fee_policy(NetworkFeePolicy::micro_fee_default());
+        exec.set_execution_history(Some(mainnet_history()));
+        assert_eq!(exec.vm().call_gas_limit(), MAINNET_CONTRACT_CALL_GAS_LIMIT);
+        let call = boing_primitives::TransactionPayload::ContractCall {
+            contract: AccountId([1; 32]),
+            calldata: vec![],
+        };
+        let max = exec.vm().max_vm_gas(&call).unwrap();
+        // The up-front reserve for a contract call is 0.1 BOING at the micro fee.
+        assert_eq!(
+            exec.network_fee_at(max, &call, 1),
+            boing_primitives::BASE_UNITS_PER_BOING / 10
+        );
     }
 
     #[test]

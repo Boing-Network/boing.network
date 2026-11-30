@@ -209,3 +209,130 @@ fn max_vm_gas_covers_every_vm_payload() {
     })
     .is_some());
 }
+
+/// Mainnet-style executor with its own per-call budget (`contract_call_gas_limit`).
+fn executor_with_call_limit(limit: u64) -> BlockExecutor {
+    let mut e = BlockExecutor::new();
+    e.set_fee_policy(NetworkFeePolicy::micro_fee_default());
+    e.set_execution_history(Some(ExecutionHistory {
+        vm_gas_upfront_from: Some(0),
+        contract_call_gas_limit: Some(limit),
+        ..Default::default()
+    }));
+    e
+}
+
+#[test]
+fn network_call_limit_bounds_the_budget_and_the_upfront_check() {
+    const LIMIT: u64 = 10_000_000;
+    let e = executor_with_call_limit(LIMIT);
+    assert_eq!(e.vm().call_gas_limit(), LIMIT);
+    assert_eq!(e.vm().max_vm_gas(&call(BURNER).payload), Some(LIMIT));
+    // 0.1 BOING at the micro fee.
+    assert_eq!(fee_for(LIMIT), B / 10);
+
+    // A sender holding just the 10M-gas fee can call; the loop stops at 10M and pays for it.
+    let start = fee_for(LIMIT);
+    let mut s = state_with(start);
+    let r = run(&e, &mut s, call(BURNER));
+    assert!(!r.success);
+    assert_eq!(r.gas_used, LIMIT);
+    assert_eq!(s.get(&ALICE).unwrap().balance, 0);
+
+    // One base unit less: refused before the VM runs.
+    let mut s = state_with(start - 1);
+    let r = run(&e, &mut s, call(BURNER));
+    assert!(r.error.as_deref().unwrap().contains("maximum VM fee"));
+    assert_eq!(r.gas_used, FAILED_TX_GAS);
+}
+
+#[test]
+fn no_network_call_limit_keeps_40m() {
+    let e = executor(true);
+    assert_eq!(e.vm().call_gas_limit(), GAS_PER_CONTRACT_CALL);
+}
+
+// ---- Declared per-tx gas limit (signed into the tx; `0` = network default) ----
+
+fn run_declared(
+    e: &BlockExecutor,
+    s: &mut StateStore,
+    tx: Transaction,
+    gas_limit: u64,
+) -> boing_primitives::ExecutionReceipt {
+    let (_, mut r) = e
+        .execute_block_full(1, 1, &[tx], s, PROPOSER, &[], &[gas_limit])
+        .unwrap();
+    r.remove(0)
+}
+
+#[test]
+fn declared_limit_lowers_the_upfront_reserve() {
+    // 300k gas declared: the sender only needs the fee for 300k gas, not 40M.
+    const DECLARED: u64 = 300_000;
+    let mut s = state_with(fee_for(DECLARED));
+    s.set_contract_code(BURNER, vec![0x00]); // STOP
+    let r = run_declared(&executor(true), &mut s, call(BURNER), DECLARED);
+    assert!(r.success, "{:?}", r.error);
+    assert_eq!(
+        s.get(&ALICE).unwrap().balance,
+        fee_for(DECLARED) - fee_for(r.gas_used)
+    );
+
+    // Same balance without a declared limit: refused before the VM runs.
+    let mut s = state_with(fee_for(DECLARED));
+    s.set_contract_code(BURNER, vec![0x00]);
+    let r = run(&executor(true), &mut s, call(BURNER));
+    assert!(r.error.as_deref().unwrap().contains("maximum VM fee"));
+}
+
+#[test]
+fn declared_limit_caps_the_interpreter() {
+    const DECLARED: u64 = 250_000;
+    let start = 10 * B;
+    let mut s = state_with(start);
+    let r = run_declared(&executor(true), &mut s, call(BURNER), DECLARED);
+    assert!(!r.success);
+    assert_eq!(r.gas_used, DECLARED);
+    assert_eq!(s.get(&ALICE).unwrap().balance, start - fee_for(DECLARED));
+    assert_eq!(s.get(&ALICE).unwrap().nonce, 1);
+}
+
+#[test]
+fn declared_limit_above_network_budget_is_capped() {
+    let e = executor_with_call_limit(10_000_000);
+    let mut s = state_with(10 * B);
+    let r = run_declared(&e, &mut s, call(BURNER), 50_000_000);
+    assert_eq!(r.gas_used, 10_000_000);
+}
+
+#[test]
+fn declared_limit_below_fixed_deploy_gas_fails_out_of_gas() {
+    let mut s = state_with(10 * B);
+    let tx = Transaction {
+        nonce: 0,
+        sender: ALICE,
+        payload: TransactionPayload::ContractDeploy {
+            bytecode: vec![0x00],
+            create2_salt: None,
+        },
+        access_list: AccessList::new(vec![ALICE], vec![ALICE]),
+    };
+    let r = run_declared(&executor(true), &mut s, tx, 1_000);
+    assert!(!r.success);
+    assert!(r.error.as_deref().unwrap().contains("gas"), "{:?}", r.error);
+    assert_eq!(s.get(&ALICE).unwrap().nonce, 1);
+}
+
+#[test]
+fn declared_limits_are_refused_before_activation() {
+    let mut s = state_with(10 * B);
+    let err = executor(false)
+        .execute_block_full(1, 1, &[call(BURNER)], &mut s, PROPOSER, &[], &[100_000])
+        .unwrap_err();
+    assert!(err.to_string().contains("not active"), "{err}");
+    // All-zero limits are fine (same as none).
+    executor(false)
+        .execute_block_full(1, 1, &[call(BURNER)], &mut s, PROPOSER, &[], &[0])
+        .unwrap();
+}

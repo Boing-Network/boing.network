@@ -44,7 +44,7 @@ GAS_PRICE_BASE_UNITS = 10^12 base units per gas = 0.000001 BOING/gas
 |----|-----|-----|
 | Transfer | 21,000 | 0.021 BOING |
 | Failed tx (`FAILED_TX_GAS`, the minimum) | 21,000 | 0.021 BOING |
-| Failed VM tx (up-front VM gas rule) | gas consumed (≤ 40M) | ≤ 40 BOING |
+| Failed VM tx (up-front VM gas rule) | gas consumed (≤ per-call limit: 10M mainnet, 40M testnet) | ≤ 10 BOING mainnet (full schedule) |
 | Contract call (typical) | 30k–150k | 0.03–0.15 BOING |
 | Contract deploy | 200k–400k | 0.2–0.4 BOING |
 

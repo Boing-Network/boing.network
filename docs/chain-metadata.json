@@ -13,6 +13,7 @@
     "address_format": "0x + 64 hex (32-byte Ed25519 public key)",
     "tx_signing_domain": "BOING_TX_V2",
     "priority_tip_signing_domain": "BOING_TX_PRIORITY",
+    "gas_limit_signing_domain": "BOING_TX_GAS",
     "golden_vectors": "docs/fixtures/tx-signing-golden-vectors.json",
     "encoding_spec": "docs/BOING-SIGNED-TRANSACTION-ENCODING.md"
   },

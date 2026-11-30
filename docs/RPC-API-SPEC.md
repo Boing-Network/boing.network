@@ -824,13 +824,19 @@ fee once. Below the activation height a failed tx paid nothing (`gas_used: 0`).
 
 **Up-front VM gas** (internal review 2026-11, VM-2; mainnet and new chains from genesis, not on
 testnet yet): a `ContractCall`, `ContractCallWithValue`, `Batch` or contract deploy runs only if the
-sender holds the fee for its **maximum** gas (40,000,000 for a call; batch base + 7,000 per step +
-40,000,000 when it has a call step; 200,000 + 5,000,000 init for a deploy) plus tip plus any native
+sender holds the fee for its **maximum** gas (the network's per-call limit for a call: 10,000,000
+on mainnet, 40,000,000 elsewhere; batch base + 7,000 per step + the per-call limit when it has a call
+step; 200,000 + 5,000,000 init for a deploy) plus tip plus any native
 value. Otherwise it fails before the VM runs (error `Insufficient balance for the maximum VM fee`,
 `gas_used: 21000`) and admission refuses it with `insufficient_fee`. A VM tx that fails after running
 (out of gas, division by zero, failing nested `CALL`, ...) is charged the gas it consumed, at least
 21,000 (`gas_used` in the receipt). A successful tx still pays only the gas it used. At the micro fee
-the 40M-gas reserve is ≈ **0.4 BOING** of balance; it is a balance check, not a charge.
+the mainnet call reserve is **0.1 BOING** of balance; it is a balance check, not a charge.
+
+**Per-call gas limit:** one contract call (and all call steps of one batch together) may use at most
+**10,000,000** gas on mainnet (chain 6914) and 40,000,000 on testnet. The heaviest native DEX op
+(create + seed a pool) uses ≈ 3.6M, a v11 swap or add-liquidity ≈ 0.27M; a reference-NFT
+`mint_batch` fits ≈ 140 tokens per call on mainnet.
 
 ---
 
@@ -1032,7 +1038,7 @@ Simulate a transaction without applying it.
 |-------|------|-------------|
 | Params | `[hex_signed_tx]` | Hex-encoded SignedTransaction |
 
-**Result:** `{ gas_used: number, success: boolean, return_data: string, logs?: array, error?: string, suggested_access_list: { read: string[], write: string[] }, access_list_covers_suggestion: boolean, network_fee?: string, network_fee_decimals?: number }` — **`network_fee`** (success only, testnet-v0.1.17+) is the fee this tx would pay if included in the next block, in ledger units (`network_fee_decimals` 18 = base units); on success, `return_data` is hex (contract return buffer) and `logs` matches receipt log shape; on failure, `return_data` is `"0x"` and `logs` is `[]`. **`suggested_access_list`** is a **heuristic** minimum account set for parallel scheduling from the tx payload (see `TECHNICAL-SPECIFICATION.md` §4.2); **`access_list_covers_suggestion`** is `true` when the signed tx’s declared access list includes every account in that suggestion (read or write). Hints are included on both success and failure so clients can fix access lists before submit.
+**Result:** `{ gas_used: number, success: boolean, return_data: string, logs?: array, error?: string, suggested_access_list: { read: string[], write: string[] }, access_list_covers_suggestion: boolean, network_fee?: string, network_fee_decimals?: number, protocol_fee?: string, priority_tip?: string, gas_limit_supported?: boolean, suggested_gas_limit?: number | null }` — **`suggested_gas_limit`** (success only) is the gas limit a wallet should declare for this tx (gas used + 25% + 10k, capped at the network maximum for the payload; `null` for txs that do not run the VM), and **`gas_limit_supported`** says whether the next block accepts a declared gas limit (see [BOING-SIGNED-TRANSACTION-ENCODING.md](BOING-SIGNED-TRANSACTION-ENCODING.md) § Declared gas limit). The simulation runs under the tx's own declared limit, if any, and does not check the signature, so wallets can simulate an unsigned probe (zero signature, no gas limit) to estimate. **`boing_simulateContractCall`** returns the same two fields. Blocks from **`boing_getBlockByHeight`** / **`boing_getBlockByHash`** carry **`gas_limits`** (one per tx; omitted when all are zero) next to **`priority_tips`**. — **`network_fee`** (success only, testnet-v0.1.17+) is the fee this tx would pay if included in the next block, in ledger units (`network_fee_decimals` 18 = base units); on success, `return_data` is hex (contract return buffer) and `logs` matches receipt log shape; on failure, `return_data` is `"0x"` and `logs` is `[]`. **`suggested_access_list`** is a **heuristic** minimum account set for parallel scheduling from the tx payload (see `TECHNICAL-SPECIFICATION.md` §4.2); **`access_list_covers_suggestion`** is `true` when the signed tx’s declared access list includes every account in that suggestion (read or write). Hints are included on both success and failure so clients can fix access lists before submit.
 
 From testnet-v0.1.18 the simulation runs with the rules of the **next** block (height tip + 1), so a value call can be previewed at the block before the native-value activation height (1150). A `ContractCallWithValue` simulation moves the value from the sender to the contract in the snapshot (the sender must hold `value` plus the fee).
 

@@ -352,6 +352,14 @@ export interface TransactionInput {
      * signed-tx encoding (matches Rust `SignedTransaction.priority_tip`).
      */
     priorityTip?: bigint;
+    /**
+     * Optional declared gas limit (u64). `0` / omitted = the network default budget. Non-zero only on
+     * contract calls, deploys and batches, on networks whose node reports `gas_limit_supported` in
+     * `boing_simulateTransaction` (mainnet). Signed with the `BOING_TX_GAS` domain and appended after
+     * the tip in the signed-tx encoding (matches Rust `SignedTransaction.gas_limit`). The sender then
+     * only needs the fee for this much gas in its balance, instead of the fee for the whole budget.
+     */
+    gasLimit?: bigint;
 }
 export declare function encodeTransaction(tx: TransactionInput): Uint8Array;
 /** `Signature` — serde `serialize_bytes` → u64 LE length + 64 raw bytes. */
@@ -378,6 +386,14 @@ export declare function signableTransactionHashV2(tx: TransactionInput, chainId:
  * Non-zero: BLAKE3(`BOING_TX_PRIORITY` || chain_id || nonce || sender || payload || access_list || tip_le16).
  */
 export declare function signableTransactionHashWithTip(tx: TransactionInput, chainId: bigint | number, priorityTip?: bigint): Uint8Array;
+/** Domain tag when a non-zero declared gas limit is bound into the signature. */
+export declare const TX_SIGNING_DOMAIN_GAS: Uint8Array<ArrayBuffer>;
+/**
+ * Signable digest including an optional tip and declared gas limit. Gas limit `0` ==
+ * [`signableTransactionHashWithTip`]. Non-zero: BLAKE3(`BOING_TX_GAS` || chain_id || nonce || sender ||
+ * payload || access_list || tip_le16 || gas_limit_le8). Matches Rust `signable_transaction_hash_full`.
+ */
+export declare function signableTransactionHashFull(tx: TransactionInput, chainId: bigint | number, priorityTip?: bigint, gasLimit?: bigint): Uint8Array;
 /**
  * Derives the mempool / receipt **`tx_id`** (32-byte BLAKE3) from **`0x` + bincode(`SignedTransaction`)** hex
  * returned by Boing Express after `boing_signTransaction`. Matches **`Transaction::id()`** / **`boing_getTransactionReceipt`** param

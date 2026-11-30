@@ -95,6 +95,7 @@ fn forge_next_block(tip: &BoingNode, user: &SigningKey) -> Block {
         transactions: txs,
         signatures: vec![sig],
         priority_tips: vec![],
+        gas_limits: Vec::new(),
     }
 }
 

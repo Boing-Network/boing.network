@@ -13,6 +13,7 @@ import {
   signableTransactionHash,
   signableTransactionHashV2,
   signableTransactionHashWithTip,
+  signableTransactionHashFull,
   type TransactionInput,
 } from './bincode.js';
 import { bytesToHex, hexToAccountId, validateHex32 } from './hex.js';
@@ -232,6 +233,8 @@ export interface SignOptions {
   priorityTip?: bigint;
 }
 
+const U64_MAX = (1n << 64n) - 1n;
+
 let defaultSigningChainId: bigint | null = null;
 
 /**
@@ -273,15 +276,67 @@ export async function configureSigningFromNode(client: BoingClient): Promise<big
 export function signingHashFor(tx: TransactionInput, opts?: SignOptions): Uint8Array {
   const cid = opts && opts.chainId !== undefined ? opts.chainId : defaultSigningChainId;
   const tip = opts?.priorityTip ?? tx.priorityTip ?? 0n;
+  const gas = tx.gasLimit ?? 0n;
   if (cid == null) {
     if (tip !== 0n) {
       throw new Error('priority tip requires a chain id (v2 / BOING_TX_PRIORITY signing)');
     }
+    if (gas !== 0n) {
+      throw new Error('gas limit requires a chain id (BOING_TX_GAS signing)');
+    }
     return signableTransactionHash(tx);
   }
+  if (gas !== 0n) return signableTransactionHashFull(tx, cid, tip, gas);
   return tip === 0n
     ? signableTransactionHashV2(tx, cid)
     : signableTransactionHashWithTip(tx, cid, tip);
+}
+
+/**
+ * Attach a declared gas limit (u64). The node then reserves only the fee for this much gas up
+ * front, and the tx fails out of gas past it. `0n` removes it. Prefer [`withEstimatedGasLimit`].
+ */
+export function withGasLimit(tx: TransactionInput, gasLimit: bigint): TransactionInput {
+  if (gasLimit < 0n || gasLimit > U64_MAX) throw new RangeError('gasLimit must be a u64');
+  return { ...tx, gasLimit };
+}
+
+/** Payload kinds that run the VM (the only ones that may declare a gas limit). */
+export function payloadRunsVm(tx: TransactionInput): boolean {
+  const k = tx.payload.kind;
+  return k === 'contractCall' || k === 'contractCallWithValue' || k === 'batch' || k.startsWith('contractDeploy');
+}
+
+/**
+ * Gas limit to declare for `tx`, from `boing_simulateTransaction` (`suggested_gas_limit`: gas used
+ * plus 25% and 10k of headroom, capped at the network budget). `null` when the tx does not run the
+ * VM, the node does not support declared limits (e.g. testnet before activation, older nodes), or
+ * the simulation failed. Simulation needs no signature, so no key is used here.
+ */
+export async function estimateGasLimit(
+  client: BoingClient,
+  tx: TransactionInput,
+): Promise<bigint | null> {
+  if (!payloadRunsVm(tx)) return null;
+  const probe: TransactionInput = { ...tx, gasLimit: 0n };
+  let sim;
+  try {
+    sim = await client.simulateTransaction(bytesToHex(encodeSignedTransaction(probe, new Uint8Array(64))));
+  } catch {
+    return null;
+  }
+  if (!sim.success || !sim.gas_limit_supported || sim.suggested_gas_limit == null) return null;
+  return BigInt(sim.suggested_gas_limit);
+}
+
+/** `tx` with [`estimateGasLimit`] applied when the node supports it, else `tx` unchanged. */
+export async function withEstimatedGasLimit(
+  client: BoingClient,
+  tx: TransactionInput,
+): Promise<TransactionInput> {
+  if (tx.gasLimit != null && tx.gasLimit !== 0n) return tx;
+  const g = await estimateGasLimit(client, tx);
+  return g == null ? tx : withGasLimit(tx, g);
 }
 
 /** Attach a priority tip (ledger units) for preferred inclusion under congestion. */

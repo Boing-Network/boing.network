@@ -1748,7 +1748,11 @@ impl BoingNode {
         // fail before running, and never dry-run 40M gas of VM work for a sender who cannot pay it.
         let next = height.saturating_add(1);
         if self.executor.vm_gas_upfront_active(next) {
-            if let Some(max_gas) = boing_execution::max_vm_gas(&signed.tx.payload) {
+            if let Some(max_gas) = boing_execution::max_vm_gas_declared(
+                &signed.tx.payload,
+                vm.call_gas_limit(),
+                signed.gas_limit,
+            ) {
                 let nonce_ok = state_copy
                     .get(&signed.tx.sender)
                     .is_some_and(|s| s.nonce == signed.tx.nonce);
@@ -1762,7 +1766,12 @@ impl BoingNode {
                 }
             }
         }
-        if let Ok(out) = vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
+        if let (Ok(out), _) = vm.execute_with_context_metered_limit(
+            &signed.tx,
+            &mut state_copy,
+            exec_ctx,
+            signed.gas_limit,
+        ) {
             let need = self
                 .executor
                 .network_fee_at(out.gas_used, &signed.tx.payload, height.saturating_add(1))
@@ -2580,6 +2589,7 @@ impl BoingNode {
         vm.set_bls_committee_flip_from(self.executor.vm().bls_committee_flip_from());
         vm.set_governance_consensus_from(self.executor.vm().governance_consensus_from());
         vm.set_blake3_from(self.executor.vm().blake3_from());
+        vm.set_call_gas_limit(self.executor.vm().call_gas_limit());
         vm
     }
 
@@ -2600,6 +2610,26 @@ impl BoingNode {
         );
         boing_primitives::set_tx_verify_policy(p);
         p
+    }
+
+    /// Declared gas limit rules: only from the up-front VM gas height (blocks before it reject
+    /// non-zero limits), only on VM txs, and never below the payload's fixed gas.
+    fn precheck_gas_limit(&self, signed: &SignedTransaction) -> Result<(), MempoolError> {
+        if signed.gas_limit == 0 {
+            return Ok(());
+        }
+        let next = self.chain.height().saturating_add(1);
+        if !self.executor.vm_gas_upfront_active(next) {
+            return Err(MempoolError::GasLimitInvalid(
+                "declared gas limits are not active on this network yet".into(),
+            ));
+        }
+        if boing_execution::max_vm_gas_with(&signed.tx.payload, 0).is_none() {
+            return Err(MempoolError::GasLimitInvalid(
+                "gas_limit is only allowed on contract calls, deploys and batches".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Native-value rules for a tx that would land in the next block: deploy QA accepts the new
@@ -2715,6 +2745,7 @@ impl BoingNode {
         }
         self.precheck_sender_viable(&signed)?;
         self.precheck_native_value_tx(&signed)?;
+        self.precheck_gas_limit(&signed)?;
         self.precheck_open_validator_tx(&signed)?;
         self.precheck_name_tx(&signed)?;
         self.precheck_media_blob_tx(&signed)?;

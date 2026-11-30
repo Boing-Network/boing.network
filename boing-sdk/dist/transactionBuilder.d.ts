@@ -123,6 +123,22 @@ export declare function fetchSigningChainId(client: BoingClient): Promise<bigint
 export declare function configureSigningFromNode(client: BoingClient): Promise<bigint | null>;
 /** Digest to sign for `tx` under `opts` (v2 when a chain id is known, else legacy). */
 export declare function signingHashFor(tx: TransactionInput, opts?: SignOptions): Uint8Array;
+/**
+ * Attach a declared gas limit (u64). The node then reserves only the fee for this much gas up
+ * front, and the tx fails out of gas past it. `0n` removes it. Prefer [`withEstimatedGasLimit`].
+ */
+export declare function withGasLimit(tx: TransactionInput, gasLimit: bigint): TransactionInput;
+/** Payload kinds that run the VM (the only ones that may declare a gas limit). */
+export declare function payloadRunsVm(tx: TransactionInput): boolean;
+/**
+ * Gas limit to declare for `tx`, from `boing_simulateTransaction` (`suggested_gas_limit`: gas used
+ * plus 25% and 10k of headroom, capped at the network budget). `null` when the tx does not run the
+ * VM, the node does not support declared limits (e.g. testnet before activation, older nodes), or
+ * the simulation failed. Simulation needs no signature, so no key is used here.
+ */
+export declare function estimateGasLimit(client: BoingClient, tx: TransactionInput): Promise<bigint | null>;
+/** `tx` with [`estimateGasLimit`] applied when the node supports it, else `tx` unchanged. */
+export declare function withEstimatedGasLimit(client: BoingClient, tx: TransactionInput): Promise<TransactionInput>;
 /** Attach a priority tip (ledger units) for preferred inclusion under congestion. */
 export declare function withPriorityTip(tx: TransactionInput, priorityTip: bigint): TransactionInput;
 /** Like `signTransactionInput`, but first adopts the node's advertised chain id (v2) when `client` is given. */

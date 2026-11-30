@@ -62,6 +62,7 @@ fn craft(
         transactions: txs,
         signatures,
         priority_tips: vec![],
+        gas_limits: Vec::new(),
     }
 }
 
