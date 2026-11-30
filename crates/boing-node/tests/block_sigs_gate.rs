@@ -90,7 +90,10 @@ fn block_signatures_follow_the_activation_height() {
         }
         n
     };
-    let mut leader = mk(vid, Some(v.clone()));
+    // The leader mirrors crafted blocks via catch-up first, which a *signing* sole validator refuses
+    // for blocks in its name it never voted for (security review 2026-11); its key is installed
+    // before it produces for real below.
+    let mut leader = mk(vid, None);
     // #14: with a chain id and no network history the chain-bound registration proof applies from
     // genesis, identically for block execution and for admission/simulation.
     assert_eq!(leader.executor.registration_proof_rule(), (Some(6913), 0));
@@ -154,6 +157,7 @@ fn block_signatures_follow_the_activation_height() {
     leader
         .submit_transaction(SignedTransaction::new_for_chain(tx, &user, 6913))
         .unwrap();
+    leader.validator_signing_key = Some(v.clone());
     leader.produce_block_if_ready().expect("block");
     let b = leader.chain.get_block_by_height(4).unwrap();
     assert_eq!(b.signatures.len(), 1);

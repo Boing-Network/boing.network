@@ -9,14 +9,16 @@ Related: [FLY-IO.md](FLY-IO.md), [RUNBOOK.md](RUNBOOK.md) §8.1, [TESTNET.md](TE
 
 ## Quorum honesty (read first)
 
-HotStuff-style quorum here is **`2f+1`** with `f = (n − 1) / 3` (integer division):
+Quorum here is **`floor((n + f) / 2) + 1`** with `f = (n − 1) / 3` (integer division). It equals the classic `2f+1` when `n = 3f+1`, and keeps any two quorums overlapping in more than `f` validators for every other `n` (security review 2026-11; before that a bare `2f+1` gave `n = 2` / `n = 3` a quorum of **1**, so two honest validators could each commit a different block at the same height):
 
 | Validators `n` | `f` | Quorum | What you get |
 |----------------|-----|--------|--------------|
 | **1** | 0 | 1 | Single-validator soak — **not HA** |
-| **2** | 0 | 1 | Dual proposers / ops practice; **either vote alone commits** — **not BFT HA** |
-| **3** | 0 | 1 | Still `f = 0` — **not BFT HA** |
+| **2** | 0 | 2 | Both votes required: no forks, but **either validator offline halts** the chain — **not HA** |
+| **3** | 0 | 2 | Tolerates one offline validator, `f = 0` — **not BFT** |
 | **4** | 1 | 3 | First classic Byzantine threshold (`f = 1`) |
+
+Anchor mode applies the same formula over the active anchors (1→1, 2→2, 3→2, 4→3).
 
 ## Path Open — second Fly validator on live testnet 6913 (preferred)
 
