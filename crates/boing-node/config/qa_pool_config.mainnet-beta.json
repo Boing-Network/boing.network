@@ -1,0 +1,17 @@
+{
+  "administrators": [],
+  "max_pending_items": 0,
+  "max_pending_per_deployer": 0,
+  "review_window_secs": 604800,
+  "review_window_blocks": 300,
+  "quorum_fraction": 0.5,
+  "allow_threshold_fraction": 0.6666666666666666,
+  "reject_threshold_fraction": 0.6666666666666666,
+  "default_on_expiry": "reject",
+  "dev_open_voting": false,
+  "public_membership": false,
+  "min_voter_stake": 0,
+  "min_quorum_votes": 2,
+  "reward_per_counted_vote": 0,
+  "pay_abstain": false
+}

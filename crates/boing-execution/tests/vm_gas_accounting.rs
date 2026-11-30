@@ -1,0 +1,211 @@
+//! Internal review 2026-11, VM-2: VM work is always paid for.
+//!
+//! Before the up-front VM gas rule, a contract call that burned its whole 40M-gas budget and then
+//! failed (out of gas, division by zero, a failing nested `CALL`, ...) was charged only the 21k-gas
+//! failed-tx fee, and a call whose sender could not pay the fee after running was also charged only
+//! that (capped at the balance). One such tx cost ~0.0002 BOING at the micro fee and could keep a
+//! validator busy for up to a second (19 s before the `DIV` fix, VM-1).
+
+use boing_execution::{
+    max_vm_gas, BlockExecutor, ExecutionHistory, FAILED_TX_GAS, GAS_PER_CONTRACT_CALL,
+};
+use boing_primitives::{
+    AccessList, Account, AccountId, AccountState, BatchCall, Denomination, Transaction,
+    TransactionPayload, BASE_UNITS_PER_BOING as B,
+};
+use boing_state::StateStore;
+use boing_tokenomics::{execution_gas_fee_in, NetworkFeePolicy};
+
+const PROPOSER: AccountId = AccountId([0x99; 32]);
+const ALICE: AccountId = AccountId([0x01; 32]);
+const BURNER: AccountId = AccountId([0xB0; 32]);
+const PROXY: AccountId = AccountId([0xB1; 32]);
+
+/// `JUMP 0` forever: runs until out of gas.
+fn burner_code() -> Vec<u8> {
+    vec![0x60, 0x00, 0x56]
+}
+
+/// `CALL BURNER` with zero buffers, then `STOP`.
+fn proxy_code() -> Vec<u8> {
+    let mut c = vec![0x7f];
+    c.extend_from_slice(&BURNER.0);
+    c.extend_from_slice(&[0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0xf1, 0x00]);
+    c
+}
+
+fn state_with(balance: u128) -> StateStore {
+    let mut s = StateStore::new();
+    s.insert(Account {
+        id: ALICE,
+        state: AccountState {
+            balance,
+            ..Default::default()
+        },
+    });
+    for (id, code) in [(BURNER, burner_code()), (PROXY, proxy_code())] {
+        s.insert(Account {
+            id,
+            state: AccountState::default(),
+        });
+        s.set_contract_code(id, code);
+    }
+    s
+}
+
+fn call(contract: AccountId) -> Transaction {
+    Transaction {
+        nonce: 0,
+        sender: ALICE,
+        payload: TransactionPayload::ContractCall {
+            contract,
+            calldata: vec![],
+        },
+        access_list: AccessList::new(vec![ALICE, contract], vec![ALICE, contract]),
+    }
+}
+
+/// Mainnet-like executor: micro fee, base units, with or without the VM-2 rule.
+fn executor(upfront: bool) -> BlockExecutor {
+    let mut e = BlockExecutor::new();
+    e.set_fee_policy(NetworkFeePolicy::micro_fee_default());
+    e.set_execution_history(Some(ExecutionHistory {
+        vm_gas_upfront_from: upfront.then_some(0),
+        ..Default::default()
+    }));
+    e
+}
+
+fn fee_for(gas: u64) -> u128 {
+    let p = NetworkFeePolicy::micro_fee_default();
+    execution_gas_fee_in(gas, &p, Denomination::BaseUnits).saturating_add(p.extra_fixed_fee)
+}
+
+fn run(
+    e: &BlockExecutor,
+    s: &mut StateStore,
+    tx: Transaction,
+) -> boing_primitives::ExecutionReceipt {
+    let (_, mut r) = e.execute_block(1, 1, &[tx], s, PROPOSER).unwrap();
+    r.remove(0)
+}
+
+#[test]
+fn out_of_gas_call_is_charged_for_the_gas_it_burned() {
+    let start = 10 * B;
+    let mut s = state_with(start);
+    let r = run(&executor(true), &mut s, call(BURNER));
+    assert!(!r.success);
+    assert_eq!(r.gas_used, GAS_PER_CONTRACT_CALL);
+    assert_eq!(
+        s.get(&ALICE).unwrap().balance,
+        start - fee_for(GAS_PER_CONTRACT_CALL)
+    );
+    assert_eq!(s.get(&ALICE).unwrap().nonce, 1);
+}
+
+#[test]
+fn legacy_rule_charges_only_transfer_gas() {
+    // Documents the pre-VM-2 behaviour kept for testnet replay (`vm_gas_upfront_from: None`).
+    let start = 10 * B;
+    let mut s = state_with(start);
+    let r = run(&executor(false), &mut s, call(BURNER));
+    assert!(!r.success);
+    assert_eq!(r.gas_used, FAILED_TX_GAS);
+    assert_eq!(
+        s.get(&ALICE).unwrap().balance,
+        start - fee_for(FAILED_TX_GAS)
+    );
+}
+
+#[test]
+fn failing_nested_call_counts_the_child_gas() {
+    let start = 10 * B;
+    let mut s = state_with(start);
+    let r = run(&executor(true), &mut s, call(PROXY));
+    assert!(!r.success);
+    assert_eq!(
+        r.gas_used, GAS_PER_CONTRACT_CALL,
+        "child burned the parent's whole budget"
+    );
+    assert_eq!(
+        s.get(&ALICE).unwrap().balance,
+        start - fee_for(GAS_PER_CONTRACT_CALL)
+    );
+}
+
+#[test]
+fn failing_batch_step_counts_the_step_gas() {
+    let start = 10 * B;
+    let mut s = state_with(start);
+    let tx = Transaction {
+        nonce: 0,
+        sender: ALICE,
+        payload: TransactionPayload::Batch {
+            calls: vec![BatchCall::ContractCall {
+                contract: BURNER,
+                calldata: vec![],
+            }],
+        },
+        access_list: AccessList::new(vec![ALICE, BURNER], vec![ALICE, BURNER]),
+    };
+    let r = run(&executor(true), &mut s, tx);
+    assert!(!r.success);
+    assert!(
+        r.gas_used > GAS_PER_CONTRACT_CALL,
+        "batch base + step + full VM budget"
+    );
+    assert_eq!(s.get(&ALICE).unwrap().balance, start - fee_for(r.gas_used));
+}
+
+#[test]
+fn call_without_max_fee_fails_before_the_vm_runs() {
+    // Enough for the failed-tx fee but not for 40M gas: the VM must not run at all.
+    let start = fee_for(GAS_PER_CONTRACT_CALL) - 1;
+    let mut s = state_with(start);
+    let r = run(&executor(true), &mut s, call(BURNER));
+    assert!(!r.success);
+    assert!(
+        r.error.as_deref().unwrap().contains("maximum VM fee"),
+        "{:?}",
+        r.error
+    );
+    assert_eq!(r.gas_used, FAILED_TX_GAS);
+    assert_eq!(
+        s.get(&ALICE).unwrap().balance,
+        start - fee_for(FAILED_TX_GAS)
+    );
+    assert_eq!(s.get(&ALICE).unwrap().nonce, 1);
+}
+
+#[test]
+fn successful_call_still_pays_only_the_gas_it_used() {
+    // `STOP` contract: the up-front rule is a balance check, not a charge.
+    let start = 10 * B;
+    let mut s = state_with(start);
+    s.set_contract_code(BURNER, vec![0x00]);
+    let r = run(&executor(true), &mut s, call(BURNER));
+    assert!(r.success, "{:?}", r.error);
+    assert!(r.gas_used < 1_000);
+    assert_eq!(s.get(&ALICE).unwrap().balance, start - fee_for(r.gas_used));
+}
+
+#[test]
+fn max_vm_gas_covers_every_vm_payload() {
+    assert_eq!(
+        max_vm_gas(&call(BURNER).payload),
+        Some(GAS_PER_CONTRACT_CALL)
+    );
+    assert_eq!(
+        max_vm_gas(&TransactionPayload::Transfer {
+            to: BURNER,
+            amount: 1
+        }),
+        None
+    );
+    assert!(max_vm_gas(&TransactionPayload::ContractDeploy {
+        bytecode: vec![0x00],
+        create2_salt: None
+    })
+    .is_some());
+}

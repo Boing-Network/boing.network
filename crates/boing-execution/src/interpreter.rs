@@ -309,6 +309,7 @@ impl Interpreter {
         w
     }
 
+    #[cfg(test)]
     fn u256_shl1_be(r: &mut [u8; 32]) {
         let mut carry = 0u8;
         for i in (0..32).rev() {
@@ -318,6 +319,7 @@ impl Interpreter {
         }
     }
 
+    #[cfg(test)]
     fn get_bit_msb_first(a: &[u8; 32], i: u32) -> u8 {
         let bi = i as usize;
         let byte_i = bi / 8;
@@ -325,6 +327,7 @@ impl Interpreter {
         (a[byte_i] >> bit_in_byte) & 1
     }
 
+    #[cfg(test)]
     fn set_bit_msb_first(q: &mut [u8; 32], i: u32) {
         let bi = i as usize;
         let byte_i = bi / 8;
@@ -333,23 +336,19 @@ impl Interpreter {
     }
 
     /// Full unsigned 256-bit division and remainder (big-endian words). `b == 0` → error.
+    /// Unsigned 256-bit `(a / b, a % b)`; `b == 0` → [`VmError::DivisionByZero`].
+    ///
+    /// Uses `BigUint` (word-sized limbs). The previous bit-serial loop (256 iterations of 32-byte
+    /// shift / compare / subtract) made `DIV` / `MOD` ~25x slower than `MUL` at the same 5 gas, so a
+    /// single 40M-gas call could pin a validator CPU for ~19 s (internal review 2026-11, VM-1).
+    /// Results are identical (see `div_mod_matches_bit_serial_reference`).
     fn div_mod_u256_be(a: [u8; 32], b: [u8; 32]) -> Result<([u8; 32], [u8; 32]), VmError> {
         if b == [0u8; 32] {
             return Err(VmError::DivisionByZero);
         }
-        let mut q = [0u8; 32];
-        let mut r = [0u8; 32];
-        for i in 0..256u32 {
-            Self::u256_shl1_be(&mut r);
-            if Self::get_bit_msb_first(&a, i) != 0 {
-                r[31] |= 1;
-            }
-            if r.cmp(&b) != Ordering::Less {
-                r = Self::sub_u256(&r, &b);
-                Self::set_bit_msb_first(&mut q, i);
-            }
-        }
-        Ok((q, r))
+        let a = u256_be_to_biguint(&a);
+        let b = u256_be_to_biguint(&b);
+        Ok((biguint_low_u256_be(&a / &b), biguint_low_u256_be(&a % &b)))
     }
 
     /// Execute until STOP or RETURN. Returns gas used.
@@ -717,7 +716,7 @@ impl Interpreter {
                     }
                     let child_caller = self.contract_id;
                     let mut child = Interpreter::new(child_code, remaining);
-                    child.run_nested(
+                    let child_result = child.run_nested(
                         child_caller,
                         target,
                         calldata_slice,
@@ -725,8 +724,11 @@ impl Interpreter {
                         qa_registry,
                         call_depth.saturating_add(1),
                         exec_ctx,
-                    )?;
-                    self.gas_used = self.gas_used.saturating_add(child.gas_used);
+                    );
+                    // Count the child's work even when it fails (the whole tx fails with it), so
+                    // the host can charge a failed tx for nested gas (internal review 2026-11, VM-2).
+                    self.gas_used = self.gas_used.saturating_add(child.gas_used.min(remaining));
+                    child_result?;
                     Self::merge_child_logs(&mut self.logs, &child)?;
                     let ret = child.return_data.unwrap_or_default();
                     let n = ret.len().min(ret_size);
@@ -764,16 +766,22 @@ impl Interpreter {
                     let remaining = self.gas_limit.saturating_sub(self.gas_used);
                     let mut salt = [0u8; 32];
                     salt.copy_from_slice(&salt_w);
-                    let (addr, g_init) = storage.create2_deploy(
-                        qa_registry,
-                        deployer,
-                        salt,
-                        bytecode,
-                        remaining,
-                        &mut self.logs,
-                        call_depth,
-                        exec_ctx,
-                    )?;
+                    let (addr, g_init) = storage
+                        .create2_deploy(
+                            qa_registry,
+                            deployer,
+                            salt,
+                            bytecode,
+                            remaining,
+                            &mut self.logs,
+                            call_depth,
+                            exec_ctx,
+                        )
+                        .inspect_err(|_| {
+                            // The init frame's gas is not reported on failure: count the whole
+                            // budget it was given, like an EVM exceptional halt (VM-2).
+                            self.gas_used = self.gas_used.saturating_add(remaining);
+                        })?;
                     self.gas_used = self.gas_used.saturating_add(g_init);
                     self.push(addr.0);
                 }
@@ -924,6 +932,75 @@ impl StorageAccess for StateStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pre-2026-12 bit-serial long division, kept as the reference for `div_mod_u256_be`.
+    fn div_mod_bit_serial(a: [u8; 32], b: [u8; 32]) -> ([u8; 32], [u8; 32]) {
+        let mut q = [0u8; 32];
+        let mut r = [0u8; 32];
+        for i in 0..256u32 {
+            Interpreter::u256_shl1_be(&mut r);
+            if Interpreter::get_bit_msb_first(&a, i) != 0 {
+                r[31] |= 1;
+            }
+            if r.cmp(&b) != Ordering::Less {
+                r = Interpreter::sub_u256(&r, &b);
+                Interpreter::set_bit_msb_first(&mut q, i);
+            }
+        }
+        (q, r)
+    }
+
+    /// VM-1: the fast `DIV` / `MOD` must give byte-identical results to the historical
+    /// implementation (consensus: same post-state on replay).
+    #[test]
+    fn div_mod_matches_bit_serial_reference() {
+        use rand::{Rng, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(0xB01_6D17);
+        let word = |rng: &mut rand::rngs::StdRng| {
+            let mut w = [0u8; 32];
+            // Mix of full-width, short, and sparse words so every limb count is exercised.
+            let len = match rng.gen_range(0..4) {
+                0 => 32,
+                1 => rng.gen_range(1..=8),
+                2 => rng.gen_range(1..=16),
+                _ => rng.gen_range(1..=32),
+            };
+            rng.fill(&mut w[32 - len..]);
+            w
+        };
+        let mut edge = vec![[0u8; 32], [0xffu8; 32]];
+        let mut one = [0u8; 32];
+        one[31] = 1;
+        edge.push(one);
+        let mut hi = [0u8; 32];
+        hi[0] = 0x80;
+        edge.push(hi);
+        let mut cases: Vec<([u8; 32], [u8; 32])> = Vec::new();
+        for a in &edge {
+            for b in &edge {
+                cases.push((*a, *b));
+            }
+        }
+        for _ in 0..20_000 {
+            cases.push((word(&mut rng), word(&mut rng)));
+        }
+        for (a, b) in cases {
+            if b == [0u8; 32] {
+                assert!(matches!(
+                    Interpreter::div_mod_u256_be(a, b),
+                    Err(VmError::DivisionByZero)
+                ));
+                continue;
+            }
+            assert_eq!(
+                Interpreter::div_mod_u256_be(a, b).unwrap(),
+                div_mod_bit_serial(a, b),
+                "a={} b={}",
+                hex::encode(a),
+                hex::encode(b)
+            );
+        }
+    }
 
     use crate::vm::VmError;
 

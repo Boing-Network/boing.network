@@ -147,6 +147,15 @@ impl BlockExecutor {
             .unwrap_or(true)
     }
 
+    /// Up-front VM gas rule active at `height` (see [`ExecutionHistory::vm_gas_upfront_from`]).
+    /// No history (new chains, local) = current rules = active.
+    pub fn vm_gas_upfront_active(&self, height: u64) -> bool {
+        self.history
+            .as_ref()
+            .map(|h| h.vm_gas_upfront_active(height))
+            .unwrap_or(true)
+    }
+
     /// Ledger unit at `height`: base units, except on a network history before its migration height.
     pub fn denomination_at(&self, height: u64) -> Denomination {
         self.history
@@ -329,6 +338,7 @@ impl BlockExecutor {
         // sink) overwrote fees credited earlier in the batch. From v4 such batches run sequentially
         // (same result as the parallel path for every other batch).
         let exclude_fee_recipient = self.security_v4_active(block_height);
+        let vm_gas_upfront = self.vm_gas_upfront_active(block_height);
         let batches = self.scheduler.schedule(txs);
         let mut total_gas = 0u64;
         let mut receipts: Vec<Option<ExecutionReceipt>> = vec![None; txs.len()];
@@ -459,7 +469,35 @@ impl BlockExecutor {
                 for &idx in &batch {
                     let tx = &txs[idx];
                     let tx_ckpt = state.checkpoint();
-                    match vm.execute_with_context(tx, state, exec_ctx) {
+                    if vm_gas_upfront {
+                        if let Some(e) =
+                            upfront_vm_fee_shortfall(state, tx, tip_at(idx), &fee_policy, denom)
+                        {
+                            total_gas = total_gas.saturating_add(apply_failed_tx_consuming_nonce(
+                                state,
+                                tx,
+                                tx_ckpt,
+                                block_height,
+                                idx as u32,
+                                e,
+                                &mut receipts[idx],
+                                failed_fee.as_ref(),
+                                FAILED_TX_GAS,
+                            ));
+                            continue;
+                        }
+                    }
+                    let (result, vm_failed_gas) =
+                        vm.execute_with_context_metered(tx, state, exec_ctx);
+                    // Gas a failing tx is charged for: the transfer floor, or (VM-2) the VM work it did.
+                    let failed_gas = |work: u64| {
+                        if vm_gas_upfront {
+                            FAILED_TX_GAS.max(work)
+                        } else {
+                            FAILED_TX_GAS
+                        }
+                    };
+                    match result {
                         Ok(out) => {
                             let fee = network_fee_amount_in(
                                 out.gas_used,
@@ -511,6 +549,7 @@ impl BlockExecutor {
                                             format!("{}", e),
                                             &mut receipts[idx],
                                             failed_fee.as_ref(),
+                                            failed_gas(out.gas_used),
                                         ));
                                 }
                             }
@@ -525,6 +564,7 @@ impl BlockExecutor {
                                 format!("{}", e),
                                 &mut receipts[idx],
                                 failed_fee.as_ref(),
+                                failed_gas(vm_failed_gas),
                             ));
                         }
                     }
@@ -558,6 +598,38 @@ pub fn failed_tx_fee_amount_in(policy: &NetworkFeePolicy, denom: Denomination) -
         .saturating_add(policy.extra_fixed_fee)
 }
 
+/// Failed-tx fee for `gas` (at least [`FAILED_TX_GAS`] is passed by the executor) in `denom`.
+fn failed_tx_fee_for_gas_in(gas: u64, policy: &NetworkFeePolicy, denom: Denomination) -> u128 {
+    boing_tokenomics::execution_gas_fee_in(gas, policy, denom)
+        .saturating_add(policy.extra_fixed_fee)
+}
+
+/// Up-front VM gas rule (VM-2): `Some(reason)` when `tx` runs the VM and its sender cannot cover the
+/// fee for [`crate::vm::max_vm_gas`] plus the tip and the native value it moves. Checked only when
+/// the nonce matches (otherwise the VM rejects it for free anyway).
+fn upfront_vm_fee_shortfall(
+    state: &StateStore,
+    tx: &Transaction,
+    tip: u128,
+    policy: &NetworkFeePolicy,
+    denom: Denomination,
+) -> Option<String> {
+    let max_gas = crate::vm::max_vm_gas(&tx.payload)?;
+    let sender = state.get(&tx.sender)?;
+    if sender.nonce != tx.nonce {
+        return None;
+    }
+    let need = network_fee_amount_in(max_gas, &tx.payload, policy, denom)
+        .saturating_add(tip)
+        .saturating_add(tx.payload.native_transfer_total());
+    (sender.balance < need).then(|| {
+        format!(
+            "Insufficient balance for the maximum VM fee: have {}, need {} (fee for {} gas + tip + value)",
+            sender.balance, need, max_gas
+        )
+    })
+}
+
 /// Fee rule for failed txs in one block (`None` before the activation height).
 struct FailedTxFee<'a> {
     policy: &'a NetworkFeePolicy,
@@ -582,6 +654,7 @@ fn apply_failed_tx_consuming_nonce(
     error: String,
     slot: &mut Option<ExecutionReceipt>,
     failed_fee: Option<&FailedTxFee<'_>>,
+    charged_gas: u64,
 ) -> u64 {
     state.revert(tx_ckpt);
     let mut gas_used = 0u64;
@@ -590,8 +663,9 @@ fn apply_failed_tx_consuming_nonce(
         if sender_state.nonce == tx.nonce {
             sender_state.nonce = sender_state.nonce.saturating_add(1);
             if let Some(f) = failed_fee {
-                charge = failed_tx_fee_amount_in(f.policy, f.denom).min(sender_state.balance);
-                gas_used = FAILED_TX_GAS;
+                charge = failed_tx_fee_for_gas_in(charged_gas, f.policy, f.denom)
+                    .min(sender_state.balance);
+                gas_used = charged_gas;
             }
         }
     }
@@ -1364,11 +1438,13 @@ mod tests {
             .expect("block must commit even when the deploy cannot pay its fee");
         assert_eq!(receipts.len(), 2);
         assert!(!receipts[0].success);
-        assert!(receipts[0]
-            .error
-            .as_deref()
-            .unwrap_or("")
-            .contains("insufficient balance for fee"));
+        // With the up-front VM gas rule (VM-2, on with no history) the deploy fails before the VM
+        // runs; without it, after the VM, when the fee is charged.
+        let err = receipts[0].error.as_deref().unwrap_or("");
+        assert!(
+            err.contains("maximum VM fee") || err.contains("insufficient balance for fee"),
+            "{err}"
+        );
         assert!(receipts[1].success);
         assert_eq!(state.get(&deployer).unwrap().nonce, 1);
         // Failed-tx fee (#3) takes the deployer's whole 1 BOING (capped at the balance).

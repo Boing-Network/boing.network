@@ -822,6 +822,16 @@ changes are reverted, the sender's nonce advances, and the sender pays the faile
 `success: false`, `error`, and `gas_used: 21000`. A failing Native Batch reverts every step and pays the
 fee once. Below the activation height a failed tx paid nothing (`gas_used: 0`).
 
+**Up-front VM gas** (internal review 2026-11, VM-2; mainnet and new chains from genesis, not on
+testnet yet): a `ContractCall`, `ContractCallWithValue`, `Batch` or contract deploy runs only if the
+sender holds the fee for its **maximum** gas (40,000,000 for a call; batch base + 7,000 per step +
+40,000,000 when it has a call step; 200,000 + 5,000,000 init for a deploy) plus tip plus any native
+value. Otherwise it fails before the VM runs (error `Insufficient balance for the maximum VM fee`,
+`gas_used: 21000`) and admission refuses it with `insufficient_fee`. A VM tx that fails after running
+(out of gas, division by zero, failing nested `CALL`, ...) is charged the gas it consumed, at least
+21,000 (`gas_used` in the receipt). A successful tx still pays only the gas it used. At the micro fee
+the 40M-gas reserve is ≈ **0.4 BOING** of balance; it is a balance check, not a charge.
+
 ---
 
 ### boing_getLogs

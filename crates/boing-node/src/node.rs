@@ -1744,6 +1744,24 @@ impl BoingNode {
                 need: policy.free_tx_min_balance,
             });
         }
+        // Up-front VM gas rule (internal review 2026-11, VM-2): refuse at submit what the block would
+        // fail before running, and never dry-run 40M gas of VM work for a sender who cannot pay it.
+        let next = height.saturating_add(1);
+        if self.executor.vm_gas_upfront_active(next) {
+            if let Some(max_gas) = boing_execution::max_vm_gas(&signed.tx.payload) {
+                let nonce_ok = state_copy
+                    .get(&signed.tx.sender)
+                    .is_some_and(|s| s.nonce == signed.tx.nonce);
+                let need = self
+                    .executor
+                    .network_fee_at(max_gas, &signed.tx.payload, next)
+                    .saturating_add(signed.priority_tip)
+                    .saturating_add(signed.tx.payload.native_transfer_total());
+                if nonce_ok && have < need {
+                    return Err(MempoolError::InsufficientFee { have, need });
+                }
+            }
+        }
         if let Ok(out) = vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
             let need = self
                 .executor
@@ -2498,6 +2516,9 @@ impl BoingNode {
         }
         if let Some(reg) = &spec.qa_registry_json {
             state.qa_policy_mut().registry_json = Some(reg.clone());
+        }
+        if let Some(pool) = &spec.qa_pool_config_json {
+            state.qa_policy_mut().pool_config_json = Some(pool.clone());
         }
         self.state = state;
         if let Some(p) = &self.persistence {

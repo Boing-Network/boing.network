@@ -96,6 +96,10 @@ pub struct GenesisSpec {
     /// QA rule registry JSON committed into state at height 0 (mainnet beta: v11-only pools).
     /// `None` = protocol default registry.
     pub qa_registry_json: Option<Vec<u8>>,
+    /// QA pool config JSON committed into state at height 0. `None` = protocol default
+    /// ([`boing_qa::QaPoolGovernanceConfig::canonical_default`], public review). Mainnet beta: review
+    /// off, so an Unsure deploy is rejected instead of being approved by any two funded accounts.
+    pub qa_pool_config_json: Option<Vec<u8>>,
 }
 
 /// Everything a node needs to follow a known network from genesis.
@@ -155,6 +159,9 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         equivocation_slash_from: BOING_TESTNET_EQUIVOCATION_SLASH_FROM,
         vm_jump_strict_from: BOING_TESTNET_VM_JUMP_STRICT_FROM,
         qa_canonical_from: Some(BOING_TESTNET_QA_CANONICAL_FROM),
+        // Up-front VM gas (internal review 2026-11, VM-2): not on testnet yet. Turning it on is an
+        // activation height above the tip in a release, like every other rule here.
+        vm_gas_upfront_from: None,
     }
 }
 
@@ -270,6 +277,7 @@ pub fn boing_testnet_genesis() -> GenesisSpec {
             ),
         ],
         qa_registry_json: None,
+        qa_pool_config_json: None,
     }
 }
 
