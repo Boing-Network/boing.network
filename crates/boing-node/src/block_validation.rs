@@ -245,6 +245,36 @@ pub fn import_block(
     )
 }
 
+/// Consensus v2 import: like [`import_block`], but leadership is not checked here. Under v2 the
+/// signed proposal (checked by the consensus engine against the `(height, view)` leader) or the
+/// commit certificate (sync) is the authority, and a re-proposed locked block keeps the proposer of
+/// the view it was built in. The proposer must still be a validator.
+pub fn import_block_v2(
+    block: &Block,
+    our_latest_hash: Hash,
+    our_height: u64,
+    parent_state: &StateStore,
+    consensus: &ConsensusEngine,
+    executor: &BlockExecutor,
+    parent_timestamp: u64,
+) -> Result<(StateStore, Vec<ExecutionReceipt>), BlockValidationError> {
+    if !chains_to(block, our_latest_hash, our_height) {
+        return Err(BlockValidationError::DoesNotChain);
+    }
+    let validator_set = consensus.validators();
+    if validator_set.is_empty() {
+        return Err(BlockValidationError::NoValidators);
+    }
+    validate_and_execute_block(
+        block,
+        parent_state,
+        validator_set,
+        block.header.proposer,
+        executor,
+        parent_timestamp,
+    )
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum BlockValidationError {
     #[error("Block does not chain to our tip")]
@@ -283,4 +313,8 @@ pub enum BlockValidationError {
     InvalidTxSignature { index: usize, reason: String },
     #[error("Catch-up block names this (sole) validator as proposer but it never voted for it")]
     ForgedOwnProposal,
+    #[error("Consensus v2 height: a synced block needs a valid commit certificate")]
+    MissingCommitCert,
+    #[error("Invalid commit certificate: {0}")]
+    InvalidCommitCert(String),
 }

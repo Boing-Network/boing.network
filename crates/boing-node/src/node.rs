@@ -34,6 +34,10 @@ use crate::media_blob_store::MediaBlobStore;
 use crate::mempool::{Mempool, MempoolError};
 use crate::persistence::{Persistence, PersistenceError};
 
+#[path = "consensus_v2_host.rs"]
+mod consensus_v2_host;
+pub use consensus_v2_host::ConsensusV2State;
+
 /// Wraps ChainState to implement BlockProvider for P2P block requests.
 ///
 /// The in-memory chain only keeps the most recent [`crate::chain::DEFAULT_IN_MEMORY_BLOCK_WINDOW`]
@@ -78,6 +82,10 @@ impl boing_p2p::BlockProvider for ChainBlockProvider {
                 None
             }
         }
+    }
+    fn get_commit_cert(&self, height: u64) -> Option<boing_primitives::QuorumCert> {
+        let p = self.persistence.as_ref()?;
+        p.load_commit_cert(height).ok().flatten()
     }
 }
 
@@ -151,6 +159,8 @@ pub struct BoingNode {
     pub bls_dual_key_registry: BlsDualKeyRegistry,
     /// Stable key for [`crate::account_tx_index`] (not a pointer; audit #61 item 20).
     pub account_tx_cache_key: u64,
+    /// Consensus v2 (view-based BFT with locking and commit certificates) state.
+    pub v2: ConsensusV2State,
 }
 
 /// Default wait before an anchor proposes in place of an offline open-validator leader.
@@ -265,6 +275,7 @@ impl BoingNode {
             media_blob_store: None,
             bls_dual_key_registry: BlsDualKeyRegistry::new(),
             account_tx_cache_key: crate::account_tx_index::alloc_cache_key(),
+            v2: ConsensusV2State::default(),
         }
     }
 
@@ -1238,6 +1249,9 @@ impl BoingNode {
 
     /// Apply a verified consensus vote from the network. Commits when quorum is reached.
     pub fn on_consensus_vote(&mut self, vote: ConsensusVote) -> Option<Hash> {
+        if self.consensus_v2_active() {
+            return None; // legacy votes decide nothing from the consensus v2 activation height
+        }
         if vote.verify().is_err() {
             return None;
         }
@@ -1475,6 +1489,12 @@ impl BoingNode {
         &mut self,
         block: &boing_primitives::Block,
     ) -> Result<Option<Hash>, BlockValidationError> {
+        if self.consensus_v2_active_for(block.header.height) {
+            // Consensus v2 heights are proposed with signed `ConsensusMsgV2::Proposal`s only.
+            return Err(BlockValidationError::ExecutionFailed(
+                "legacy block gossip is not accepted at consensus v2 heights".into(),
+            ));
+        }
         let (latest_hash, height) = (self.chain.latest_hash(), self.chain.height());
         let parent_timestamp = self.chain.tip_timestamp();
         let (new_state, receipts) = import_block(
@@ -1529,6 +1549,11 @@ impl BoingNode {
         &mut self,
         block: &boing_primitives::Block,
     ) -> Result<(), BlockValidationError> {
+        if self.consensus_v2_active_for(block.header.height) {
+            // Security review C1: from v2 a synced block needs its commit certificate
+            // (see `on_synced_block_v2` / `on_synced_commit_cert`).
+            return Err(BlockValidationError::MissingCommitCert);
+        }
         let local = self.producer.proposer();
         if self.validator_signing_key.is_some()
             && self.consensus.validators() == [local]
@@ -2913,6 +2938,9 @@ impl BoingNode {
     /// No-op when nothing is pending or the timeout has not elapsed. Single-validator commits are
     /// immediate, so this path is effectively multi-validator only.
     pub fn tick_proposal_timeout(&mut self) {
+        if self.consensus_v2_active() {
+            return; // v2 runs its own view timer (`consensus_v2_tick`)
+        }
         if self.pending_commit.is_none() {
             self.pending_since = None;
             return;
@@ -2937,14 +2965,14 @@ impl BoingNode {
     /// node-local and caused state-root divergence. Open-validator mode already jails offline
     /// leaders deterministically via [`StateStore::apply_open_validator_block_hook`]. When
     /// [`Self::liveness_slash_activation_height`] is live and the local quorum size is 1
-    /// (`n ≤ 2`), a streak past [`boing_tokenomics::LIVENESS_MISS_THRESHOLD`] queues a
+    /// (never since the BFT quorum fix: `n = 2` needs both), a streak past [`boing_tokenomics::LIVENESS_MISS_THRESHOLD`] queues a
     /// consensus-ordered [`TransactionPayload::ReportLiveness`]. Larger sets still need peer
     /// attestations (quorum > 1) — this tick only logs until gossip collection lands.
     ///
     /// Call from the validator loop alongside [`Self::produce_block_if_ready`]. No-op for
     /// single-validator sets. Local mempool non-empty is a heuristic to avoid idle false positives.
     pub fn tick_liveness(&mut self) {
-        if self.consensus.num_validators() <= 1 {
+        if self.consensus.num_validators() <= 1 || self.consensus_v2_active() {
             return;
         }
         // Open mode tracks liveness deterministically on-chain (jail, no slashing); skip local streak.
@@ -3007,14 +3035,15 @@ impl BoingNode {
     }
 
     /// Queue [`TransactionPayload::ReportLiveness`] when a single local attestation meets quorum
-    /// (`n ≤ 2`). Returns `true` when newly accepted into the mempool.
+    /// (no validator set size has one since the BFT quorum fix, so this only logs until peer
+    /// attestations are collected). Returns `true` when newly accepted into the mempool.
     fn queue_liveness_report(&mut self, offender: AccountId, height: u64) -> bool {
         if !self.executor.vm().liveness_slash_active(height) {
             return false;
         }
         let n = self.consensus.num_validators() as u32;
         if boing_primitives::LivenessEvidence::quorum_size(n) > 1 {
-            // Need peer attestations — not collected in this MVP tick path.
+            // Need peer attestations (BFT quorum; 2 for n = 2) — not collected in this tick path.
             return false;
         }
         if self
@@ -3075,6 +3104,9 @@ impl BoingNode {
     /// Broadcasts the proposal and self-votes; appends only when quorum is reached (immediate for
     /// single-validator).
     pub fn produce_block_if_ready(&mut self) -> Option<boing_primitives::Hash> {
+        if self.consensus_v2_active() {
+            return self.consensus_v2_tick();
+        }
         self.apply_qa_pool_expirations();
         self.tick_proposal_timeout();
         // Do not start a new proposal while one is pending votes.

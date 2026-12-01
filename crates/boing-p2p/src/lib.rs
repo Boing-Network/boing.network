@@ -10,7 +10,9 @@ mod node;
 pub mod redial;
 mod webrtc;
 
-pub use block_sync::{BlockRequest, BlockResponse, BlockSyncLimits};
+pub use block_sync::{
+    BlockRequest, BlockResponse, BlockSyncLimits, CommitCertRequest, CommitCertResponse,
+};
 pub use boing_primitives::{
     Block, ConsensusVote, EquivocationEvidence, SignedTransaction, Transaction, VrfProofGossip,
 };

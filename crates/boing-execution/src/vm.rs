@@ -243,6 +243,8 @@ pub struct Vm {
     equivocation_slash_from: u64,
     /// Consensus-ordered liveness slash (`ReportLiveness`). `None` = never admitted.
     liveness_slash_from: Option<u64>,
+    /// Consensus v2 activation height (`ReportEquivocationV2` is valid from here). `None` = never.
+    consensus_v2_from: Option<u64>,
     /// Inventory-free Boing ↔ Base bridge (`BridgeLockToBase` / `BridgeClaimFromBase`).
     /// `None` = never admitted.
     bridge_from: Option<u64>,
@@ -418,6 +420,19 @@ impl Vm {
     }
 
     /// Activation height of consensus-ordered liveness slashing (H2). `None` = never.
+    /// Consensus v2 activation height (security review 2026-11). `None` = never.
+    pub fn set_consensus_v2_from(&mut self, from: Option<u64>) {
+        self.consensus_v2_from = from;
+    }
+
+    pub fn consensus_v2_from(&self) -> Option<u64> {
+        self.consensus_v2_from
+    }
+
+    pub fn consensus_v2_active(&self, height: u64) -> bool {
+        matches!(self.consensus_v2_from, Some(h) if height >= h)
+    }
+
     pub fn set_liveness_slash_from(&mut self, from: Option<u64>) {
         self.liveness_slash_from = from;
     }
@@ -569,6 +584,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            consensus_v2_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
@@ -596,6 +612,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            consensus_v2_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
@@ -626,6 +643,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            consensus_v2_from: None,
             bridge_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
@@ -1215,6 +1233,14 @@ impl Vm {
             }
             TransactionPayload::ReportLiveness { evidence } => {
                 return self.execute_report_liveness(state, tx, evidence, exec_ctx.block_height);
+            }
+            TransactionPayload::ReportEquivocationV2 { evidence } => {
+                return self.execute_report_equivocation_v2(
+                    state,
+                    tx,
+                    evidence,
+                    exec_ctx.block_height,
+                );
             }
             TransactionPayload::BridgeLockToBase {
                 amount,
@@ -1839,6 +1865,80 @@ impl Vm {
         })
     }
 
+    /// Apply a consensus v2 equivocation slash inside block execution. Same burn and appeal book
+    /// as [`Self::execute_report_equivocation`], keyed by `(validator, height)`. The evidence must
+    /// be for this chain (when the chain id is configured) and the offender must hold stake or be
+    /// known to the state; signatures make the evidence unforgeable.
+    fn execute_report_equivocation_v2(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        evidence: &boing_primitives::EquivocationEvidenceV2,
+        height: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        if !self.consensus_v2_active(height) || !self.equivocation_slash_active(height) {
+            return Err(VmError::MediaBlob(
+                "ReportEquivocationV2 not active at this height".into(),
+            ));
+        }
+        evidence
+            .verify()
+            .map_err(|e| VmError::MediaBlob(format!("invalid v2 equivocation evidence: {e}")))?;
+        if let Some(cid) = self.registration_chain_id {
+            if evidence.chain_id() != cid {
+                return Err(VmError::MediaBlob(
+                    "v2 equivocation evidence is for another chain".into(),
+                ));
+            }
+        }
+        if evidence.height() >= height {
+            return Err(VmError::MediaBlob(
+                "v2 equivocation evidence must be for an earlier height".into(),
+            ));
+        }
+        let offender = evidence.validator();
+        let round = evidence.height();
+        let bump_nonce = |state: &mut StateStore| -> Result<(), VmError> {
+            let sender_state = state.get_mut(&tx.sender).ok_or(VmError::AccountNotFound)?;
+            sender_state.nonce = sender_state
+                .nonce
+                .checked_add(1)
+                .ok_or(VmError::NonceOverflow)?;
+            Ok(())
+        };
+        if let Some(existing_id) = state
+            .slash_appeals()
+            .find_equivocation_at_round(&offender, round)
+            .map(|s| s.id)
+        {
+            bump_nonce(state)?;
+            return Ok(VmExecutionResult {
+                gas_used: GAS_PER_TRANSFER,
+                return_data: existing_id.to_le_bytes().to_vec(),
+                logs: Vec::new(),
+            });
+        }
+        let slash_id = state.slash_appeals().peek_next_slash_id();
+        let burned = boing_tokenomics::slash_equivocation_stake(state, &offender, slash_id);
+        state
+            .slash_appeals_mut()
+            .record_slash_with_id(
+                slash_id,
+                offender,
+                burned,
+                boing_state::ConsensusSlashReason::Equivocation,
+                round,
+                boing_tokenomics::EQUIVOCATION_APPEAL_WINDOW_BLOCKS,
+            )
+            .map_err(|e| VmError::MediaBlob(e.to_string()))?;
+        bump_nonce(state)?;
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: slash_id.to_le_bytes().to_vec(),
+            logs: Vec::new(),
+        })
+    }
+
     /// Apply a liveness slash inside block execution (consensus-ordered).
     ///
     /// Verifies quorum miss attestations, burns
@@ -1862,6 +1962,39 @@ impl Vm {
         evidence
             .verify()
             .map_err(|e| VmError::MediaBlob(format!("invalid liveness evidence: {e}")))?;
+        // Security review 2026-11 (M1): the evidence's `validator_count` and attesters are chosen
+        // by the reporter. Bind both to the validator set pinned for this block, so a quorum of
+        // real validators is required, and only a validator can be reported.
+        let validators = state.slash_appeal_resolvers().ok_or_else(|| {
+            VmError::MediaBlob("ReportLiveness needs the block's validator set".into())
+        })?;
+        if evidence.validator_count as usize != validators.len() {
+            return Err(VmError::MediaBlob(format!(
+                "liveness evidence validator_count {} != validator set size {}",
+                evidence.validator_count,
+                validators.len()
+            )));
+        }
+        if !validators.contains(&evidence.validator()) {
+            return Err(VmError::MediaBlob(
+                "liveness offender is not a validator".into(),
+            ));
+        }
+        if let Some(a) = evidence
+            .attestations
+            .iter()
+            .find(|a| !validators.contains(&a.attester))
+        {
+            return Err(VmError::MediaBlob(format!(
+                "liveness attester {:?} is not a validator",
+                a.attester
+            )));
+        }
+        if evidence.round() >= height {
+            return Err(VmError::MediaBlob(
+                "liveness evidence must be for an earlier height".into(),
+            ));
+        }
         let offender = evidence.validator();
         let round = evidence.round();
         if let Some(existing_id) = state

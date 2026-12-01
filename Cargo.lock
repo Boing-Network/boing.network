@@ -676,6 +676,8 @@ dependencies = [
  "boing-primitives",
  "boing-telemetry",
  "ed25519-dalek 2.2.0",
+ "rand 0.8.6",
+ "serde",
  "thiserror 1.0.69",
  "tokio",
  "tracing",

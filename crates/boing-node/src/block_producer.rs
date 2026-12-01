@@ -107,6 +107,21 @@ impl BlockProducer {
         if !is_leader && !fallback_ok {
             return None; // Not our turn to propose
         }
+        self.build_block(chain, mempool, state, executor, consensus, false)
+    }
+
+    /// Build and execute the next block from the mempool without any leader check (consensus v2
+    /// checks leadership itself). With `allow_empty`, an empty block is built when the mempool has
+    /// nothing includable (a v2 leader after a view change must propose something).
+    pub fn build_block(
+        &self,
+        chain: &ChainState,
+        mempool: &Mempool,
+        state: &mut StateStore,
+        executor: &BlockExecutor,
+        consensus: &ConsensusEngine,
+        allow_empty: bool,
+    ) -> Option<ProducedProposal> {
         let call_gas_limit = executor.vm().call_gas_limit();
         let vm_budget = self
             .max_block_vm_gas
@@ -146,7 +161,7 @@ impl BlockProducer {
                 "block_producer: dropped mempool txs with already-consumed nonces"
             );
         }
-        if signed_txs.is_empty() {
+        if signed_txs.is_empty() && !allow_empty {
             return None;
         }
         let txs: Vec<Transaction> = signed_txs.iter().map(|s| s.tx.clone()).collect();

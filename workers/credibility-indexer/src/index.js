@@ -143,6 +143,13 @@ export async function runTick(env, now = new Date()) {
 
   const keep = new Date(now.getTime() - num(env.UPTIME_RETENTION_DAYS, 30) * 86400000).toISOString();
   await env.DB.prepare('DELETE FROM validator_uptime_samples WHERE sampled_at < ?').bind(keep).run();
+  // Portal rate-limit rows hold client IPs; the longest window is 10 min, so keep them only briefly.
+  // The privacy page (website/src/pages/privacy.astro) promises deletion within two hours: keep this below that.
+  const rlKeep = new Date(now.getTime() - num(env.RATE_LIMIT_RETENTION_MINUTES, 60) * 60000).toISOString();
+  try {
+    const del = await env.DB.prepare('DELETE FROM portal_rate_limits WHERE created_at < ?').bind(rlKeep).run();
+    out.rate_limit_rows_pruned = del?.meta?.changes ?? 0;
+  } catch (e) { out.errors.push(`rate_limit_prune: ${e.message}`); }
   try { out.snapshot = await maybeSnapshot(env, now); } catch (e) { out.errors.push(`snapshot: ${e.message}`); }
 
   await env.DB.prepare('INSERT INTO indexer_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at')

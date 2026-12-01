@@ -580,6 +580,7 @@ async fn main() -> anyhow::Result<()> {
             if let Some(h) = bridge_from {
                 n.enable_bridge(h);
             }
+            apply_consensus_v2(&mut n)?;
             n.consensus.set_leader_election(leader_election);
             n.maybe_publish_vrf_proof_for_current_round();
             if rate_limit.connections_per_ip > 0 {
@@ -670,7 +671,46 @@ async fn main() -> anyhow::Result<()> {
                                 Err(e) => logging::log_p2p_event_warn("block_import", &e),
                             }
                         }
+                        boing_p2p::P2pEvent::ConsensusV2Received(msg) => {
+                            let mut n = node_clone.write().await;
+                            if let Some(h) = n.on_consensus_v2_message(msg) {
+                                tracing::info!("P2P: consensus v2 committed {:?}", h);
+                            }
+                        }
+                        boing_p2p::P2pEvent::EquivocationV2Received(ev) => {
+                            let mut n = node_clone.write().await;
+                            if n.queue_equivocation_v2_report(ev) {
+                                tracing::warn!(
+                                    "P2P: queued gossiped consensus v2 equivocation report"
+                                );
+                            }
+                        }
+                        boing_p2p::P2pEvent::CommitCertFetched(cert) => {
+                            let mut n = node_clone.write().await;
+                            match n.on_synced_commit_cert(cert) {
+                                Ok(Some(h)) => {
+                                    tracing::info!("P2P: certified catch-up to height {h}")
+                                }
+                                Ok(None) => {}
+                                Err(e) => logging::log_p2p_event_warn("commit_cert_import", &e),
+                            }
+                        }
                         boing_p2p::P2pEvent::BlockFetched(block) => {
+                            let v2 = node_clone
+                                .read()
+                                .await
+                                .consensus_v2_active_for(block.header.height);
+                            if v2 {
+                                let mut n = node_clone.write().await;
+                                match n.on_synced_block_v2(block) {
+                                    Ok(Some(h)) => {
+                                        tracing::info!("P2P: certified catch-up to height {h}")
+                                    }
+                                    Ok(None) => {}
+                                    Err(e) => logging::log_p2p_event_warn("block_catchup_v2", &e),
+                                }
+                                continue;
+                            }
                             let imported = {
                                 let mut n = node_clone.write().await;
                                 match n.import_network_block_catchup(&block) {
@@ -779,12 +819,32 @@ async fn main() -> anyhow::Result<()> {
                         Some(p) => *p,
                         None => continue,
                     };
-                    let height = node_sync.read().await.chain.height();
+                    let (height, v2, wanted) = {
+                        let n = node_sync.read().await;
+                        let h = n.chain.height();
+                        (
+                            h,
+                            n.consensus_v2_active_for(h + 1),
+                            n.consensus_v2_wanted_bodies(),
+                        )
+                    };
                     let next_height = height + 1;
                     if let Err(e) =
                         p2p_clone.request_block(peer, BlockRequest::ByHeight(next_height))
                     {
                         logging::log_p2p_event_warn("sync_block_request", &e);
+                    }
+                    if v2 {
+                        // Consensus v2: a synced block is imported only with its commit certificate.
+                        if let Err(e) = p2p_clone.request_commit_cert(peer, next_height) {
+                            logging::log_p2p_event_warn("sync_cert_request", &e);
+                        }
+                        for h in wanted {
+                            if let Err(e) = p2p_clone.request_block(peer, BlockRequest::by_hash(&h))
+                            {
+                                logging::log_p2p_event_warn("sync_body_request", &e);
+                            }
+                        }
                     }
                 }
             });
@@ -871,6 +931,7 @@ async fn main() -> anyhow::Result<()> {
             if let Some(h) = bridge_from {
                 n.enable_bridge(h);
             }
+            apply_consensus_v2(&mut n)?;
             n.consensus.set_leader_election(leader_election);
             n.maybe_publish_vrf_proof_for_current_round();
             Arc::new(RwLock::new(n))
@@ -1057,6 +1118,28 @@ async fn main() -> anyhow::Result<()> {
     }
 
     server.await?;
+    Ok(())
+}
+
+/// Turn on consensus v2 at the configured activation height (see
+/// [`boing_node::network_preset::consensus_v2_from`]).
+fn apply_consensus_v2(n: &mut node::BoingNode) -> anyhow::Result<()> {
+    let history = n.executor.execution_history().cloned();
+    let from = boing_node::network_preset::consensus_v2_from(history.as_ref())
+        .map_err(|e| anyhow::anyhow!("consensus v2 config: {e}"))?;
+    let chain_id = boing_node::network_preset::effective_chain_id(history.as_ref()).unwrap_or(0);
+    match from {
+        Some(h) => {
+            n.enable_consensus_v2(h, chain_id);
+            tracing::info!(
+                "Consensus v2 (locked two-phase BFT, commit certificates) from height {h}, chain id {chain_id}"
+            );
+        }
+        None => tracing::warn!(
+            "Consensus v2 is not scheduled (BOING_CONSENSUS_V2_FROM unset on a network with history): \
+             the legacy single-round consensus is in use"
+        ),
+    }
     Ok(())
 }
 

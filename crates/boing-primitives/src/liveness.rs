@@ -91,11 +91,15 @@ pub struct LivenessEvidence {
 }
 
 impl LivenessEvidence {
-    /// HotStuff-style quorum size: `2f+1` with `f = (n-1)/3`.
+    /// BFT quorum size `floor((n + f) / 2) + 1` with `f = (n - 1) / 3`: any two quorums share an
+    /// honest validator for every `n` (security review 2026-11, M1). The former `2f + 1` was a
+    /// quorum only when `n = 3f + 1`; for `n = 2` a single attestation could slash the other
+    /// validator. Execution also checks `validator_count` and every attester against the block's
+    /// validator set, so a reporter cannot pick a small `validator_count`.
     pub fn quorum_size(validator_count: u32) -> usize {
         let n = validator_count.max(1) as usize;
         let f = (n - 1) / 3;
-        2 * f + 1
+        (n + f) / 2 + 1
     }
 
     pub fn try_from_attestations(
@@ -200,16 +204,31 @@ mod tests {
         assert_eq!(ev.round(), 10);
     }
 
+    /// Security review 2026-11 (M1): quorums must intersect for every `n`; with `n = 2` one
+    /// validator alone can no longer slash the other.
     #[test]
-    fn dual_validator_quorum_is_one() {
-        assert_eq!(LivenessEvidence::quorum_size(2), 1);
+    fn quorum_is_bft_for_every_n() {
+        assert_eq!(LivenessEvidence::quorum_size(2), 2);
+        assert_eq!(LivenessEvidence::quorum_size(3), 2);
+        assert_eq!(LivenessEvidence::quorum_size(4), 3);
+        assert_eq!(LivenessEvidence::quorum_size(5), 4);
+        assert_eq!(LivenessEvidence::quorum_size(7), 5);
+        for n in 1..=200u32 {
+            let q = LivenessEvidence::quorum_size(n);
+            let f = (n as usize - 1) / 3;
+            assert!(
+                2 * q > n as usize + f,
+                "n={n}: quorums share an honest member"
+            );
+        }
         let offender = AccountId([9u8; 32]);
         let attester = SigningKey::generate(&mut OsRng);
-        let ev = LivenessEvidence::try_from_attestations(vec![LivenessMissAttestation::sign(
-            3, offender, 2, &attester,
-        )])
-        .unwrap();
-        assert!(ev.verify().is_ok());
+        assert!(
+            LivenessEvidence::try_from_attestations(vec![LivenessMissAttestation::sign(
+                3, offender, 2, &attester,
+            )])
+            .is_err()
+        );
     }
 
     #[test]

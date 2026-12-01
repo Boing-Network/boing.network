@@ -31,6 +31,7 @@ REFRESH_MINUTES = "60"
 # Total boing_getAccountTransactions pages per tick (each page = 1 subrequest, 100 txs).
 PAGE_BUDGET = "36"
 UPTIME_RETENTION_DAYS = "30"
+RATE_LIMIT_RETENTION_MINUTES = "60"
 
 # --- Stage 4: Discord tier-role sync (no-op until configured) ---
 # Secret (never in this file):  npx wrangler secret put DISCORD_BOT_TOKEN

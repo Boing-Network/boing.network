@@ -62,7 +62,12 @@ The same HTTP listener serves **`GET /live`**, **`GET /ready`**, **`GET /ws`**, 
 
 ### Chain tip, committed height, and finality
 
-Boing uses a **HotStuff-style single-round quorum commit** consensus layer ([`boing-consensus`](../crates/boing-consensus); RPC `boing_getNetworkInfo` / sync report `model: "single_round_quorum_commit"`). A block is appended to this node’s [`ChainState`](../crates/boing-node/src/chain.rs) only after it is **committed** through that path. There is **no separate JSON-RPC “unsafe head”** ahead of commit in the current node implementation. This is a wall-clock pacemaker with 2f+1 votes — not a certified HotStuff stack with timeout certificates.
+Boing's consensus layer ([`boing-consensus`](../crates/boing-consensus)) has two generations, reported by `boing_getNetworkInfo` as `consensus.model`:
+
+* **`locked_two_phase_bft`** (consensus v2, from `consensus.consensus_v2_activation_height`): view-based BFT with prepare / commit votes bound to `(chain_id, height, view)`, a lock on the highest prepare certificate, signed proposals, timeout certificates for view changes, and a **commit certificate** (a BFT quorum of commit votes) for every block. Nodes import synced blocks only with a commit certificate that verifies against their validator set. `consensus.finality` is `commit_certificate`. On by default for new chains and mainnet; the public testnet switches at a scheduled height (`BOING_CONSENSUS_V2_FROM`).
+* **`single_round_quorum_commit`** (legacy, below that height or when unscheduled): a wall-clock pacemaker with one round of quorum votes and no lock across views. `consensus.finality` is `quorum_commit_tip`.
+
+Either way a block is appended to this node’s [`ChainState`](../crates/boing-node/src/chain.rs) only after it is **committed**; there is **no separate JSON-RPC “unsafe head”** ahead of commit.
 
 | Term | Meaning in this codebase |
 |------|-------------------------|
@@ -605,7 +610,8 @@ Single-call snapshot for dApps: chain metadata (from env when configured), tip s
   "consensus": {
     "validator_count": 4,
     "model": "single_round_quorum_commit",
-    "finality": "quorum_commit_tip"
+    "finality": "quorum_commit_tip",
+    "consensus_v2_activation_height": null
   },
   "client_hints": {
     "min_wallet_version": "0.1.18",

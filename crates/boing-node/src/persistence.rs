@@ -98,6 +98,10 @@ const BLOCKS_DIR: &str = "blocks";
 const CHAIN_META_FILE: &str = "meta.bin";
 /// Last round this validator signed a local consensus vote (anti-equivocation across restarts).
 const LAST_LOCAL_VOTE_ROUND_FILE: &str = "last_local_vote_round.bin";
+/// Consensus v2 safety state (what this validator signed at the current height, and its lock).
+const BFT_SAFETY_FILE: &str = "bft_safety.bin";
+/// Consensus v2 commit certificates, one file per height.
+const COMMIT_CERTS_DIR: &str = "commit_certs";
 /// Bounded peer `(round, validator) → vote` window for equivocation evidence across restarts (M3).
 const OBSERVED_VOTES_FILE: &str = "observed_votes.bin";
 const STATE_DIR: &str = "state";
@@ -370,6 +374,77 @@ impl Persistence {
         let block = Block::from_bincode(&bytes)
             .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
         Ok(Some(block))
+    }
+
+    /// Persist consensus v2 safety state (votes / timeouts / proposals signed at the current
+    /// height, and the lock). Durable (`fsync` before rename): it is written **before** the node
+    /// broadcasts what it signed, so a crash can never make it sign a conflicting message.
+    pub fn save_bft_safety_state(
+        &self,
+        st: &boing_consensus::BftSafetyState,
+    ) -> Result<(), PersistenceError> {
+        use std::io::Write;
+        self.ensure_dirs()?;
+        let path = self.chain_dir().join(BFT_SAFETY_FILE);
+        let bytes =
+            bincode::serialize(st).map_err(|e| PersistenceError::Serialization(e.to_string()))?;
+        let tmp = path.with_extension("bin.tmp");
+        {
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(&bytes)?;
+            f.sync_all()?;
+        }
+        std::fs::rename(&tmp, &path)?;
+        if let Ok(dir) = std::fs::File::open(self.chain_dir()) {
+            let _ = dir.sync_all();
+        }
+        Ok(())
+    }
+
+    pub fn load_bft_safety_state(
+        &self,
+    ) -> Result<Option<boing_consensus::BftSafetyState>, PersistenceError> {
+        let path = self.chain_dir().join(BFT_SAFETY_FILE);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let bytes = read_file_limited(&path, MAX_PERSIST_SMALL_FILE_BYTES)?;
+        Ok(Some(decode_bincode_limited(
+            &bytes,
+            MAX_PERSIST_SMALL_FILE_BYTES,
+        )?))
+    }
+
+    /// Persist the consensus v2 commit certificate of the block at `height` (served to syncing
+    /// peers, security review C1).
+    pub fn save_commit_cert(
+        &self,
+        height: u64,
+        cert: &boing_primitives::QuorumCert,
+    ) -> Result<(), PersistenceError> {
+        let dir = self.chain_dir().join(COMMIT_CERTS_DIR);
+        std::fs::create_dir_all(&dir)?;
+        let bytes =
+            bincode::serialize(cert).map_err(|e| PersistenceError::Serialization(e.to_string()))?;
+        write_atomic(&dir.join(format!("{height}.bin")), &bytes)
+    }
+
+    pub fn load_commit_cert(
+        &self,
+        height: u64,
+    ) -> Result<Option<boing_primitives::QuorumCert>, PersistenceError> {
+        let path = self
+            .chain_dir()
+            .join(COMMIT_CERTS_DIR)
+            .join(format!("{height}.bin"));
+        if !path.exists() {
+            return Ok(None);
+        }
+        let bytes = read_file_limited(&path, MAX_PERSIST_SMALL_FILE_BYTES)?;
+        Ok(Some(decode_bincode_limited(
+            &bytes,
+            MAX_PERSIST_SMALL_FILE_BYTES,
+        )?))
     }
 
     /// Persist the last round this node cast a local consensus vote.

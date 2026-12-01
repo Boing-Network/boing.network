@@ -16,3 +16,14 @@ members = [
     "crates/boing-node",
 ]
 exclude = ["fuzz"]
+
+# Signature-heavy tests (consensus simulator, block import) are dominated by curve arithmetic;
+# optimizing just the crypto crates keeps debug builds fast to compile and quick to test.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+
+[profile.dev.package.blake3]
+opt-level = 3
