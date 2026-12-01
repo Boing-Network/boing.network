@@ -13,6 +13,6 @@
     "@boing-network/boing-sdk": "file:../../boing-sdk"
   },
   "devDependencies": {
-    "wrangler": "^4.154.0"
+    "wrangler": "^4.169.0"
   }
 }
