@@ -38,8 +38,24 @@ pub const BASE_MAINNET_CHAIN_ID: u64 = 8453;
 
 /// Domain for lock → Base mint attestations (Ed25519 on Boing; ECDSA digest on Base vault).
 pub const BRIDGE_LOCK_ATTEST_DOMAIN: &[u8] = b"boing.bridge.lock.v1\0";
-/// Domain for Base burn → Boing claim attestations.
-pub const BRIDGE_BURN_ATTEST_DOMAIN: &[u8] = b"boing.bridge.burn.v1\0";
+/// Domain for Base burn → Boing claim attestations. **v2** binds the destination Boing chain id, so
+/// a testnet (6913) claim signed by validators that also run mainnet (6914) can't be replayed there.
+pub const BRIDGE_BURN_ATTEST_DOMAIN: &[u8] = b"boing.bridge.burn.v2\0";
+
+/// Boing mainnet chain id (the only Boing chain paired with Base mainnet).
+pub const BOING_MAINNET_CHAIN_ID: u64 = 6914;
+
+/// The one Base chain a Boing chain bridges with: mainnet (6914) ↔ Base mainnet, every other Boing
+/// chain (public testnet 6913, devnets) ↔ Base Sepolia. Locks to, and claims from, any other chain
+/// are rejected, so worthless test-network burns can never unlock real mainnet escrow.
+#[must_use]
+pub fn bridge_paired_base_chain_id(boing_chain_id: u64) -> u64 {
+    if boing_chain_id == BOING_MAINNET_CHAIN_ID {
+        BASE_MAINNET_CHAIN_ID
+    } else {
+        BASE_SEPOLIA_CHAIN_ID
+    }
+}
 
 /// System escrow that holds locked native BOING backing bridged supply.
 pub const BRIDGE_ESCROW_DOMAIN: &[u8] = b"BOING_BRIDGE_ESCROW_V1";
@@ -94,6 +110,7 @@ pub fn bridge_lock_signable_hash(
 /// Signable digest for a Base burn claim on Boing.
 #[must_use]
 pub fn bridge_burn_signable_hash(
+    boing_chain_id: u64,
     source_chain_id: u64,
     burn_id: &[u8; 32],
     burn_nonce: u64,
@@ -102,6 +119,7 @@ pub fn bridge_burn_signable_hash(
 ) -> [u8; 32] {
     let mut h = hasher();
     h.update(BRIDGE_BURN_ATTEST_DOMAIN);
+    h.update(&boing_chain_id.to_le_bytes());
     h.update(&source_chain_id.to_le_bytes());
     h.update(burn_id.as_slice());
     h.update(&burn_nonce.to_le_bytes());

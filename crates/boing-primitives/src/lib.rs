@@ -495,12 +495,12 @@ pub use blobs_phase9::{
 };
 pub use bridge::{
     bridge_burn_signable_hash, bridge_claim_consumed_key, bridge_escrow_account, bridge_fee_split,
-    bridge_lock_nonce_key, bridge_lock_signable_hash, claim_id_from_burn,
-    parse_bridge_activation_height, u64_from_storage_word, u64_to_storage_word, BridgeAttestation,
-    BridgeAttestationEvidence, BridgeError, BASE_MAINNET_CHAIN_ID, BASE_SEPOLIA_CHAIN_ID,
-    BRIDGE_ACTIVATION_ENV, BRIDGE_BPS_DENOM, BRIDGE_BURN_ATTEST_DOMAIN,
-    BRIDGE_CLAIM_FROM_BASE_TX_INDEX, BRIDGE_FEE_BPS, BRIDGE_LOCK_ATTEST_DOMAIN,
-    BRIDGE_LOCK_TO_BASE_TX_INDEX,
+    bridge_lock_nonce_key, bridge_lock_signable_hash, bridge_paired_base_chain_id,
+    claim_id_from_burn, parse_bridge_activation_height, u64_from_storage_word, u64_to_storage_word,
+    BridgeAttestation, BridgeAttestationEvidence, BridgeError, BASE_MAINNET_CHAIN_ID,
+    BASE_SEPOLIA_CHAIN_ID, BOING_MAINNET_CHAIN_ID, BRIDGE_ACTIVATION_ENV, BRIDGE_BPS_DENOM,
+    BRIDGE_BURN_ATTEST_DOMAIN, BRIDGE_CLAIM_FROM_BASE_TX_INDEX, BRIDGE_FEE_BPS,
+    BRIDGE_LOCK_ATTEST_DOMAIN, BRIDGE_LOCK_TO_BASE_TX_INDEX,
 };
 pub use consensus_v2::{
     proposal_v2_signable_hash, timeout_v2_signable_hash, vote_v2_signable_hash, ConsensusMsgV2,
