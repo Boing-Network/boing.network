@@ -74,7 +74,7 @@ fn label_of(name: &str) -> anyhow::Result<String> {
     normalize_name(name).map_err(|e| anyhow::anyhow!("invalid name {name:?}: {e}"))
 }
 
-async fn wait_for_receipt(
+pub(crate) async fn wait_for_receipt(
     rpc_url: &str,
     stx: &SignedTransaction,
     timeout: Duration,

@@ -647,6 +647,8 @@ pub enum MempoolError {
     /// Name registry tx would fail (or the registry is not active yet).
     #[error("name tx rejected: {0}")]
     NameRejected(String),
+    #[error("vesting rejected: {0}")]
+    VestingRejected(String),
     /// PutBlob rejected (feature off, oversize, bad retention, …).
     #[error("media blob rejected: {0}")]
     MediaBlobRejected(String),

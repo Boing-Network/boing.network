@@ -18,6 +18,7 @@ mod router;
 mod secrets;
 mod token;
 mod validator;
+mod vesting;
 
 #[derive(Parser)]
 #[command(name = "boing")]
@@ -112,6 +113,9 @@ enum Commands {
     /// Name registry (label.boing): resolve / reverse / check / claim / renew / transfer / ...
     #[command(subcommand)]
     Name(NameCommands),
+    /// Native vesting: show / create (locks BOING, cannot be undone) / claim
+    #[command(subcommand)]
+    Vesting(VestingCommands),
     /// Interface registry: publish a contract interface JSON (hash + URI) as its deployer
     #[command(subcommand)]
     Iface(IfaceCommands),
@@ -579,6 +583,38 @@ struct NameSignerArgs {
     /// Show the plan and print the signed (first) transaction instead of submitting
     #[arg(long)]
     dry_run: bool,
+}
+
+#[derive(Subcommand)]
+enum VestingCommands {
+    /// Show a schedule: amounts unlocked / claimed / locked and the next unlock time
+    Show { id: u64 },
+    /// Lock BOING from the signer into a new schedule for --to. Nobody can cancel it afterwards.
+    Create {
+        /// Beneficiary account (32-byte hex); only it can claim
+        #[arg(long)]
+        to: String,
+        /// Amount in BOING (decimal, e.g. 360000 or 1.5)
+        #[arg(long)]
+        amount: String,
+        /// First unlock: unix seconds or YYYY-MM-DD (00:00 UTC)
+        #[arg(long)]
+        first_unlock: String,
+        /// Number of equal steps (36 = 36 monthly payments)
+        #[arg(long)]
+        steps: u32,
+        /// Seconds between steps (default: one average month, 2629746 s)
+        #[arg(long)]
+        period_secs: Option<u64>,
+        #[command(flatten)]
+        signer: NameSignerArgs,
+    },
+    /// Release everything unlocked so far to the signer (must be the beneficiary)
+    Claim {
+        id: u64,
+        #[command(flatten)]
+        signer: NameSignerArgs,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1323,6 +1359,33 @@ async fn main() -> anyhow::Result<()> {
                     &cli.rpc_url,
                     &key,
                     name::payload_release(&name)?,
+                    signer.nonce,
+                    signer.dry_run,
+                )
+                .await
+            }
+        },
+        Commands::Vesting(cmd) => match cmd {
+            VestingCommands::Show { id } => vesting::show(&cli.rpc_url, id).await,
+            VestingCommands::Create {
+                to,
+                amount,
+                first_unlock,
+                steps,
+                period_secs,
+                signer,
+            } => {
+                let key = name_signer(&signer)?;
+                let payload =
+                    vesting::payload_create(&to, &amount, &first_unlock, steps, period_secs)?;
+                vesting::send(&cli.rpc_url, &key, payload, signer.nonce, signer.dry_run).await
+            }
+            VestingCommands::Claim { id, signer } => {
+                let key = name_signer(&signer)?;
+                vesting::send(
+                    &cli.rpc_url,
+                    &key,
+                    boing_primitives::TransactionPayload::VestingClaim { schedule_id: id },
                     signer.nonce,
                     signer.dry_run,
                 )

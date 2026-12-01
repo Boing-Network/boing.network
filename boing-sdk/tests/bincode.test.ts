@@ -5,6 +5,7 @@ import {
   encodeSignedTransaction,
   encodeTransactionPayload,
   signableTransactionHash,
+  VESTING_MONTH_SECS,
 } from '../src/bincode.js';
 import { bytesToHex, hexToBytes } from '../src/hex.js';
 import { signTransactionInput } from '../src/transactionBuilder.js';
@@ -25,6 +26,9 @@ const GOLDEN = {
     '030000000100000000000000ab040000000000000064656669012000000000000000cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc00',
   deployWithMeta:
     '040000000100000000000000ef04000000000000006d656d6500010500000000000000546f6b656e010300000000000000544b4e00',
+  vestingCreate:
+    '2c000000040404040404040404040404040404040404040404040404040404040404040400000011415e9ca33b4c00000000000000d2496b00000000722028000000000024000000',
+  vestingClaim: '2d0000000700000000000000',
   accessListEmpty: '00000000000000000000000000000000',
   signableHash: 'd12d13301b15a8bc8284e74e77a3f33d44c4103cdf88e6bb27742a4c475e05c4',
   signedTx:
@@ -52,6 +56,30 @@ describe('bincode golden vectors (boing-primitives)', () => {
       calldata: new Uint8Array([1, 2, 3]),
     });
     expect(Buffer.from(p).toString('hex')).toBe(GOLDEN.contractCall);
+  });
+
+  it('encodes VestingCreate / VestingClaim payloads', () => {
+    const create = encodeTransactionPayload({
+      kind: 'vestingCreate',
+      beneficiary: new Uint8Array(32).fill(4),
+      amount: 360_000n * 10n ** 18n,
+      firstUnlockTime: 1_800_000_000n,
+      periodSecs: VESTING_MONTH_SECS,
+      periodCount: 36,
+    });
+    expect(Buffer.from(create).toString('hex')).toBe(GOLDEN.vestingCreate);
+    const claim = encodeTransactionPayload({ kind: 'vestingClaim', scheduleId: 7n });
+    expect(Buffer.from(claim).toString('hex')).toBe(GOLDEN.vestingClaim);
+    expect(() =>
+      encodeTransactionPayload({
+        kind: 'vestingCreate',
+        beneficiary: new Uint8Array(32).fill(4),
+        amount: 1n,
+        firstUnlockTime: 0n,
+        periodSecs: 0n,
+        periodCount: 0,
+      }),
+    ).toThrow(/periodCount/);
   });
 
   it('encodes ContractDeploy payload', () => {

@@ -38,6 +38,7 @@ export const METHOD_CLASS: Readonly<Record<string, MethodClass>> = {
   "boing_getTokenMetadata": "read",
   "boing_getTransactionReceipt": "read",
   "boing_getValidators": "read",
+  "boing_getVestingSchedule": "read",
   "boing_governanceAdvanceCooling": "blocked",
   "boing_governanceAdvanceExecution": "blocked",
   "boing_governanceExecute": "blocked",

@@ -126,6 +126,23 @@ impl Transaction {
             TransactionPayload::Bond { amount } => format!("Bond {} stake", amount),
             TransactionPayload::Unbond { amount } => format!("Unbond {} stake", amount),
             TransactionPayload::ClaimUnbond => "Claim unbonded stake".into(),
+            TransactionPayload::VestingCreate {
+                beneficiary,
+                amount,
+                first_unlock_time,
+                period_secs,
+                period_count,
+            } => format!(
+                "Lock {} in vesting for {}: {} step(s) every {} s from unix time {} (cannot be cancelled)",
+                amount,
+                hex::encode(&beneficiary.0[..8]),
+                period_count,
+                period_secs,
+                first_unlock_time
+            ),
+            TransactionPayload::VestingClaim { schedule_id } => {
+                format!("Claim unlocked BOING from vesting schedule {schedule_id}")
+            }
             TransactionPayload::ValidatorRegister { node_id, .. } => {
                 format!("Register validator node {}", hex::encode(&node_id.0[..8]))
             }
@@ -527,6 +544,10 @@ impl Transaction {
             | TransactionPayload::GovernanceAdvanceCooling { .. } => {
                 AccessList::new(vec![self.sender], vec![self.sender])
             }
+            TransactionPayload::VestingCreate { .. } | TransactionPayload::VestingClaim { .. } => {
+                let escrow = crate::vesting_escrow_account();
+                AccessList::new(vec![self.sender, escrow], vec![self.sender, escrow])
+            }
             TransactionPayload::Batch { calls } => {
                 let mut ids = vec![self.sender];
                 for c in calls {
@@ -847,6 +868,22 @@ pub enum TransactionPayload {
     ReportEquivocationV2 {
         evidence: crate::EquivocationEvidenceV2,
     },
+    /// Lock `amount` of the sender's BOING into a new vesting schedule for `beneficiary` (index
+    /// **44**). The amount unlocks in `period_count` equal steps: the first at `first_unlock_time`
+    /// (unix seconds, block timestamp), then one every `period_secs`. Nobody can cancel or change a
+    /// schedule once created. Returns the new schedule id (u64 LE). See [`crate::vesting`].
+    VestingCreate {
+        beneficiary: AccountId,
+        amount: u128,
+        first_unlock_time: u64,
+        period_secs: u64,
+        period_count: u32,
+    },
+    /// Release every unlocked, unclaimed BOING of schedule `schedule_id` to its beneficiary (index
+    /// **45**). Only the beneficiary may send it. Returns the amount released (u128 LE).
+    VestingClaim {
+        schedule_id: u64,
+    },
 }
 
 /// One step inside [`TransactionPayload::Batch`]. Contract calls run with `CALLER` = tx sender,
@@ -976,6 +1013,7 @@ impl TransactionPayload {
         match self {
             TransactionPayload::Transfer { amount, .. } => *amount,
             TransactionPayload::ContractCallWithValue { value, .. } => *value,
+            TransactionPayload::VestingCreate { amount, .. } => *amount,
             TransactionPayload::Batch { calls } => calls
                 .iter()
                 .map(|c| match c {

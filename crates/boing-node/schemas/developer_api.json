@@ -201,6 +201,12 @@
         "result": {}
       },
       {
+        "name": "boing_getVestingSchedule",
+        "summary": "Native vesting schedule by id: beneficiary, creator, amount, claimed / unlocked / claimable / locked at the head block time, terms and next unlock time.",
+        "params": { "type": "array", "minItems": 1, "maxItems": 1 },
+        "result": { "type": "object" }
+      },
+      {
         "name": "boing_getMediaBlobParams",
         "summary": "L1 media blob caps, activation height, and gas knobs (PutBlob; not interface SSTORE).",
         "params": { "type": "array", "maxItems": 0 },

@@ -188,6 +188,19 @@ fn main() {
     let p = bincode::serialize(&dwpm).unwrap();
     println!("DeployWithMeta: len={} hex={}", p.len(), hex::encode(&p));
 
+    let vc = TransactionPayload::VestingCreate {
+        beneficiary: AccountId::from_bytes([4u8; 32]),
+        amount: 360_000_000_000_000_000_000_000,
+        first_unlock_time: 1_800_000_000,
+        period_secs: 2_629_746,
+        period_count: 36,
+    };
+    let p = bincode::serialize(&vc).unwrap();
+    println!("VestingCreate: len={} hex={}", p.len(), hex::encode(&p));
+    let vk = TransactionPayload::VestingClaim { schedule_id: 7 };
+    let p = bincode::serialize(&vk).unwrap();
+    println!("VestingClaim: len={} hex={}", p.len(), hex::encode(&p));
+
     let al = AccessList::default();
     let a = bincode::serialize(&al).unwrap();
     println!("AccessList empty: len={} hex={}", a.len(), hex::encode(&a));
