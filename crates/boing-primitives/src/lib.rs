@@ -49,6 +49,7 @@ pub mod recovery;
 pub mod signature;
 pub mod types;
 pub mod validator_registration;
+pub mod vesting;
 pub mod vrf_proof;
 
 pub use blobs::{
@@ -555,6 +556,13 @@ pub use validator_registration::{
     validator_registration_message_v2, verify_validator_registration,
     verify_validator_registration_v2, VALIDATOR_REGISTRATION_DOMAIN,
     VALIDATOR_REGISTRATION_DOMAIN_V2,
+};
+pub use vesting::{
+    parse_vesting_activation_height, u128_from_storage_word, u128_to_storage_word,
+    validate_vesting_terms, vesting_escrow_account, vesting_field_key, vesting_last_id_key,
+    VestingField, VestingTerms, VestingTermsError, VESTING_ACTIVATION_ENV, VESTING_CLAIM_TX_INDEX,
+    VESTING_CREATE_TX_INDEX, VESTING_ESCROW_DOMAIN, VESTING_MAX_PERIODS, VESTING_MAX_PERIOD_SECS,
+    VESTING_MAX_START_DELAY_SECS, VESTING_MONTH_SECS,
 };
 pub use vrf_proof::VrfProofGossip;
 

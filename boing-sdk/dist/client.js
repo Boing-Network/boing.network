@@ -497,6 +497,13 @@ export class BoingClient {
     async getNameInfo(name) {
         return this.request('boing_getNameInfo', [name]);
     }
+    /**
+     * Native vesting schedule by id (`boing_getVestingSchedule`). `schedule` is null when the id was
+     * never created. Amounts are base-unit decimal strings, evaluated at the head block's timestamp.
+     */
+    async getVestingSchedule(scheduleId) {
+        return this.request('boing_getVestingSchedule', [Number(scheduleId)]);
+    }
     /** MVP caps / activation for L1 media blobs (`boing_getMediaBlobParams`). */
     async getMediaBlobParams() {
         return this.request('boing_getMediaBlobParams', []);

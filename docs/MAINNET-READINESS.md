@@ -64,7 +64,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 ### Locked 2026-11-30 (BN-155, Nico)
 
 1. Genesis pie **50 / 20 / 15 / 15**: staking reserve / treasury / community / team
-2. Team **15%**, equal Nico–partner split, 12-month cliff then 36 months linear (custody-enforced tranches until an on-chain vesting contract)
+2. Team **15%**, equal Nico–partner split, 12-month cliff then 36 months linear (custody-enforced tranches until they are locked with native vesting, [BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md))
 3. Community sub-pots: quests **6%**, bug bounty **3%**, grants **6%**
 4. Day-one fee path: **100% of gas to the treasury**; revisit 80/20 once there is more than one validator
 5. Emission floor **1%**

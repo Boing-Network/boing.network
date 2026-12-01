@@ -66,6 +66,7 @@ pub fn touched_accounts(tx: &Transaction, log_topics: &[[u8; 32]]) -> Vec<Accoun
         TransactionPayload::NameRegister { target, .. }
         | TransactionPayload::NameSetTarget { target, .. } => out.push(*target),
         TransactionPayload::NameTransfer { new_owner, .. } => out.push(*new_owner),
+        TransactionPayload::VestingCreate { beneficiary, .. } => out.push(*beneficiary),
         _ => {}
     }
     for t in log_topics {
@@ -401,6 +402,24 @@ fn payload_json(p: &TransactionPayload) -> serde_json::Value {
             "amount": amount.to_string(),
             "dest_chain_id": dest_chain_id,
             "dest_recipient": format!("0x{}", hex::encode(dest_recipient)),
+        }),
+        TransactionPayload::VestingCreate {
+            beneficiary,
+            amount,
+            first_unlock_time,
+            period_secs,
+            period_count,
+        } => json!({
+            "kind":"vesting_create",
+            "beneficiary":hex0x(&beneficiary.0),
+            "amount":amount.to_string(),
+            "first_unlock_time":first_unlock_time,
+            "period_secs":period_secs,
+            "period_count":period_count,
+        }),
+        TransactionPayload::VestingClaim { schedule_id } => json!({
+            "kind":"vesting_claim",
+            "schedule_id":schedule_id,
         }),
         TransactionPayload::BridgeClaimFromBase {
             amount,

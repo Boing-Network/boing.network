@@ -661,6 +661,14 @@ export class BoingClient {
     return this.request('boing_getNameInfo', [name]);
   }
 
+  /**
+   * Native vesting schedule by id (`boing_getVestingSchedule`). `schedule` is null when the id was
+   * never created. Amounts are base-unit decimal strings, evaluated at the head block's timestamp.
+   */
+  async getVestingSchedule(scheduleId: bigint | number): Promise<VestingScheduleResult> {
+    return this.request('boing_getVestingSchedule', [Number(scheduleId)]);
+  }
+
   /** MVP caps / activation for L1 media blobs (`boing_getMediaBlobParams`). */
   async getMediaBlobParams(): Promise<Record<string, unknown>> {
     return this.request('boing_getMediaBlobParams', []);
@@ -1308,6 +1316,35 @@ export interface BoingAccountTransaction {
   success: boolean | null;
   error: string | null;
   gas_used: number | null;
+}
+
+/** One native vesting schedule (`boing_getVestingSchedule`). Amounts are base-unit decimal strings. */
+export interface VestingSchedule {
+  id: number;
+  beneficiary: string;
+  creator: string;
+  amount: string;
+  amount_boing: string;
+  claimed: string;
+  unlocked: string;
+  claimable: string;
+  locked: string;
+  first_unlock_time: number;
+  period_secs: number;
+  period_count: number;
+  steps_unlocked: number;
+  next_unlock_time: number | null;
+  end_time: number;
+}
+
+export interface VestingScheduleResult {
+  schedule: VestingSchedule | null;
+  schedule_count: number;
+  escrow: string;
+  as_of_height: number;
+  as_of_timestamp: number;
+  /** Height from which vesting txs execute on this node; null = never. */
+  active_from_height: number | null;
 }
 
 export interface BoingAccountTransactionsPage {

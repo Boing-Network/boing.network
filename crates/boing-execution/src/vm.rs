@@ -252,6 +252,10 @@ pub struct Vm {
     /// paired Base chain ([`boing_primitives::bridge_paired_base_chain_id`]). Bridge txs are
     /// rejected while it is `None`.
     bridge_chain_id: Option<u64>,
+    /// Native vesting (`VestingCreate` / `VestingClaim`). `None` = never admitted. Default
+    /// `Some(0)` (new chains and mainnet run it from genesis); see
+    /// [`crate::ExecutionHistory::vesting_from`].
+    vesting_from: Option<u64>,
     vm_jump_strict_from: u64,
     /// Interpreter budget of one contract call (and of all call steps of one batch). Default
     /// [`GAS_PER_CONTRACT_CALL`]; a network history may set its own (mainnet beta: 10M).
@@ -468,6 +472,19 @@ impl Vm {
         matches!(self.bridge_from, Some(h) if height >= h)
     }
 
+    /// Activation height of native vesting (`None` = never).
+    pub fn set_vesting_from(&mut self, from: Option<u64>) {
+        self.vesting_from = from;
+    }
+
+    pub fn vesting_from(&self) -> Option<u64> {
+        self.vesting_from
+    }
+
+    pub fn vesting_active(&self, height: u64) -> bool {
+        matches!(self.vesting_from, Some(h) if height >= h)
+    }
+
     /// Activation height of the strict-jump rules (#147: taken OOB `JumpI` faults,
     /// `NativeAmountExceedsU128`).
     /// Per-call interpreter budget (see [`crate::ExecutionHistory::contract_call_gas_limit`]).
@@ -597,6 +614,7 @@ impl Vm {
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
+            vesting_from: Some(0),
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -626,6 +644,7 @@ impl Vm {
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
+            vesting_from: Some(0),
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -658,6 +677,7 @@ impl Vm {
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
+            vesting_from: Some(0),
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -1287,6 +1307,37 @@ impl Vm {
                     *recipient,
                     evidence,
                     exec_ctx.block_height,
+                );
+            }
+            TransactionPayload::VestingCreate {
+                beneficiary,
+                amount,
+                first_unlock_time,
+                period_secs,
+                period_count,
+            } => {
+                let terms = boing_primitives::VestingTerms {
+                    first_unlock_time: *first_unlock_time,
+                    period_secs: *period_secs,
+                    period_count: *period_count,
+                };
+                return self.execute_vesting_create(
+                    state,
+                    tx,
+                    *beneficiary,
+                    *amount,
+                    terms,
+                    exec_ctx.block_height,
+                    exec_ctx.block_timestamp,
+                );
+            }
+            TransactionPayload::VestingClaim { schedule_id } => {
+                return self.execute_vesting_claim(
+                    state,
+                    tx,
+                    *schedule_id,
+                    exec_ctx.block_height,
+                    exec_ctx.block_timestamp,
                 );
             }
             TransactionPayload::GovernancePropose {
@@ -2122,6 +2173,150 @@ impl Vm {
         Ok(VmExecutionResult {
             gas_used: GAS_PER_TRANSFER,
             return_data: ret,
+            logs: Vec::new(),
+        })
+    }
+
+    fn require_vesting_active(&self, height: u64, what: &str) -> Result<(), VmError> {
+        if self.vesting_active(height) {
+            return Ok(());
+        }
+        Err(VmError::Vesting(format!(
+            "{what} not active until height {}",
+            self.vesting_from
+                .map(|h| h.to_string())
+                .unwrap_or_else(|| "never".into())
+        )))
+    }
+
+    /// Lock the sender's BOING into a new vesting schedule held by the keyless vesting escrow.
+    #[allow(clippy::too_many_arguments)]
+    fn execute_vesting_create(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        beneficiary: AccountId,
+        amount: u128,
+        terms: boing_primitives::VestingTerms,
+        height: u64,
+        now: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        use boing_primitives::{
+            u128_to_storage_word, u64_from_storage_word, u64_to_storage_word, vesting_field_key,
+            VestingField,
+        };
+        self.require_vesting_active(height, "VestingCreate")?;
+        boing_primitives::validate_vesting_terms(
+            &beneficiary,
+            amount,
+            &terms,
+            &vesting_reserved_accounts(),
+        )
+        .map_err(|e| VmError::Vesting(e.to_string()))?;
+        if terms.first_unlock_time
+            > now.saturating_add(boing_primitives::VESTING_MAX_START_DELAY_SECS)
+        {
+            return Err(VmError::Vesting(format!(
+                "first_unlock_time {} is more than {} s after the block time {now}",
+                terms.first_unlock_time,
+                boing_primitives::VESTING_MAX_START_DELAY_SECS
+            )));
+        }
+
+        let escrow = boing_primitives::vesting_escrow_account();
+        let last_key = boing_primitives::vesting_last_id_key();
+        let id = u64_from_storage_word(&state.get_contract_storage(&escrow, &last_key))
+            .checked_add(1)
+            .ok_or_else(|| VmError::Vesting("schedule id overflow".into()))?;
+
+        let sender_state = state.get_mut(&tx.sender).ok_or(VmError::AccountNotFound)?;
+        sender_state.balance = sender_state
+            .balance
+            .checked_sub(amount)
+            .ok_or(VmError::InsufficientBalance)?;
+        sender_state.nonce = sender_state
+            .nonce
+            .checked_add(1)
+            .ok_or(VmError::NonceOverflow)?;
+
+        boing_tokenomics::credit_account(state, escrow, amount);
+        state.merge_contract_storage(escrow, last_key, u64_to_storage_word(id));
+        state.merge_contract_storage(
+            escrow,
+            vesting_field_key(id, VestingField::Beneficiary),
+            beneficiary.0,
+        );
+        state.merge_contract_storage(
+            escrow,
+            vesting_field_key(id, VestingField::Creator),
+            tx.sender.0,
+        );
+        state.merge_contract_storage(
+            escrow,
+            vesting_field_key(id, VestingField::Amount),
+            u128_to_storage_word(amount),
+        );
+        state.merge_contract_storage(
+            escrow,
+            vesting_field_key(id, VestingField::Terms),
+            terms.to_storage_word(),
+        );
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: id.to_le_bytes().to_vec(),
+            logs: Vec::new(),
+        })
+    }
+
+    /// Release the unlocked, unclaimed part of a schedule to its beneficiary (the sender).
+    fn execute_vesting_claim(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        schedule_id: u64,
+        height: u64,
+        now: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        use boing_primitives::{u128_to_storage_word, vesting_field_key, VestingField};
+        self.require_vesting_active(height, "VestingClaim")?;
+        let escrow = boing_primitives::vesting_escrow_account();
+        let Some(s) = read_vesting_schedule(state, schedule_id) else {
+            return Err(VmError::Vesting(format!(
+                "no vesting schedule {schedule_id}"
+            )));
+        };
+        if s.beneficiary != tx.sender {
+            return Err(VmError::Vesting(
+                "only the schedule's beneficiary may claim".into(),
+            ));
+        }
+        let unlocked = s.terms.unlocked_amount(s.amount, now);
+        let claimable = unlocked.saturating_sub(s.claimed);
+        if claimable == 0 {
+            return Err(VmError::Vesting(match s.terms.next_unlock_time(now) {
+                Some(t) => format!("nothing to claim yet; next unlock at {t}"),
+                None => "schedule is fully claimed".into(),
+            }));
+        }
+        let escrow_state = state.get_mut(&escrow).ok_or(VmError::AccountNotFound)?;
+        escrow_state.balance = escrow_state
+            .balance
+            .checked_sub(claimable)
+            .ok_or(VmError::InsufficientBalance)?;
+        let sender_state = state.get_mut(&tx.sender).ok_or(VmError::AccountNotFound)?;
+        sender_state.balance = sender_state.balance.saturating_add(claimable);
+        sender_state.nonce = sender_state
+            .nonce
+            .checked_add(1)
+            .ok_or(VmError::NonceOverflow)?;
+        state.merge_contract_storage(
+            escrow,
+            vesting_field_key(schedule_id, VestingField::Claimed),
+            u128_to_storage_word(s.claimed + claimable),
+        );
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: claimable.to_le_bytes().to_vec(),
             logs: Vec::new(),
         })
     }
@@ -4169,6 +4364,53 @@ fn open_validator_params_at(
 /// bounded far below this.
 pub const MAX_VM_MEMORY_BYTES: usize = 8 * 1024 * 1024;
 
+/// Keyless protocol accounts that may not be vesting beneficiaries (nobody could ever claim).
+pub fn vesting_reserved_accounts() -> Vec<AccountId> {
+    vec![
+        boing_tokenomics::PROTOCOL_TREASURY,
+        boing_tokenomics::FEE_BURN_SINK,
+        boing_primitives::bridge_escrow_account(),
+    ]
+}
+
+/// One stored vesting schedule (see [`boing_primitives::vesting`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VestingSchedule {
+    pub id: u64,
+    pub beneficiary: AccountId,
+    pub creator: AccountId,
+    pub amount: u128,
+    pub claimed: u128,
+    pub terms: boing_primitives::VestingTerms,
+}
+
+/// Read schedule `id` from state, or `None` if it was never created.
+pub fn read_vesting_schedule(state: &StateStore, id: u64) -> Option<VestingSchedule> {
+    use boing_primitives::{u128_from_storage_word, vesting_field_key, VestingField};
+    let escrow = boing_primitives::vesting_escrow_account();
+    let word = |f| state.get_contract_storage(&escrow, &vesting_field_key(id, f));
+    let amount = u128_from_storage_word(&word(VestingField::Amount));
+    if id == 0 || amount == 0 {
+        return None;
+    }
+    Some(VestingSchedule {
+        id,
+        beneficiary: AccountId(word(VestingField::Beneficiary)),
+        creator: AccountId(word(VestingField::Creator)),
+        amount,
+        claimed: u128_from_storage_word(&word(VestingField::Claimed)),
+        terms: boing_primitives::VestingTerms::from_storage_word(&word(VestingField::Terms)),
+    })
+}
+
+/// Number of vesting schedules created so far (ids are `1..=count`).
+pub fn vesting_schedule_count(state: &StateStore) -> u64 {
+    boing_primitives::u64_from_storage_word(&state.get_contract_storage(
+        &boing_primitives::vesting_escrow_account(),
+        &boing_primitives::vesting_last_id_key(),
+    ))
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum VmError {
     #[error("Account not found")]
@@ -4242,6 +4484,8 @@ pub enum VmError {
     MediaBlobsNotActive { from: Option<u64> },
     #[error("Media blob: {0}")]
     MediaBlob(String),
+    #[error("Vesting: {0}")]
+    Vesting(String),
 }
 
 /// Apply CREATE2-style deploy from inside a contract: QA, address derivation, account insert, optional init, runtime install.

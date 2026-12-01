@@ -43,7 +43,7 @@ Follow the Project store checklist `docs/mainnet-key-ceremony-checklist.md` (off
 
 Economics are the BN-155 lock of 2026-11-30 ([BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md)).
 
-**Team vesting is enforced by custody, not by the chain.** The protocol has no vesting lock today. Each team member's 75M is split into three accounts that may be spent only after month 24, 36 and 48 respectively, which is never ahead of the agreed schedule (12-month cliff, then 36 months linear). The accounts are public, so anyone can check they stay untouched. Replace this with an on-chain vesting contract before month 12. Say this plainly in the launch post.
+**Team vesting is enforced by custody, not by the chain, until the tranches are locked on chain.** Each team member's 75M is split into three accounts that may be spent only after month 24, 36 and 48 respectively, which is never ahead of the agreed schedule (12-month cliff, then 36 months linear). The accounts are public, so anyone can check they stay untouched. The protocol has native vesting from genesis ([BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)); each tranche account can lock its balance into an on-chain schedule with a `VestingCreate` transaction. Until that is done, say plainly in the launch post that team vesting is custody-enforced.
 
 **Ceremony steps (both custodians present, about 2 hours):**
 

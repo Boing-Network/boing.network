@@ -1001,6 +1001,7 @@ const BOING_RPC_SUPPORTED_METHODS: &[&str] = &[
     "boing_getTokenMetadata",
     "boing_getTransactionReceipt",
     "boing_getValidators",
+    "boing_getVestingSchedule",
     "boing_getAccountTransactions",
     "boing_governanceAdvanceCooling",
     "boing_governanceAdvanceExecution",
@@ -4908,6 +4909,66 @@ async fn dispatch_jsonrpc_request(
                 id,
                 serde_json::json!({
                     "value": format!("0x{}", hex::encode(word)),
+                }),
+            )
+        }
+        "boing_getVestingSchedule" => {
+            let schedule_id = req.params.as_ref().and_then(|p| match p {
+                serde_json::Value::Array(a) if a.len() == 1 => match &a[0] {
+                    serde_json::Value::Number(n) => n.as_u64(),
+                    serde_json::Value::String(s) => s.trim().parse::<u64>().ok(),
+                    _ => None,
+                },
+                _ => None,
+            });
+            let Some(schedule_id) = schedule_id else {
+                return (
+                    StatusCode::OK,
+                    rpc_error(
+                        id,
+                        -32602,
+                        "Invalid params: expected [schedule_id] (u64)".into(),
+                    ),
+                );
+            };
+            let n = node.read().await;
+            let head = n.chain.height();
+            let now = n
+                .chain
+                .get_block_by_height(head)
+                .map(|b| b.header.timestamp)
+                .unwrap_or(0);
+            let count = boing_execution::vesting_schedule_count(&n.state);
+            let active_from = n.executor.vm().vesting_from();
+            let schedule = boing_execution::read_vesting_schedule(&n.state, schedule_id).map(|s| {
+                let unlocked = s.terms.unlocked_amount(s.amount, now);
+                serde_json::json!({
+                    "id": s.id,
+                    "beneficiary": format!("0x{}", hex::encode(s.beneficiary.0)),
+                    "creator": format!("0x{}", hex::encode(s.creator.0)),
+                    "amount": s.amount.to_string(),
+                    "amount_boing": format_native_at(&n, head, s.amount),
+                    "claimed": s.claimed.to_string(),
+                    "unlocked": unlocked.to_string(),
+                    "claimable": unlocked.saturating_sub(s.claimed).to_string(),
+                    "locked": s.amount.saturating_sub(unlocked).to_string(),
+                    "first_unlock_time": s.terms.first_unlock_time,
+                    "period_secs": s.terms.period_secs,
+                    "period_count": s.terms.period_count,
+                    "steps_unlocked": s.terms.steps_unlocked(now),
+                    "next_unlock_time": s.terms.next_unlock_time(now),
+                    "end_time": s.terms.end_time(),
+                })
+            });
+            rpc_ok(
+                id,
+                serde_json::json!({
+                    "schedule": schedule,
+                    "schedule_count": count,
+                    "escrow": format!("0x{}", hex::encode(boing_primitives::vesting_escrow_account().0)),
+                    "as_of_height": head,
+                    "as_of_timestamp": now,
+                    "active_from_height": active_from,
                 }),
             )
         }

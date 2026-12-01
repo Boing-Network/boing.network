@@ -59,6 +59,7 @@ pub const MAINNET_PINNED_GATE_ENVS: &[&str] = &[
     "BOING_STORAGE_TREE_V2_ACTIVATION_HEIGHT",
     "BOING_ACCOUNT_TREE_V3_ACTIVATION_HEIGHT",
     "BOING_CONSENSUS_V2_FROM",
+    "BOING_VESTING_ACTIVATION_HEIGHT",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -141,6 +142,7 @@ pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
         boing_tokenomics::PROTOCOL_TREASURY,
         boing_tokenomics::FEE_BURN_SINK,
         boing_primitives::bridge::bridge_escrow_account(),
+        boing_primitives::vesting_escrow_account(),
         crate::faucet::testnet_faucet_account_id(),
     ];
     let mut allocations = Vec::with_capacity(f.allocations.len());
@@ -235,6 +237,9 @@ pub fn mainnet_history() -> ExecutionHistory {
         qa_canonical_from: Some(0),
         vm_gas_upfront_from: Some(0),
         contract_call_gas_limit: Some(MAINNET_CONTRACT_CALL_GAS_LIMIT),
+        // Native vesting from genesis: bug bounty awards (36 monthly payments) and the team
+        // allocation can be locked on chain instead of by custody (docs/BOING-NATIVE-VESTING.md).
+        vesting_from: Some(0),
     }
 }
 
@@ -549,6 +554,7 @@ mod tests {
         assert!(h.fee_era_at(0).is_none());
         assert!(h.security_v4_active(0) && h.vm_hardening_active(0) && h.vm_jump_strict_active(0));
         assert!(h.qa_canonical_active(0));
+        assert!(h.vesting_active(0));
         assert!(!h.equivocation_slash_active(u64::MAX - 1));
         assert_eq!(
             h.denomination_at(0),

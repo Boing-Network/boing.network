@@ -2391,6 +2391,48 @@ impl BoingNode {
         }
     }
 
+    /// Vesting txs are admitted only once vesting is active at the next height, and only if they
+    /// would execute against the head state at the next block's likely time (bad terms, unknown
+    /// schedule, not the beneficiary, nothing unlocked yet → rejected up front).
+    fn precheck_vesting_tx(&self, signed: &SignedTransaction) -> Result<(), MempoolError> {
+        if !matches!(
+            signed.tx.payload,
+            TransactionPayload::VestingCreate { .. } | TransactionPayload::VestingClaim { .. }
+        ) {
+            return Ok(());
+        }
+        let height = self.chain.height();
+        let mut state_copy = self.state.snapshot();
+        self.executor
+            .prepare_state_for_height(height.saturating_add(1), &mut state_copy);
+        // Judge at the time the next block would carry: the producer stamps max(now, parent + 1).
+        let parent_ts = self
+            .chain
+            .get_block_by_height(height)
+            .map(|b| b.header.timestamp)
+            .unwrap_or(0);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let ts = now.max(parent_ts.saturating_add(1));
+        let exec_ctx = boing_execution::VmExecutionContext {
+            block_height: height.saturating_add(1),
+            block_timestamp: ts,
+            native_value: false, // set by the VM from the height
+            vm_hardening: false,
+            blake3_opcode: false,
+            jump_strict: false,
+            qa_canonical: false,
+        };
+        let vm = self.admission_vm();
+        match vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
+            Ok(_) => Ok(()),
+            Err(boing_execution::VmError::InvalidNonce { .. }) => Ok(()), // queued behind earlier txs
+            Err(e) => Err(MempoolError::VestingRejected(e.to_string())),
+        }
+    }
+
     /// Turn on the name registry with `params` (all nodes must use the same values). Call after loading
     /// persisted state; nothing changes on-chain before `params.activation_height`.
     pub fn enable_name_registry(&mut self, params: boing_state::NameRegistryParams) {
@@ -2633,6 +2675,7 @@ impl BoingNode {
             self.executor.vm().bridge_chain_id(),
         );
         vm.set_vm_jump_strict_from(self.executor.vm().vm_jump_strict_from());
+        vm.set_vesting_from(self.executor.vm().vesting_from());
         // Admission keeps the node-local QA policy (by design) but applies the same height gates.
         vm.set_qa_canonical_from(self.executor.vm().qa_canonical_from());
         vm.set_media_blobs_from(self.executor.vm().media_blobs_from());
@@ -2800,6 +2843,7 @@ impl BoingNode {
         self.precheck_gas_limit(&signed)?;
         self.precheck_open_validator_tx(&signed)?;
         self.precheck_name_tx(&signed)?;
+        self.precheck_vesting_tx(&signed)?;
         self.precheck_media_blob_tx(&signed)?;
         self.precheck_governance_tx(&signed)?;
         if gossip_expensive_limiter.is_some() && self.fee_precheck_is_expensive(&signed) {

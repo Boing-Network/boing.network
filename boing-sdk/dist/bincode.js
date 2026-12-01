@@ -76,7 +76,20 @@ export const PayloadVariant = {
     BridgeLockToBase: 41,
     /** Claim native BOING after Base burn + stake attestations. */
     BridgeClaimFromBase: 42,
+    /** Consensus v2 equivocation report (encode the evidence yourself; not built by this SDK). */
+    ReportEquivocationV2: 43,
+    /**
+     * Lock the sender's BOING into a native vesting schedule for a beneficiary
+     * (`docs/BOING-NATIVE-VESTING.md`). Mainnet: from genesis. Cannot be cancelled.
+     */
+    VestingCreate: 44,
+    /** Beneficiary releases the unlocked part of a vesting schedule. */
+    VestingClaim: 45,
 };
+/** Average Gregorian month in seconds (Rust `VESTING_MONTH_SECS`); use as `periodSecs` for monthly steps. */
+export const VESTING_MONTH_SECS = 2629746n;
+/** Most steps one vesting schedule may have (Rust `VESTING_MAX_PERIODS`). */
+export const VESTING_MAX_PERIODS = 1200;
 /** `BlobRetention` discriminants (Rust `boing_primitives::BlobRetention`). */
 export const BlobRetentionVariant = {
     Prunable: 0,
@@ -380,6 +393,19 @@ export function encodeTransactionPayload(payload) {
             checkValue(payload.amount);
             return concatBytes(writeU32Le(PayloadVariant.BridgeClaimFromBase), writeU128Le(payload.amount), writeU64Le(payload.sourceChainId), need32(payload.burnId, 'burnId'), writeU64Le(payload.burnNonce), need32(payload.recipient, 'recipient'), payload.evidence);
         }
+        case 'vestingCreate': {
+            checkValue(payload.amount);
+            if (payload.amount === 0n)
+                throw new Error('vesting amount must be > 0');
+            if (!Number.isInteger(payload.periodCount) ||
+                payload.periodCount < 1 ||
+                payload.periodCount > VESTING_MAX_PERIODS) {
+                throw new Error(`periodCount must be 1..=${VESTING_MAX_PERIODS}`);
+            }
+            return concatBytes(writeU32Le(PayloadVariant.VestingCreate), need32(payload.beneficiary, 'beneficiary'), writeU128Le(payload.amount), writeU64Le(payload.firstUnlockTime), writeU64Le(payload.periodSecs), writeU32Le(payload.periodCount));
+        }
+        case 'vestingClaim':
+            return concatBytes(writeU32Le(PayloadVariant.VestingClaim), writeU64Le(payload.scheduleId));
         default: {
             const _x = payload;
             return _x;

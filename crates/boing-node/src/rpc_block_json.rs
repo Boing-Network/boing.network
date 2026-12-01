@@ -426,6 +426,24 @@ fn payload_json(payload: &TransactionPayload, include_code: bool) -> Value {
                 "dest_recipient": format!("0x{}", hex::encode(dest_recipient)),
             }
         }),
+        TransactionPayload::VestingCreate {
+            beneficiary,
+            amount,
+            first_unlock_time,
+            period_secs,
+            period_count,
+        } => json!({
+            "VestingCreate": {
+                "beneficiary": account_json(beneficiary),
+                "amount": amount.to_string(),
+                "first_unlock_time": first_unlock_time,
+                "period_secs": period_secs,
+                "period_count": period_count,
+            }
+        }),
+        TransactionPayload::VestingClaim { schedule_id } => json!({
+            "VestingClaim": { "schedule_id": schedule_id }
+        }),
         TransactionPayload::BridgeClaimFromBase {
             amount,
             source_chain_id,
