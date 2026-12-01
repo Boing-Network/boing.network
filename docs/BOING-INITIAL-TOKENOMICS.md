@@ -16,7 +16,7 @@
 |------|--------------|----------------|
 | Genesis split | 50% staking reserve · 20% treasury · 15% community · 15% team | `crates/boing-node/config/genesis.mainnet-6914.json` |
 | Community sub-pots | 6% quests · 3% bug bounty · 6% grants | same file |
-| Team | 15%, equal Nico / partner split, 12-month cliff then 36 months linear; three tranche accounts per person spendable after months 24 / 36 / 48 (custody-enforced until an on-chain vesting contract) | same file + [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §2 |
+| Team | 15%, equal Nico / partner split, 12-month cliff then 36 months linear; three tranche accounts per person spendable after months 24 / 36 / 48 (custody-enforced until the tranches are locked with native vesting, [BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)) | same file + [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §2 |
 | Fee path | 100% of gas to the protocol treasury on day one | `NetworkFeePolicy::micro_fee_default()` in the mainnet preset |
 | Emissions | 8% year-1 of the 1B base, 0.85 yearly decay, 1% floor, 70% to the proposer | `boing-tokenomics` constants |
 

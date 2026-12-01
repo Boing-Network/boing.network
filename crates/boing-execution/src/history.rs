@@ -88,6 +88,10 @@ pub struct ExecutionHistory {
     /// Mainnet beta: 10M, which keeps the up-front VM fee check at 0.1 BOING under the micro fee
     /// while the heaviest DEX op (create + seed a pool) uses ~3.6M.
     pub contract_call_gas_limit: Option<u64>,
+    /// First height at which native vesting txs (`VestingCreate` / `VestingClaim`) execute. Below it
+    /// (and when `None`) they fail like any unknown-rule tx and the mempool refuses them. Mainnet
+    /// and new chains: `Some(0)`; public testnet: `None` until an activation height is chosen.
+    pub vesting_from: Option<u64>,
 }
 
 impl ExecutionHistory {
@@ -130,6 +134,10 @@ impl ExecutionHistory {
 
     pub fn vm_gas_upfront_active(&self, height: u64) -> bool {
         matches!(self.vm_gas_upfront_from, Some(f) if height >= f)
+    }
+
+    pub fn vesting_active(&self, height: u64) -> bool {
+        matches!(self.vesting_from, Some(f) if height >= f)
     }
 
     pub fn qa_canonical_active(&self, height: u64) -> bool {

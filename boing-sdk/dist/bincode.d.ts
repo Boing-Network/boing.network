@@ -74,7 +74,20 @@ export declare const PayloadVariant: {
     readonly BridgeLockToBase: 41;
     /** Claim native BOING after Base burn + stake attestations. */
     readonly BridgeClaimFromBase: 42;
+    /** Consensus v2 equivocation report (encode the evidence yourself; not built by this SDK). */
+    readonly ReportEquivocationV2: 43;
+    /**
+     * Lock the sender's BOING into a native vesting schedule for a beneficiary
+     * (`docs/BOING-NATIVE-VESTING.md`). Mainnet: from genesis. Cannot be cancelled.
+     */
+    readonly VestingCreate: 44;
+    /** Beneficiary releases the unlocked part of a vesting schedule. */
+    readonly VestingClaim: 45;
 };
+/** Average Gregorian month in seconds (Rust `VESTING_MONTH_SECS`); use as `periodSecs` for monthly steps. */
+export declare const VESTING_MONTH_SECS = 2629746n;
+/** Most steps one vesting schedule may have (Rust `VESTING_MAX_PERIODS`). */
+export declare const VESTING_MAX_PERIODS = 1200;
 /** `BlobRetention` discriminants (Rust `boing_primitives::BlobRetention`). */
 export declare const BlobRetentionVariant: {
     readonly Prunable: 0;
@@ -336,6 +349,21 @@ export type TransactionPayloadInput = {
     recipient: Uint8Array;
     /** Bincode bytes of `boing_primitives::BridgeAttestationEvidence`. */
     evidence: Uint8Array;
+} | {
+    kind: 'vestingCreate';
+    /** 32-byte account that alone may claim. */
+    beneficiary: Uint8Array;
+    /** Base units locked (debited from the sender now). */
+    amount: bigint;
+    /** Unix seconds (block timestamp) of the first step. */
+    firstUnlockTime: bigint;
+    /** Seconds between steps (`VESTING_MONTH_SECS` for monthly). Ignored when `periodCount` is 1. */
+    periodSecs: bigint;
+    /** Number of equal steps, 1..=1200. */
+    periodCount: number;
+} | {
+    kind: 'vestingClaim';
+    scheduleId: bigint;
 };
 export declare function encodeTransactionPayload(payload: TransactionPayloadInput): Uint8Array;
 export interface TransactionInput {

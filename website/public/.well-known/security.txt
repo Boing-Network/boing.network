@@ -1,0 +1,7 @@
+# Boing Network security contact (RFC 9116)
+Contact: https://github.com/Boing-Network/boing.network/security/advisories/new
+Policy: https://boing.network/bug-bounty
+Acknowledgments: https://github.com/Boing-Network/boing.network/blob/main/docs/BUG-BOUNTY-AWARDS.md
+Preferred-Languages: en
+Canonical: https://boing.network/.well-known/security.txt
+Expires: 2027-12-01T00:00:00.000Z

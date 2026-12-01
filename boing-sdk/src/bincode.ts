@@ -78,7 +78,21 @@ export const PayloadVariant = {
   BridgeLockToBase: 41,
   /** Claim native BOING after Base burn + stake attestations. */
   BridgeClaimFromBase: 42,
+  /** Consensus v2 equivocation report (encode the evidence yourself; not built by this SDK). */
+  ReportEquivocationV2: 43,
+  /**
+   * Lock the sender's BOING into a native vesting schedule for a beneficiary
+   * (`docs/BOING-NATIVE-VESTING.md`). Mainnet: from genesis. Cannot be cancelled.
+   */
+  VestingCreate: 44,
+  /** Beneficiary releases the unlocked part of a vesting schedule. */
+  VestingClaim: 45,
 } as const;
+
+/** Average Gregorian month in seconds (Rust `VESTING_MONTH_SECS`); use as `periodSecs` for monthly steps. */
+export const VESTING_MONTH_SECS = 2_629_746n;
+/** Most steps one vesting schedule may have (Rust `VESTING_MAX_PERIODS`). */
+export const VESTING_MAX_PERIODS = 1_200;
 
 /** `BlobRetention` discriminants (Rust `boing_primitives::BlobRetention`). */
 export const BlobRetentionVariant = {
@@ -374,7 +388,21 @@ export type TransactionPayloadInput =
       recipient: Uint8Array;
       /** Bincode bytes of `boing_primitives::BridgeAttestationEvidence`. */
       evidence: Uint8Array;
-    };
+    }
+  | {
+      kind: 'vestingCreate';
+      /** 32-byte account that alone may claim. */
+      beneficiary: Uint8Array;
+      /** Base units locked (debited from the sender now). */
+      amount: bigint;
+      /** Unix seconds (block timestamp) of the first step. */
+      firstUnlockTime: bigint;
+      /** Seconds between steps (`VESTING_MONTH_SECS` for monthly). Ignored when `periodCount` is 1. */
+      periodSecs: bigint;
+      /** Number of equal steps, 1..=1200. */
+      periodCount: number;
+    }
+  | { kind: 'vestingClaim'; scheduleId: bigint };
 
 function need32(b: Uint8Array, what: string): Uint8Array {
   if (b.length !== 32) throw new Error(`${what} must be 32 bytes`);
@@ -694,6 +722,27 @@ export function encodeTransactionPayload(payload: TransactionPayloadInput): Uint
         payload.evidence,
       );
     }
+    case 'vestingCreate': {
+      checkValue(payload.amount);
+      if (payload.amount === 0n) throw new Error('vesting amount must be > 0');
+      if (
+        !Number.isInteger(payload.periodCount) ||
+        payload.periodCount < 1 ||
+        payload.periodCount > VESTING_MAX_PERIODS
+      ) {
+        throw new Error(`periodCount must be 1..=${VESTING_MAX_PERIODS}`);
+      }
+      return concatBytes(
+        writeU32Le(PayloadVariant.VestingCreate),
+        need32(payload.beneficiary, 'beneficiary'),
+        writeU128Le(payload.amount),
+        writeU64Le(payload.firstUnlockTime),
+        writeU64Le(payload.periodSecs),
+        writeU32Le(payload.periodCount),
+      );
+    }
+    case 'vestingClaim':
+      return concatBytes(writeU32Le(PayloadVariant.VestingClaim), writeU64Le(payload.scheduleId));
     default: {
       const _x: never = payload;
       return _x;

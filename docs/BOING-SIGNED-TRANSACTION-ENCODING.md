@@ -77,6 +77,11 @@ Variant discriminant is **`u32` LE**, in this **exact** declaration order (must 
 | 38 | `GovernanceVote` | stake-weighted governance ballot (`proposal_id`, `approve`) |
 | 39 | `GovernanceAdvanceCooling` | advance proposal to cooling once quorum met |
 | 40 | `ReportLiveness` | consensus-ordered liveness slash (quorum miss attestations); see [LIVENESS-SLASH-ACTIVATION.md](LIVENESS-SLASH-ACTIVATION.md) |
+| 41 | `BridgeLockToBase` | see [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md) |
+| 42 | `BridgeClaimFromBase` | see [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md) |
+| 43 | `ReportEquivocationV2` | consensus v2 equivocation evidence |
+| 44 | `VestingCreate` | `beneficiary` (32 B), `amount: u128`, `first_unlock_time: u64` (unix s), `period_secs: u64`, `period_count: u32` (72 B total with the discriminant). See [BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md) |
+| 45 | `VestingClaim` | `schedule_id: u64` |
 
 Indices 21-36 follow the `TransactionPayload` declaration order; field layouts for them are in `types.rs` (derive order, same primitive rules as below). **Never reorder or insert variants** - discriminants are consensus-critical. Append-only at the end is how new payloads ship.
 

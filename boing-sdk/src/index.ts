@@ -34,7 +34,13 @@ export {
 
 import { BoingClient } from './client.js';
 export { BoingClient, BOING_SDK_DEFAULT_USER_AGENT } from './client.js';
-export type { BoingClientConfig, BoingAccountTransaction, BoingAccountTransactionsPage } from './client.js';
+export type {
+  BoingClientConfig,
+  BoingAccountTransaction,
+  BoingAccountTransactionsPage,
+  VestingSchedule,
+  VestingScheduleResult,
+} from './client.js';
 export {
   BoingRpcError,
   explainBoingRpcError,
@@ -605,6 +611,8 @@ export {
   MAX_BATCH_CALLS,
   MAX_BATCH_CALLDATA_BYTES,
   validateBatchCalls,
+  VESTING_MONTH_SECS,
+  VESTING_MAX_PERIODS,
 } from './bincode.js';
 export type { TransactionInput, TransactionPayloadInput, BatchCallInput } from './bincode.js';
 export {
