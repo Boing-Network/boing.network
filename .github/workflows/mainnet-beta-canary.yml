@@ -1,0 +1,63 @@
+# Mainnet beta (chain 6914) canary transaction. Blocks are produced only when there are
+# transactions, so the 10-minute probe cannot tell a quiet chain from a stalled one. Every 6 hours
+# this sends one tiny self-transfer from a dedicated canary account and fails if it does not land.
+# A failed run is the alert (GitHub emails; both on-call people should watch Actions on this repo).
+#
+# Dormant until BOTH are set (Settings > Secrets and variables > Actions):
+#   variable MAINNET_RPC_URL            (shared with the probe)
+#   secret   MAINNET_CANARY_SECRET_HEX  a dedicated hot key holding only canary fees
+# See docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §5.
+
+name: Mainnet beta canary
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Offset from the probe's */10 schedule; 4 runs a day.
+    - cron: "25 */6 * * *"
+  pull_request:
+    paths:
+      - "scripts/mainnet-canary/**"
+      - ".github/workflows/mainnet-beta-canary.yml"
+
+concurrency:
+  # Never run two canaries at once: they would race for the same nonce.
+  group: mainnet-beta-canary
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: scripts/mainnet-canary
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Canary unit tests
+        run: npm test
+
+      - name: Send canary transaction
+        if: ${{ vars.MAINNET_RPC_URL != '' && github.event_name != 'pull_request' }}
+        env:
+          MAINNET_RPC_URL: ${{ vars.MAINNET_RPC_URL }}
+          MAINNET_CANARY_SECRET_HEX: ${{ secrets.MAINNET_CANARY_SECRET_HEX }}
+        run: |
+          if [ -z "$MAINNET_CANARY_SECRET_HEX" ]; then
+            echo "::notice::MAINNET_CANARY_SECRET_HEX is not set; canary skipped"
+            exit 0
+          fi
+          node canary.mjs
