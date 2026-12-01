@@ -1,10 +1,11 @@
 //! Mainnet beta (chain 6914): a node started from the pinned genesis spec gets the locked
-//! allocations in base units, commits the v11-only QA registry at height 0, and refuses to deploy
-//! native CP pool templates v1–v10 while v11 still deploys.
+//! allocations in base units, commits the v12-only QA registry at height 0, and refuses to deploy
+//! native CP pool templates v1–v11 while v12 still deploys.
 
 use boing_execution::{
     constant_product_pool_bytecode_v10, constant_product_pool_bytecode_v11,
-    constant_product_pool_bytecode_v2, constant_product_pool_bytecode_v8,
+    constant_product_pool_bytecode_v12, constant_product_pool_bytecode_v2,
+    constant_product_pool_bytecode_v8,
 };
 use boing_node::mainnet_genesis::{self, MAINNET_GENESIS_JSON};
 use boing_node::network_preset;
@@ -70,7 +71,7 @@ fn deploy(
 }
 
 #[test]
-fn mainnet_beta_genesis_allocations_and_v11_only_pools() {
+fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
     // Own test binary: the node reads the tx signature policy's chain id from the process env.
     std::env::set_var("BOING_CHAIN_ID", MAINNET.to_string());
     let validator_key = SigningKey::from_bytes(&[0x11; 32]);
@@ -107,16 +108,17 @@ fn mainnet_beta_genesis_allocations_and_v11_only_pools() {
     let (reg, _) = boing_execution::canonical_qa_policy(&node.state);
     assert_eq!(
         reg.blocklist().len(),
-        10,
-        "v1–v10 pool templates blocklisted"
+        13,
+        "v1–v11 pool templates and the v1 directory / create-and-seed blocklisted"
     );
 
-    // v1–v10 cannot be deployed; v11 can.
+    // v1–v11 cannot be deployed; v12 can.
     let mut nonce = 0;
     for (label, code) in [
         ("v2", constant_product_pool_bytecode_v2()),
         ("v8", constant_product_pool_bytecode_v8()),
         ("v10", constant_product_pool_bytecode_v10()),
+        ("v11", constant_product_pool_bytecode_v11()),
     ] {
         match deploy(&mut node, &treasury_key, nonce, code) {
             None => {}
@@ -134,8 +136,8 @@ fn mainnet_beta_genesis_allocations_and_v11_only_pools() {
         &mut node,
         &treasury_key,
         nonce,
-        constant_product_pool_bytecode_v11(),
+        constant_product_pool_bytecode_v12(),
     )
-    .expect("v11 admitted");
-    assert!(r.success, "v11 pool deploys: {r:?}");
+    .expect("v12 admitted");
+    assert!(r.success, "v12 pool deploys: {r:?}");
 }

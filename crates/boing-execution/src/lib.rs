@@ -22,6 +22,7 @@ mod linked_nft_token_registry;
 mod linked_nft_token_registry_v2;
 mod native_dex_create_and_seed;
 mod native_dex_factory;
+mod native_dex_v2;
 pub use history::{ExecutionHistory, FeeEra};
 mod interface_registry;
 mod native_amm_lp_vault;
@@ -133,11 +134,13 @@ pub use native_amm_lp_vault::{
 };
 pub use native_amm_v8::{
     constant_product_pool_bytecode_v10, constant_product_pool_bytecode_v11,
-    constant_product_pool_bytecode_v8, constant_product_pool_bytecode_v9,
-    encode_v8_add_liquidity_calldata, encode_v8_remove_liquidity_calldata,
-    encode_v8_remove_liquidity_to_calldata, encode_v8_swap_calldata, encode_v8_swap_to_calldata,
-    isqrt_u128, pool_v8_lock_key, NATIVE_CP_POOL_CREATE2_SALT_V10, NATIVE_CP_POOL_CREATE2_SALT_V11,
-    NATIVE_CP_POOL_CREATE2_SALT_V8, NATIVE_CP_POOL_CREATE2_SALT_V9,
+    constant_product_pool_bytecode_v12, constant_product_pool_bytecode_v8,
+    constant_product_pool_bytecode_v9, encode_v8_add_liquidity_calldata,
+    encode_v8_remove_liquidity_calldata, encode_v8_remove_liquidity_to_calldata,
+    encode_v8_swap_calldata, encode_v8_swap_to_calldata, isqrt_u128, pool_v8_lock_key,
+    NATIVE_CP_POOL_CREATE2_SALT_V10, NATIVE_CP_POOL_CREATE2_SALT_V11,
+    NATIVE_CP_POOL_CREATE2_SALT_V12, NATIVE_CP_POOL_CREATE2_SALT_V8,
+    NATIVE_CP_POOL_CREATE2_SALT_V9, NATIVE_CP_POOL_V12_MAX_FEE_BPS,
 };
 pub use native_dex_create_and_seed::{
     encode_create_and_seed_calldata, native_dex_create_and_seed_bytecode,
@@ -177,6 +180,13 @@ pub use native_dex_multihop_swap_router::{
     SELECTOR_SWAP3_ROUTER_160, SELECTOR_SWAP4_ROUTER_128, SELECTOR_SWAP4_ROUTER_160,
     SELECTOR_SWAP5_ROUTER_128, SELECTOR_SWAP5_ROUTER_160, SELECTOR_SWAP6_ROUTER_128,
     SELECTOR_SWAP6_ROUTER_160,
+};
+pub use native_dex_v2::{
+    encode_create_pool_v2_calldata, native_dex_directory_v2_bytecode,
+    native_dex_pool_factory_v2_bytecode, native_dex_v2_pool_address, native_dex_v2_pool_salt,
+    NATIVE_CP_NO_FEE_ADMIN, NATIVE_DEX_DIRECTORY_V2_CREATE2_SALT,
+    NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT, NATIVE_DEX_POOL_FACTORY_V2_TOPIC,
+    SELECTOR_CREATE_POOL_V2,
 };
 pub use native_lp_share_token::{
     encode_lp_share_mint_calldata, encode_lp_share_set_minter_once_calldata,
@@ -255,7 +265,8 @@ pub use reference_token::{
 pub use reference_token_v2::{
     encode_allowance_calldata, encode_approve_calldata, encode_transfer_from_calldata,
     ref_fungible_allowance_key, reference_fungible_template_v2_bytecode,
-    REF_FUNGIBLE_ALLOWANCE_XOR, SELECTOR_ALLOWANCE, SELECTOR_APPROVE, SELECTOR_TRANSFER_FROM,
+    reference_fungible_template_v4_bytecode, REF_FUNGIBLE_ALLOWANCE_XOR, SELECTOR_ALLOWANCE,
+    SELECTOR_APPROVE, SELECTOR_TRANSFER_FROM,
 };
 pub use reference_token_v3::{
     ref_fungible_allowance_key_v3, reference_fungible_template_v3_bytecode,

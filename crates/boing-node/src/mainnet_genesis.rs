@@ -27,7 +27,8 @@ use crate::network_preset::{GenesisSpec, NetworkPreset, BOING_MAINNET_CHAIN_ID};
 pub const MAINNET_GENESIS_JSON: &str = include_str!("../config/genesis.mainnet-6914.json");
 
 /// QA rule registry committed into state at genesis: the canonical registry plus the BLAKE3 hashes
-/// of native CP pool templates v1–v10, so only v11 pools can be deployed (C3, L3, M2 rails).
+/// of native CP pool templates v1–v11 and of the v1 pair directory and create-and-seed factory, so
+/// only v12 pools (on-chain fee cap) can be deployed (review C3, L3, M2, H4).
 pub const MAINNET_BETA_QA_REGISTRY_JSON: &str =
     include_str!("../config/qa_registry.mainnet-beta.json");
 
@@ -208,13 +209,13 @@ pub fn load_mainnet_genesis() -> Result<MainnetGenesis, String> {
 
 /// Per-call interpreter gas budget on mainnet. The up-front VM fee check reserves the fee for this
 /// much gas: 10M × 10^12 base units × 1% (micro fee) = 0.1 BOING. The heaviest measured DEX op
-/// (create + seed a pool) uses ~3.6M; a v11 swap or add-liquidity ~0.27M. A reference-NFT
+/// (v2 factory `create_pool`) uses ~3.8M; a v12 swap or add-liquidity ~0.27M. A reference-NFT
 /// `mint_batch` fits ~140 tokens per call (the 500 max needs ~33M).
 pub const MAINNET_CONTRACT_CALL_GAS_LIMIT: u64 = 10_000_000;
 
 /// Mainnet runs every current rule from genesis, except equivocation slashing, which stays off
 /// until votes are bound to the view (review H1). Canonical on-chain QA is on from genesis so the
-/// committed v11-only registry governs block execution.
+/// committed v12-only registry governs block execution.
 pub fn mainnet_history() -> ExecutionHistory {
     ExecutionHistory {
         chain_id: BOING_MAINNET_CHAIN_ID,

@@ -218,3 +218,9 @@ MVP pools have **no factory registry** on-chain. Partners can treat **`pool_acco
 ## v8 (token-pulling custody)
 
 `constant_product_pool_bytecode_v8` (CREATE2 salt `NATIVE_CP_POOL_CREATE2_SALT_V8`) keeps the v7 selectors, storage keys and topics, and appends one 32-byte **deadline block height** word to `swap` (160 B), `swap_to` (192 B), `add_liquidity` (160 B), `remove_liquidity` (160 B) and `remove_liquidity_to` (224 B); `0` = no deadline, `block_height > deadline` faults. Deposits and swap input are pulled with reference fungible **v2** `transfer_from(Caller, pool, amount)` (selector `0x09`) before any reserve write; `min_liquidity` is enforced on-chain; every rejection faults (tx reverted). Rust encoders: `encode_v8_*_calldata`; SDK: `encodeBoingPoolV8*Calldata`. Details and caveats: [NATIVE-AMM-CLI.md](NATIVE-AMM-CLI.md).
+
+## v9 – v12
+
+v9 returns `amount_out` from `swap` / `swap_to`; v10 widens amounts, reserves and LP supply to u128; v11 mints the first LP as `⌊√(a·b)⌋` ([AUDIT-61-PROTOCOL-SEMANTICS.md](AUDIT-61-PROTOCOL-SEMANTICS.md) §1).
+
+**v12** (`constant_product_pool_bytecode_v12`, salt `NATIVE_CP_POOL_CREATE2_SALT_V12`) is v11 with an **on-chain fee cap of 100 bps** (`NATIVE_CP_POOL_V12_MAX_FEE_BPS`, security review 2026-11 M2): `set_swap_fee_bps` faults above 100, and a swap faults if the stored fee is ever above it. In v8–v11 the fee admin can raise the fee to 10,000 bps (100%) after liquidity exists. Selectors, storage and logs are v11's. v12 is the only pool template deployable on mainnet beta; canonical pools come from the v2 pool factory ([NATIVE-DEX-FACTORY.md](NATIVE-DEX-FACTORY.md#v2-pool-factory-and-directory)), which pins the fee at 30 bps and burns the fee admin.

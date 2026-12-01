@@ -51,6 +51,12 @@ impl Asm {
         self.c.extend_from_slice(w);
         self
     }
+    /// `Push1 b` (2 bytes instead of 33; used where code size matters).
+    pub(crate) fn push1(&mut self, b: u8) -> &mut Self {
+        self.c.push(Opcode::Push1 as u8);
+        self.c.push(b);
+        self
+    }
     pub(crate) fn push_u(&mut self, n: u64) -> &mut Self {
         self.push(&w_u64(n))
     }

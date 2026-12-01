@@ -6,6 +6,8 @@
 
 Complements the register-only pair directory ([NATIVE-DEX-FACTORY.md](./NATIVE-DEX-FACTORY.md)).
 
+> **Superseded for new deployments by the v2 pool factory** ([NATIVE-DEX-FACTORY.md § v2](./NATIVE-DEX-FACTORY.md#v2-pool-factory-and-directory)). This v1 factory accepts any pool bytecode from calldata and hands the fee admin to the caller, which let a squatter register a malicious or fee-controlled pool (security review 2026-11, H4). The v2 factory embeds pool v12, pins the fee and writes a directory only it can write to. v1 is blocklisted on mainnet beta.
+
 ## Why
 
 Custody pool create used to need a top-level **`ContractDeploy*`** (QA path) plus bind / seed / register. Express / protocol **Batch** steps are `transfer` | `contract_call` only — deploy cannot join a batch — so true one-sig create required either a multi-tx wallet intent or an in-contract **CREATE2** factory.
