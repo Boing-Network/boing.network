@@ -1160,6 +1160,7 @@ export {
 export * from './nativeAmount.js';
 export * from './boingCustodySwap.js';
 export * from './boingLpVaultV2.js';
+export * from './boingLpVaultV3.js';
 export * from './boingOpenValidator.js';
 export * from './boingNames.js';
 export * from './interfaceRegistry.js';
