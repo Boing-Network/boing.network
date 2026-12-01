@@ -60,6 +60,7 @@ pub const MAINNET_PINNED_GATE_ENVS: &[&str] = &[
     "BOING_ACCOUNT_TREE_V3_ACTIVATION_HEIGHT",
     "BOING_CONSENSUS_V2_FROM",
     "BOING_VESTING_ACTIVATION_HEIGHT",
+    "BOING_MULTISIG_ACTIVATION_HEIGHT",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -240,6 +241,9 @@ pub fn mainnet_history() -> ExecutionHistory {
         // Native vesting from genesis: bug bounty awards (36 monthly payments) and the team
         // allocation can be locked on chain instead of by custody (docs/BOING-NATIVE-VESTING.md).
         vesting_from: Some(0),
+        // Native multisig stays off in the beta: it gets its own review and a release that sets
+        // a height (docs/BOING-NATIVE-MULTISIG.md).
+        multisig_from: None,
     }
 }
 
@@ -555,6 +559,7 @@ mod tests {
         assert!(h.security_v4_active(0) && h.vm_hardening_active(0) && h.vm_jump_strict_active(0));
         assert!(h.qa_canonical_active(0));
         assert!(h.vesting_active(0));
+        assert!(!h.multisig_active(u64::MAX - 1));
         assert!(!h.equivocation_slash_active(u64::MAX - 1));
         assert_eq!(
             h.denomination_at(0),

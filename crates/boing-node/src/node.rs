@@ -2391,13 +2391,17 @@ impl BoingNode {
         }
     }
 
-    /// Vesting txs are admitted only once vesting is active at the next height, and only if they
+    /// Vesting and multisig txs are admitted only once their rules are active at the next height, and only if they
     /// would execute against the head state at the next block's likely time (bad terms, unknown
     /// schedule, not the beneficiary, nothing unlocked yet → rejected up front).
     fn precheck_vesting_tx(&self, signed: &SignedTransaction) -> Result<(), MempoolError> {
         if !matches!(
             signed.tx.payload,
-            TransactionPayload::VestingCreate { .. } | TransactionPayload::VestingClaim { .. }
+            TransactionPayload::VestingCreate { .. }
+                | TransactionPayload::VestingClaim { .. }
+                | TransactionPayload::MultisigCreate { .. }
+                | TransactionPayload::MultisigPropose { .. }
+                | TransactionPayload::MultisigApprove { .. }
         ) {
             return Ok(());
         }
@@ -2429,6 +2433,9 @@ impl BoingNode {
         match vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
             Ok(_) => Ok(()),
             Err(boing_execution::VmError::InvalidNonce { .. }) => Ok(()), // queued behind earlier txs
+            Err(e @ boing_execution::VmError::Multisig(_)) => {
+                Err(MempoolError::MultisigRejected(e.to_string()))
+            }
             Err(e) => Err(MempoolError::VestingRejected(e.to_string())),
         }
     }
@@ -2676,6 +2683,7 @@ impl BoingNode {
         );
         vm.set_vm_jump_strict_from(self.executor.vm().vm_jump_strict_from());
         vm.set_vesting_from(self.executor.vm().vesting_from());
+        vm.set_multisig_from(self.executor.vm().multisig_from());
         // Admission keeps the node-local QA policy (by design) but applies the same height gates.
         vm.set_qa_canonical_from(self.executor.vm().qa_canonical_from());
         vm.set_media_blobs_from(self.executor.vm().media_blobs_from());

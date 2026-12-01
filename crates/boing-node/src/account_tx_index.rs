@@ -67,6 +67,17 @@ pub fn touched_accounts(tx: &Transaction, log_topics: &[[u8; 32]]) -> Vec<Accoun
         | TransactionPayload::NameSetTarget { target, .. } => out.push(*target),
         TransactionPayload::NameTransfer { new_owner, .. } => out.push(*new_owner),
         TransactionPayload::VestingCreate { beneficiary, .. } => out.push(*beneficiary),
+        TransactionPayload::MultisigCreate { owners, .. } => {
+            out.push(boing_primitives::multisig_account(&tx.sender, tx.nonce));
+            out.extend(owners.iter().copied());
+        }
+        TransactionPayload::MultisigPropose {
+            multisig, action, ..
+        } => {
+            out.push(*multisig);
+            out.extend(action.touched_accounts());
+        }
+        TransactionPayload::MultisigApprove { multisig, .. } => out.push(*multisig),
         _ => {}
     }
     for t in log_topics {
@@ -148,6 +159,20 @@ pub fn parse_cursor(s: &str) -> Option<(u64, u32)> {
 
 fn hex0x(b: &[u8]) -> String {
     format!("0x{}", hex::encode(b))
+}
+
+fn multisig_action_json(a: &boing_primitives::MultisigAction) -> serde_json::Value {
+    use serde_json::json;
+    match a {
+        boing_primitives::MultisigAction::Transfer { to, amount } => {
+            json!({"kind":"transfer","to":hex0x(&to.0),"amount":amount.to_string()})
+        }
+        boing_primitives::MultisigAction::SetOwners { owners, threshold } => json!({
+            "kind":"set_owners",
+            "owners":owners.iter().map(|o| hex0x(&o.0)).collect::<Vec<_>>(),
+            "threshold":threshold,
+        }),
+    }
 }
 
 fn payload_json(p: &TransactionPayload) -> serde_json::Value {
@@ -420,6 +445,29 @@ fn payload_json(p: &TransactionPayload) -> serde_json::Value {
         TransactionPayload::VestingClaim { schedule_id } => json!({
             "kind":"vesting_claim",
             "schedule_id":schedule_id,
+        }),
+        TransactionPayload::MultisigCreate { owners, threshold } => json!({
+            "kind":"multisig_create",
+            "owners":owners.iter().map(|o| hex0x(&o.0)).collect::<Vec<_>>(),
+            "threshold":threshold,
+        }),
+        TransactionPayload::MultisigPropose {
+            multisig,
+            action,
+            expires_at,
+        } => json!({
+            "kind":"multisig_propose",
+            "multisig":hex0x(&multisig.0),
+            "action":multisig_action_json(action),
+            "expires_at":expires_at,
+        }),
+        TransactionPayload::MultisigApprove {
+            multisig,
+            proposal_id,
+        } => json!({
+            "kind":"multisig_approve",
+            "multisig":hex0x(&multisig.0),
+            "proposal_id":proposal_id,
         }),
         TransactionPayload::BridgeClaimFromBase {
             amount,

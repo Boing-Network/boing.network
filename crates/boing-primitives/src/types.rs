@@ -143,6 +143,26 @@ impl Transaction {
             TransactionPayload::VestingClaim { schedule_id } => {
                 format!("Claim unlocked BOING from vesting schedule {schedule_id}")
             }
+            TransactionPayload::MultisigCreate { owners, threshold } => format!(
+                "Create a {threshold}-of-{} multisig account",
+                owners.len()
+            ),
+            TransactionPayload::MultisigPropose {
+                multisig,
+                action,
+                expires_at,
+            } => format!(
+                "Propose from multisig {}: {} (expires at unix time {expires_at})",
+                hex::encode(&multisig.0[..8]),
+                action.describe()
+            ),
+            TransactionPayload::MultisigApprove {
+                multisig,
+                proposal_id,
+            } => format!(
+                "Approve proposal {proposal_id} of multisig {}",
+                hex::encode(&multisig.0[..8])
+            ),
             TransactionPayload::ValidatorRegister { node_id, .. } => {
                 format!("Register validator node {}", hex::encode(&node_id.0[..8]))
             }
@@ -548,6 +568,22 @@ impl Transaction {
                 let escrow = crate::vesting_escrow_account();
                 AccessList::new(vec![self.sender, escrow], vec![self.sender, escrow])
             }
+            TransactionPayload::MultisigCreate { .. } => {
+                let ms = crate::multisig_account(&self.sender, self.nonce);
+                AccessList::new(vec![self.sender, ms], vec![self.sender, ms])
+            }
+            TransactionPayload::MultisigPropose {
+                multisig, action, ..
+            } => {
+                let mut ids = vec![self.sender, *multisig];
+                ids.extend(action.touched_accounts());
+                AccessList::new(ids.clone(), ids)
+            }
+            TransactionPayload::MultisigApprove { multisig, .. } => {
+                // The approved action may also write its recipient; non-transfer txs run on the
+                // sequential path, which sees the whole state.
+                AccessList::new(vec![self.sender, *multisig], vec![self.sender, *multisig])
+            }
             TransactionPayload::Batch { calls } => {
                 let mut ids = vec![self.sender];
                 for c in calls {
@@ -883,6 +919,27 @@ pub enum TransactionPayload {
     /// **45**). Only the beneficiary may send it. Returns the amount released (u128 LE).
     VestingClaim {
         schedule_id: u64,
+    },
+    /// Create a multisig account owned by `owners`, `threshold` of whom must approve every action
+    /// (index **46**). The account id is [`crate::multisig_account`]`(sender, tx nonce)` and is
+    /// returned (32 bytes). Fund it with ordinary transfers. See [`crate::multisig`].
+    MultisigCreate {
+        owners: Vec<AccountId>,
+        threshold: u8,
+    },
+    /// An owner proposes `action` for `multisig` (index **47**). Counts as the proposer's approval,
+    /// so a 1-of-N multisig runs it at once. Open until `expires_at` (unix seconds). Returns the
+    /// proposal id (u64 LE).
+    MultisigPropose {
+        multisig: AccountId,
+        action: crate::MultisigAction,
+        expires_at: u64,
+    },
+    /// An owner approves an open proposal (index **48**). When approvals reach the threshold the
+    /// action runs in the same tx. Returns `[1]` if it ran, `[0]` otherwise.
+    MultisigApprove {
+        multisig: AccountId,
+        proposal_id: u64,
     },
 }
 
