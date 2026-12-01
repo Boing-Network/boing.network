@@ -1,6 +1,9 @@
-# Keeps the commit-SHA-pinned GitHub Actions in .github/workflows current.
+# Keeps dependencies current. Security updates arrive on their own as soon as an advisory is
+# published; the weekly runs below batch the routine minor and patch bumps into one PR per
+# ecosystem so the queue stays small. Major versions are left for a person to schedule.
 version: 2
 updates:
+  # The commit-SHA-pinned GitHub Actions in .github/workflows.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -8,3 +11,39 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # Rust workspace (node, CLI, crates, desktop hub).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # npm packages that ship to users or run in production.
+  - package-ecosystem: npm
+    directories:
+      - /website
+      - /docs-site
+      - /boing-sdk
+      - /desktop-hub
+      - /workers/public-rpc-gateway
+      - /workers/native-dex-indexer
+      - /workers/nft-owner-indexer
+      - /workers/origin-access-proxy
+      - /workers/credibility-indexer
+      - /workers/deploy-registry-indexer
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
