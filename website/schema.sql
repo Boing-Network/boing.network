@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS validator_uptime_samples (
   PRIMARY KEY (sampled_at, validator_id)
 );
 CREATE INDEX IF NOT EXISTS idx_validator_uptime_validator ON validator_uptime_samples(validator_id, sampled_at);
+CREATE INDEX IF NOT EXISTS idx_validator_uptime_owner ON validator_uptime_samples(owner, sampled_at);
 
 CREATE TABLE IF NOT EXISTS passport_snapshots (
   week TEXT PRIMARY KEY, -- ISO week, e.g. 2026-W45

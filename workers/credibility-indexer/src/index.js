@@ -49,7 +49,15 @@ async function refreshAccount(env, ctx, row) {
   const [tracksRes, questsRes, upRes, discordRes] = await env.DB.batch([
     env.DB.prepare('SELECT track FROM portal_tracks WHERE account_id_hex = ?').bind(acct),
     env.DB.prepare("SELECT quest_id, verified_at FROM quest_completions WHERE account_id_hex = ? AND verification_status = 'verified'").bind(acct),
-    env.DB.prepare('SELECT AVG(uptime_pct) AS avg, COUNT(*) AS n FROM validator_uptime_samples WHERE (validator_id = ? OR owner = ?) AND in_set = 1').bind(acct, acct),
+    // Two indexed lookups instead of `validator_id = ? OR owner = ?`, which scanned the whole table for every
+    // account and used ~60% of the D1 free tier's 5M daily row reads. Needs idx_validator_uptime_owner
+    // (website/migrations/2026-12-01-validator-uptime-owner-index.sql). The second branch skips rows the first counted.
+    env.DB.prepare(
+      `SELECT AVG(uptime_pct) AS avg, COUNT(*) AS n FROM (
+         SELECT uptime_pct FROM validator_uptime_samples WHERE validator_id = ?1 AND in_set = 1
+         UNION ALL
+         SELECT uptime_pct FROM validator_uptime_samples WHERE owner = ?1 AND validator_id != ?1 AND in_set = 1)`,
+    ).bind(acct),
     env.DB.prepare('SELECT 1 AS linked FROM discord_links WHERE account_id_hex = ?').bind(acct),
   ]);
   let tracks = (tracksRes.results || []).map((r) => r.track).filter((t) => TRACK_IDS.includes(t));
