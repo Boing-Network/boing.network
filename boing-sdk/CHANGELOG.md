@@ -7,12 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+Security review 2026-11 fixes (boing.network #201, #202). Breaking: `MainnetBetaPoolRejection` `'not_pool_v11'` is now `'not_pool_v12'`.
+
 ### Added
+
+- **Native DEX v2** — `nativeDexV2.ts`: `predictNativeDexPoolFactoryV2Address`, `predictNativeDexV2PoolAddress` (order-independent per-pair CREATE2), `nativeDexV2PoolSaltHex`, `encodeNativeDexCreatePoolV2Calldata` (selector `0xC1`), `buildCreatePoolV2BatchCalls` / `buildCreatePoolV2BatchTransaction` (approve → `create_pool` → `add_liquidity` in one Batch), salts, topic and `NATIVE_CP_NO_FEE_ADMIN_HEX`. Pinned `NATIVE_CP_POOL_V12_BYTECODE_HEX` (pool v12, 100 bps on-chain fee cap), `NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX` and `DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX` (fungible v4: faults on every rejected call). See [NATIVE-DEX-FACTORY.md](../docs/NATIVE-DEX-FACTORY.md#v2-pool-factory-and-directory).
 
 - **Declared per-tx gas limit** — `TransactionInput.gasLimit` (u64; `0`/omitted = network default). Signed with the `BOING_TX_GAS` domain (`TX_SIGNING_DOMAIN_GAS`, `signableTransactionHashFull`) and appended after the tip in the signed-tx encoding; `signingHashFor` / `signTransactionInput` pick it up automatically. `estimateGasLimit(client, tx)` / `withEstimatedGasLimit(client, tx)` read `suggested_gas_limit` from `boing_simulateTransaction` (no key needed) and return `null` / the tx unchanged on nodes or networks without support. With a limit, the sender only needs the fee for that much gas in its balance (mainnet up-front VM fee check) instead of the fee for the whole per-call budget. `withGasLimit`, `payloadRunsVm`; `SimulateResult.gas_limit_supported` / `suggested_gas_limit`; `transactionIdFromSignedTransactionHex` accepts the new layout. Golden vectors in `docs/fixtures/tx-signing-golden-vectors.json` cover it.
 
 - **`assertCallEffect`** (`callEffect.ts`): waits for the receipt (`waitForReceipt`), requires `success: true`, then runs a state check, throwing `CallEffectError` with kind `timeout`, `reverted` or `no_effect` (a `STOP` that committed but changed nothing). `referenceNftOwnedBy(client, collection, tokenId, owner)` is a ready-made check for NFT transfers and mints.
 - **Reference NFT collection template v4** — `referenceNftV4.ts`: faults on every failed check, logs every change, approvals, `transfer_admin`, metadata freezing and collection reads. Selectors `0x07`–`0x11` with encoders (`encodeReferenceNft{Approve,SetApprovalForAll,GetApproved,IsApprovedForAll,Admin,TransferAdmin,FreezeMetadata,FreezeAllMetadata,MetadataHash,TotalMinted,IsMetadataFrozen}Calldata`), `decodeReferenceNftV4Log`, `referenceNftV4OwnershipChanges`, slot keys, storage reads (`fetchReferenceNftV4Token`, `fetchReferenceNftV4CollectionInfo`, `fetchReferenceNftV4IsApprovedForAll`), pinned `DEFAULT_REFERENCE_NFT_V4_{DEPLOY,RUNTIME}_BYTECODE_HEX`, `isReferenceNftV4Bytecode`, `buildReferenceNftV4DeployMetaTx`. Opt-in: `resolveReferenceNftCollectionTemplateBytecodeHex` still returns v3. Regenerate hex with `npm run embed-nft-v4-hex`. See [BOING-REFERENCE-NFT.md](../docs/BOING-REFERENCE-NFT.md) § Template v4.
+
+### Changed
+
+- **Mainnet beta rails** require pool **v12**: `MAINNET_BETA_POOL_V12_CODE_HASH`; `MAINNET_BETA_POOL_V11_CODE_HASH` is deprecated.
 
 ## [0.5.41] - 2026-11-09
 
