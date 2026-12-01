@@ -1,5 +1,7 @@
 # LP vault v2 (custody pools v8 / v9)
 
+> **New vaults: use [LP vault v3](NATIVE-LP-VAULT-V3.md).** Same runtime and storage, but the pairing is set by the deploy itself, so the `configure` front-run below cannot happen.
+
 Source: `crates/boing-execution/src/native_lp_vault_v2.rs` · SDK: `boing-sdk/src/boingLpVaultV2.ts` · script: `scripts/lp-vault-v2-testnet.mjs`
 
 The v1 vault ([NATIVE-AMM-LP-VAULT.md](NATIVE-AMM-LP-VAULT.md)) drives ledger-only v1..v7 pools, is configure-once with a separate share token, and has no withdraw. **v2** works with the token-custody pools (v8/v9, reference-token v2 `transfer_from`) and supports withdraw.
@@ -18,7 +20,7 @@ SDK constant `CANONICAL_BOING_TESTNET_LP_VAULT_V2_HEX`; manifest key `lp_vault_v
 
 | Selector | Words after selector | Notes |
 |---|---|---|
-| `0xC0` configure | `pool`, `token_a`, `token_b` | **First-writer-wins** (no deployer-bound owner lock this revision): once; all non-zero, tokens distinct. **Required:** deploy + configure in one **Batch** (or immediately back-to-back) and verify the stored config (`getBoingLpVaultV2State`) so a third party cannot front-run the pairing. A CREATE2-address race without a Batch is still a product foot-gun; owner-at-deploy needs a new vault salt/revision. |
+| `0xC0` configure | `pool`, `token_a`, `token_b` | **First-writer-wins** (no deployer-bound owner lock this revision): once; all non-zero, tokens distinct. **Required:** deploy + configure in one **Batch** (or immediately back-to-back) and verify the stored config (`getBoingLpVaultV2State`) so a third party cannot front-run the pairing. A CREATE2-address race without a Batch is still a product foot-gun. Fixed in [v3](NATIVE-LP-VAULT-V3.md) (pairing set at deploy, no `configure`). |
 | `0xC1` deposit | `amount_a`, `amount_b`, `min_shares`, `deadline` | returns shares minted |
 | `0xC2` withdraw | `shares`, `min_a`, `min_b`, `deadline` | pool pays the caller |
 | `0xC3` transfer_shares | `to`, `amount` | `to == caller` is a no-op |

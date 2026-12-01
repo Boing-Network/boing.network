@@ -9,7 +9,8 @@
 //!
 //! **Configure (M14 residual):** still no deployer-bound owner lock — the first successful
 //! `configure` wins; later calls fault on the configured flag. Deploy + configure in one **Batch**
-//! so a third party cannot front-run the pairing. Owner-at-deploy needs a new vault revision/salt.
+//! so a third party cannot front-run the pairing. Fixed in [`crate::native_lp_vault_v3`] (pairing
+//! written at deploy, no configure).
 //! | `0xC1` deposit | `amount_a`, `amount_b`, `min_shares`, `deadline` -> returns shares minted |
 //! | `0xC2` withdraw | `shares`, `min_a`, `min_b`, `deadline` |
 //! | `0xC3` transfer_shares | `to`, `amount` |
@@ -245,6 +246,13 @@ impl V {
 /// LP vault v2 bytecode (purpose `dapp`).
 #[must_use]
 pub fn native_lp_vault_v2_bytecode() -> Vec<u8> {
+    lp_vault_runtime(true)
+}
+
+/// Shared vault runtime. `with_configure = false` drops the `0xC0` configure entry point: LP vault
+/// v3 ([`crate::native_lp_vault_v3`]) writes the pairing from its deploy-time init code instead,
+/// so the runtime has no way to set or change it.
+pub(crate) fn lp_vault_runtime(with_configure: bool) -> Vec<u8> {
     let mut a = Asm::new();
     let fail = a.label();
     let mut v = V { a, fail };
@@ -253,8 +261,13 @@ pub fn native_lp_vault_v2_bytecode() -> Vec<u8> {
 
     v.a.sload_key(&lp_vault_v2_lock_key()).jumpi(fail);
     v.a.push_u(1).sstore_key(&lp_vault_v2_lock_key());
+    if with_configure {
+        v.a.mload(0)
+            .push(&w_sel(SELECTOR_LP_VAULT_V2_CONFIGURE))
+            .op(Opcode::Eq)
+            .jumpi(configure);
+    }
     for (s, l) in [
-        (SELECTOR_LP_VAULT_V2_CONFIGURE, configure),
         (SELECTOR_LP_VAULT_V2_DEPOSIT, deposit),
         (SELECTOR_LP_VAULT_V2_WITHDRAW, withdraw),
         (SELECTOR_LP_VAULT_V2_TRANSFER_SHARES, transfer),
@@ -263,19 +276,21 @@ pub fn native_lp_vault_v2_bytecode() -> Vec<u8> {
     }
     v.a.jump(fail);
 
-    // --- configure(pool, token_a, token_b): once.
+    // --- configure(pool, token_a, token_b): once. v2 only; v3 emits no configure code at all.
     v.a.mark(configure);
-    v.a.sload_key(&lp_vault_v2_configured_key()).jumpi(fail);
-    v.nonzero(32);
-    v.nonzero(64);
-    v.nonzero(96);
-    v.a.mload(64).mload(96).op(Opcode::Eq).jumpi(fail);
-    v.a.mload(32).sstore_key(&lp_vault_v2_pool_key());
-    v.a.mload(64).sstore_key(&lp_vault_v2_token_a_key());
-    v.a.mload(96).sstore_key(&lp_vault_v2_token_b_key());
-    v.a.push_u(1).sstore_key(&lp_vault_v2_configured_key());
-    v.unlock();
-    v.a.op(Opcode::Stop);
+    if with_configure {
+        v.a.sload_key(&lp_vault_v2_configured_key()).jumpi(fail);
+        v.nonzero(32);
+        v.nonzero(64);
+        v.nonzero(96);
+        v.a.mload(64).mload(96).op(Opcode::Eq).jumpi(fail);
+        v.a.mload(32).sstore_key(&lp_vault_v2_pool_key());
+        v.a.mload(64).sstore_key(&lp_vault_v2_token_a_key());
+        v.a.mload(96).sstore_key(&lp_vault_v2_token_b_key());
+        v.a.push_u(1).sstore_key(&lp_vault_v2_configured_key());
+        v.unlock();
+        v.a.op(Opcode::Stop);
+    }
 
     // --- deposit(amount_a, amount_b, min_shares, deadline) -> shares.
     v.a.mark(deposit);
