@@ -42,6 +42,7 @@ pub mod hash;
 pub mod hd;
 pub mod intent;
 pub mod liveness;
+pub mod multisig;
 pub mod names;
 pub mod paymaster;
 pub mod randomness;
@@ -520,6 +521,15 @@ pub use liveness::{
     liveness_miss_signable_hash, parse_activation_height as parse_liveness_activation_height,
     LivenessError, LivenessEvidence, LivenessMissAttestation, LIVENESS_MISS_ATTESTATION_DOMAIN,
     LIVENESS_SLASH_ACTIVATION_ENV, REPORT_LIVENESS_TX_INDEX,
+};
+pub use multisig::{
+    bytes_from_storage_words, bytes_to_storage_words, decode_multisig_action,
+    encode_multisig_action, multisig_account, multisig_config_key, multisig_last_proposal_key,
+    multisig_owner_key, multisig_proposal_action_key, multisig_proposal_meta_key,
+    parse_multisig_activation_height, validate_multisig_owners, MultisigAction, MultisigConfig,
+    MultisigOwnersError, ProposalMeta, MULTISIG_ACCOUNT_DOMAIN, MULTISIG_ACTIVATION_ENV,
+    MULTISIG_APPROVE_TX_INDEX, MULTISIG_CREATE_TX_INDEX, MULTISIG_MAX_ACTION_BYTES,
+    MULTISIG_MAX_OWNERS, MULTISIG_MAX_PROPOSAL_LIFETIME_SECS, MULTISIG_PROPOSE_TX_INDEX,
 };
 pub use names::{
     check_registrable, display_name, is_reserved, name_commitment, name_rent, name_rent_per_year,

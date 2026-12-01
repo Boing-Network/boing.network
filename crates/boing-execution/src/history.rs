@@ -92,6 +92,10 @@ pub struct ExecutionHistory {
     /// (and when `None`) they fail like any unknown-rule tx and the mempool refuses them. Mainnet
     /// and new chains: `Some(0)`; public testnet: `None` until an activation height is chosen.
     pub vesting_from: Option<u64>,
+    /// First height at which native multisig txs (`MultisigCreate` / `MultisigPropose` /
+    /// `MultisigApprove`) execute. `None` (every network for now, mainnet beta included) keeps them
+    /// out until a release sets a height after its own review.
+    pub multisig_from: Option<u64>,
 }
 
 impl ExecutionHistory {
@@ -138,6 +142,10 @@ impl ExecutionHistory {
 
     pub fn vesting_active(&self, height: u64) -> bool {
         matches!(self.vesting_from, Some(f) if height >= f)
+    }
+
+    pub fn multisig_active(&self, height: u64) -> bool {
+        matches!(self.multisig_from, Some(f) if height >= f)
     }
 
     pub fn qa_canonical_active(&self, height: u64) -> bool {

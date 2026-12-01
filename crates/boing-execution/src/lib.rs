@@ -13,8 +13,10 @@ mod native_amm;
 mod native_amm_v8;
 mod native_dex_custody_router;
 mod native_lp_vault_v2;
+mod native_lp_vault_v3;
 pub mod native_wrapped_boing;
 pub use native_lp_vault_v2::*;
+pub use native_lp_vault_v3::*;
 mod builder_attestation_registry;
 pub mod history;
 mod interface_blob_store;
@@ -274,8 +276,10 @@ pub use reference_token_v3::{
 pub use scheduler::TransactionScheduler;
 pub use vm::{
     apply_due_qa_governance, apply_media_blob_block_housekeeping, canonical_qa_policy, max_vm_gas,
-    max_vm_gas_declared, max_vm_gas_with, read_vesting_schedule, settle_expired_serve_challenges,
-    vesting_reserved_accounts, vesting_schedule_count, TransferState, VestingSchedule, Vm, VmError,
-    VmExecutionResult, GAS_BATCH_BASE, GAS_BATCH_CONTRACT_BUDGET, GAS_PER_BATCH_CONTRACT_CALL_STEP,
-    GAS_PER_BATCH_TRANSFER, GAS_PER_CONTRACT_CALL, GAS_PER_CONTRACT_DEPLOY_INIT, GAS_PER_TRANSFER,
+    max_vm_gas_declared, max_vm_gas_with, multisig_reserved_accounts, read_multisig,
+    read_multisig_proposal, read_vesting_schedule, settle_expired_serve_challenges,
+    vesting_reserved_accounts, vesting_schedule_count, MultisigAccount, MultisigProposal,
+    TransferState, VestingSchedule, Vm, VmError, VmExecutionResult, GAS_BATCH_BASE,
+    GAS_BATCH_CONTRACT_BUDGET, GAS_PER_BATCH_CONTRACT_CALL_STEP, GAS_PER_BATCH_TRANSFER,
+    GAS_PER_CONTRACT_CALL, GAS_PER_CONTRACT_DEPLOY_INIT, GAS_PER_TRANSFER,
 };

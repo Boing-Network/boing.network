@@ -256,6 +256,10 @@ pub struct Vm {
     /// `Some(0)` (new chains and mainnet run it from genesis); see
     /// [`crate::ExecutionHistory::vesting_from`].
     vesting_from: Option<u64>,
+    /// Native multisig (`MultisigCreate` / `MultisigPropose` / `MultisigApprove`). `None` = never
+    /// admitted. Default `None` everywhere until a release turns it on; see
+    /// [`crate::ExecutionHistory::multisig_from`].
+    multisig_from: Option<u64>,
     vm_jump_strict_from: u64,
     /// Interpreter budget of one contract call (and of all call steps of one batch). Default
     /// [`GAS_PER_CONTRACT_CALL`]; a network history may set its own (mainnet beta: 10M).
@@ -485,6 +489,19 @@ impl Vm {
         matches!(self.vesting_from, Some(h) if height >= h)
     }
 
+    /// Activation height of native multisig (`None` = never).
+    pub fn set_multisig_from(&mut self, from: Option<u64>) {
+        self.multisig_from = from;
+    }
+
+    pub fn multisig_from(&self) -> Option<u64> {
+        self.multisig_from
+    }
+
+    pub fn multisig_active(&self, height: u64) -> bool {
+        matches!(self.multisig_from, Some(h) if height >= h)
+    }
+
     /// Activation height of the strict-jump rules (#147: taken OOB `JumpI` faults,
     /// `NativeAmountExceedsU128`).
     /// Per-call interpreter budget (see [`crate::ExecutionHistory::contract_call_gas_limit`]).
@@ -615,6 +632,7 @@ impl Vm {
             bridge_from: None,
             bridge_chain_id: None,
             vesting_from: Some(0),
+            multisig_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -645,6 +663,7 @@ impl Vm {
             bridge_from: None,
             bridge_chain_id: None,
             vesting_from: Some(0),
+            multisig_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -678,6 +697,7 @@ impl Vm {
             bridge_from: None,
             bridge_chain_id: None,
             vesting_from: Some(0),
+            multisig_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -1327,6 +1347,43 @@ impl Vm {
                     *beneficiary,
                     *amount,
                     terms,
+                    exec_ctx.block_height,
+                    exec_ctx.block_timestamp,
+                );
+            }
+            TransactionPayload::MultisigCreate { owners, threshold } => {
+                return self.execute_multisig_create(
+                    state,
+                    tx,
+                    owners,
+                    *threshold,
+                    exec_ctx.block_height,
+                );
+            }
+            TransactionPayload::MultisigPropose {
+                multisig,
+                action,
+                expires_at,
+            } => {
+                return self.execute_multisig_propose(
+                    state,
+                    tx,
+                    *multisig,
+                    action,
+                    *expires_at,
+                    exec_ctx.block_height,
+                    exec_ctx.block_timestamp,
+                );
+            }
+            TransactionPayload::MultisigApprove {
+                multisig,
+                proposal_id,
+            } => {
+                return self.execute_multisig_approve(
+                    state,
+                    tx,
+                    *multisig,
+                    *proposal_id,
                     exec_ctx.block_height,
                     exec_ctx.block_timestamp,
                 );
@@ -2317,6 +2374,195 @@ impl Vm {
         Ok(VmExecutionResult {
             gas_used: GAS_PER_TRANSFER,
             return_data: claimable.to_le_bytes().to_vec(),
+            logs: Vec::new(),
+        })
+    }
+
+    fn require_multisig_active(&self, height: u64, what: &str) -> Result<(), VmError> {
+        if self.multisig_active(height) {
+            return Ok(());
+        }
+        Err(VmError::Multisig(format!(
+            "{what} not active until height {}",
+            self.multisig_from
+                .map(|h| h.to_string())
+                .unwrap_or_else(|| "never".into())
+        )))
+    }
+
+    /// Create a multisig account at `multisig_account(sender, tx.nonce)`.
+    fn execute_multisig_create(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        owners: &[AccountId],
+        threshold: u8,
+        height: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        use boing_primitives::{multisig_config_key, multisig_owner_key, MultisigConfig};
+        self.require_multisig_active(height, "MultisigCreate")?;
+        boing_primitives::validate_multisig_owners(
+            owners,
+            threshold,
+            &multisig_reserved_accounts(),
+        )
+        .map_err(|e| VmError::Multisig(e.to_string()))?;
+        let ms = boing_primitives::multisig_account(&tx.sender, tx.nonce);
+        if read_multisig_config(state, &ms).is_some() {
+            return Err(VmError::Multisig("multisig account already exists".into()));
+        }
+        Self::bump_sender_nonce(state, tx)?;
+        // Funds sent to the address before creation are kept (credit_account creates the account).
+        boing_tokenomics::credit_account(state, ms, 0);
+        let cfg = MultisigConfig {
+            threshold,
+            owner_count: owners.len() as u8,
+            epoch: 1,
+        };
+        state.merge_contract_storage(ms, multisig_config_key(), cfg.to_storage_word());
+        for (i, o) in owners.iter().enumerate() {
+            state.merge_contract_storage(ms, multisig_owner_key(i as u8), o.0);
+        }
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: ms.0.to_vec(),
+            logs: Vec::new(),
+        })
+    }
+
+    /// An owner proposes an action; it counts as their approval.
+    #[allow(clippy::too_many_arguments)]
+    fn execute_multisig_propose(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        multisig: AccountId,
+        action: &boing_primitives::MultisigAction,
+        expires_at: u64,
+        height: u64,
+        now: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        use boing_primitives::{
+            bytes_to_storage_words, multisig_last_proposal_key, multisig_proposal_action_key,
+            multisig_proposal_meta_key, u64_from_storage_word, u64_to_storage_word, ProposalMeta,
+            MULTISIG_MAX_ACTION_BYTES, MULTISIG_MAX_PROPOSAL_LIFETIME_SECS,
+        };
+        self.require_multisig_active(height, "MultisigPropose")?;
+        let m = read_multisig(state, &multisig)
+            .ok_or_else(|| VmError::Multisig("not a multisig account".into()))?;
+        let owner_index = m
+            .owner_index(&tx.sender)
+            .ok_or_else(|| VmError::Multisig("only an owner may propose".into()))?;
+        if expires_at <= now || expires_at > now.saturating_add(MULTISIG_MAX_PROPOSAL_LIFETIME_SECS)
+        {
+            return Err(VmError::Multisig(format!(
+                "expires_at must be after the block time {now} and at most {MULTISIG_MAX_PROPOSAL_LIFETIME_SECS} s later"
+            )));
+        }
+        validate_multisig_action(action)?;
+        let bytes = boing_primitives::encode_multisig_action(action);
+        if bytes.len() > MULTISIG_MAX_ACTION_BYTES {
+            return Err(VmError::Multisig("action too large".into()));
+        }
+        let id = u64_from_storage_word(
+            &state.get_contract_storage(&multisig, &multisig_last_proposal_key()),
+        )
+        .checked_add(1)
+        .ok_or_else(|| VmError::Multisig("proposal id overflow".into()))?;
+        let meta = ProposalMeta {
+            epoch: m.config.epoch,
+            expires_at,
+            approvals: 1u16 << owner_index,
+            executed: false,
+        };
+        let run_now = meta.approval_count() >= u32::from(m.config.threshold);
+        if run_now {
+            // Check before any write, so a failing action leaves nothing behind.
+            check_multisig_action(state, &multisig, action)?;
+        }
+        Self::bump_sender_nonce(state, tx)?;
+        state.merge_contract_storage(
+            multisig,
+            multisig_last_proposal_key(),
+            u64_to_storage_word(id),
+        );
+        for (i, w) in bytes_to_storage_words(&bytes).into_iter().enumerate() {
+            state.merge_contract_storage(multisig, multisig_proposal_action_key(id, i as u32), w);
+        }
+        let meta = ProposalMeta {
+            executed: run_now,
+            ..meta
+        };
+        state.merge_contract_storage(
+            multisig,
+            multisig_proposal_meta_key(id),
+            meta.to_storage_word(),
+        );
+        if run_now {
+            apply_multisig_action(state, &multisig, &m, action)?;
+        }
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: id.to_le_bytes().to_vec(),
+            logs: Vec::new(),
+        })
+    }
+
+    /// An owner approves an open proposal; the action runs once approvals reach the threshold.
+    fn execute_multisig_approve(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        multisig: AccountId,
+        proposal_id: u64,
+        height: u64,
+        now: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        use boing_primitives::{multisig_proposal_meta_key, ProposalMeta};
+        self.require_multisig_active(height, "MultisigApprove")?;
+        let m = read_multisig(state, &multisig)
+            .ok_or_else(|| VmError::Multisig("not a multisig account".into()))?;
+        let owner_index = m
+            .owner_index(&tx.sender)
+            .ok_or_else(|| VmError::Multisig("only an owner may approve".into()))?;
+        let p = read_multisig_proposal(state, &multisig, proposal_id)
+            .ok_or_else(|| VmError::Multisig(format!("no proposal {proposal_id}")))?;
+        if p.meta.executed {
+            return Err(VmError::Multisig("proposal already executed".into()));
+        }
+        if p.meta.epoch != m.config.epoch {
+            return Err(VmError::Multisig(
+                "proposal was made under owners that have since changed".into(),
+            ));
+        }
+        if now >= p.meta.expires_at {
+            return Err(VmError::Multisig("proposal expired".into()));
+        }
+        let bit = 1u16 << owner_index;
+        if p.meta.approvals & bit != 0 {
+            return Err(VmError::Multisig("already approved by this owner".into()));
+        }
+        let mut meta = ProposalMeta {
+            approvals: p.meta.approvals | bit,
+            ..p.meta
+        };
+        let run_now = meta.approval_count() >= u32::from(m.config.threshold);
+        if run_now {
+            check_multisig_action(state, &multisig, &p.action)?;
+            meta.executed = true;
+        }
+        Self::bump_sender_nonce(state, tx)?;
+        state.merge_contract_storage(
+            multisig,
+            multisig_proposal_meta_key(proposal_id),
+            meta.to_storage_word(),
+        );
+        if run_now {
+            apply_multisig_action(state, &multisig, &m, &p.action)?;
+        }
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: vec![u8::from(run_now)],
             logs: Vec::new(),
         })
     }
@@ -4373,6 +4619,154 @@ pub fn vesting_reserved_accounts() -> Vec<AccountId> {
     ]
 }
 
+/// Keyless protocol accounts that may not be multisig owners (they could never approve).
+pub fn multisig_reserved_accounts() -> Vec<AccountId> {
+    let mut v = vesting_reserved_accounts();
+    v.push(boing_primitives::vesting_escrow_account());
+    v
+}
+
+/// A stored multisig (see [`boing_primitives::multisig`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultisigAccount {
+    pub account: AccountId,
+    pub config: boing_primitives::MultisigConfig,
+    pub owners: Vec<AccountId>,
+}
+
+impl MultisigAccount {
+    #[must_use]
+    pub fn owner_index(&self, who: &AccountId) -> Option<u8> {
+        self.owners.iter().position(|o| o == who).map(|i| i as u8)
+    }
+}
+
+/// One stored multisig proposal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultisigProposal {
+    pub id: u64,
+    pub meta: boing_primitives::ProposalMeta,
+    pub action: boing_primitives::MultisigAction,
+}
+
+fn read_multisig_config(
+    state: &StateStore,
+    ms: &AccountId,
+) -> Option<boing_primitives::MultisigConfig> {
+    boing_primitives::MultisigConfig::from_storage_word(
+        &state.get_contract_storage(ms, &boing_primitives::multisig_config_key()),
+    )
+}
+
+/// Read a multisig's config and owners from state (`None` if `ms` is not a multisig).
+pub fn read_multisig(state: &StateStore, ms: &AccountId) -> Option<MultisigAccount> {
+    let config = read_multisig_config(state, ms)?;
+    let owners = (0..config.owner_count)
+        .map(|i| {
+            AccountId(state.get_contract_storage(ms, &boing_primitives::multisig_owner_key(i)))
+        })
+        .collect();
+    Some(MultisigAccount {
+        account: *ms,
+        config,
+        owners,
+    })
+}
+
+/// Read one proposal of a multisig from state.
+pub fn read_multisig_proposal(
+    state: &StateStore,
+    ms: &AccountId,
+    id: u64,
+) -> Option<MultisigProposal> {
+    let meta = boing_primitives::ProposalMeta::from_storage_word(
+        &state.get_contract_storage(ms, &boing_primitives::multisig_proposal_meta_key(id)),
+    )?;
+    let bytes = boing_primitives::bytes_from_storage_words(
+        |i| state.get_contract_storage(ms, &boing_primitives::multisig_proposal_action_key(id, i)),
+        boing_primitives::MULTISIG_MAX_ACTION_BYTES,
+    )?;
+    let action = boing_primitives::decode_multisig_action(&bytes)?;
+    Some(MultisigProposal { id, meta, action })
+}
+
+fn validate_multisig_action(action: &boing_primitives::MultisigAction) -> Result<(), VmError> {
+    match action {
+        boing_primitives::MultisigAction::Transfer { amount, .. } => {
+            if *amount == 0 {
+                return Err(VmError::Multisig(
+                    "transfer amount must be above zero".into(),
+                ));
+            }
+            Ok(())
+        }
+        boing_primitives::MultisigAction::SetOwners { owners, threshold } => {
+            boing_primitives::validate_multisig_owners(
+                owners,
+                *threshold,
+                &multisig_reserved_accounts(),
+            )
+            .map_err(|e| VmError::Multisig(e.to_string()))
+        }
+    }
+}
+
+/// Everything that could make [`apply_multisig_action`] fail, checked without writing.
+fn check_multisig_action(
+    state: &StateStore,
+    ms: &AccountId,
+    action: &boing_primitives::MultisigAction,
+) -> Result<(), VmError> {
+    validate_multisig_action(action)?;
+    if let boing_primitives::MultisigAction::Transfer { amount, .. } = action {
+        let bal = state.get(ms).map(|a| a.balance).unwrap_or(0);
+        if bal < *amount {
+            return Err(VmError::Multisig(format!(
+                "multisig balance {bal} is below the transfer amount {amount}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn apply_multisig_action(
+    state: &mut StateStore,
+    ms: &AccountId,
+    current: &MultisigAccount,
+    action: &boing_primitives::MultisigAction,
+) -> Result<(), VmError> {
+    use boing_primitives::{
+        multisig_config_key, multisig_owner_key, MultisigAction, MultisigConfig,
+    };
+    match action {
+        MultisigAction::Transfer { to, amount } => {
+            let ms_state = state.get_mut(ms).ok_or(VmError::AccountNotFound)?;
+            ms_state.balance = ms_state
+                .balance
+                .checked_sub(*amount)
+                .ok_or(VmError::InsufficientBalance)?;
+            boing_tokenomics::credit_account(state, *to, *amount);
+        }
+        MultisigAction::SetOwners { owners, threshold } => {
+            let cfg = MultisigConfig {
+                threshold: *threshold,
+                owner_count: owners.len() as u8,
+                epoch: current
+                    .config
+                    .epoch
+                    .checked_add(1)
+                    .ok_or_else(|| VmError::Multisig("epoch overflow".into()))?,
+            };
+            state.merge_contract_storage(*ms, multisig_config_key(), cfg.to_storage_word());
+            for i in 0..current.config.owner_count.max(cfg.owner_count) {
+                let word = owners.get(usize::from(i)).map(|o| o.0).unwrap_or([0u8; 32]);
+                state.merge_contract_storage(*ms, multisig_owner_key(i), word);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// One stored vesting schedule (see [`boing_primitives::vesting`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VestingSchedule {
@@ -4486,6 +4880,8 @@ pub enum VmError {
     MediaBlob(String),
     #[error("Vesting: {0}")]
     Vesting(String),
+    #[error("Multisig: {0}")]
+    Multisig(String),
 }
 
 /// Apply CREATE2-style deploy from inside a contract: QA, address derivation, account insert, optional init, runtime install.

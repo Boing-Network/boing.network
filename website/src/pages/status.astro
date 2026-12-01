@@ -1,24 +1,85 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { TESTNET_RPC_URL } from '../config/testnet';
+import { activeIncidents, recentResolved, formatUtc, STATUS_LABEL } from '../config/statusIncidents';
+
+const env = import.meta.env as Record<string, string | undefined>;
+/** Set PUBLIC_MAINNET_RPC_URL at build time after the first mainnet block (runbook §4). */
+const MAINNET_RPC_URL = (env.PUBLIC_MAINNET_RPC_URL || '').trim();
+const REPO = 'https://github.com/Boing-Network/boing.network';
+const open = activeIncidents();
+const past = recentResolved();
+const checks = [
+  { file: 'mainnet-beta-probe.yml', name: 'Health probe', what: 'Every 10 minutes: RPC up, right chain, standby connected, safety limits unchanged' },
+  { file: 'mainnet-beta-canary.yml', name: 'Canary transaction', what: 'Every 6 hours: a tiny transfer must land in a block within 2 minutes' },
+  { file: 'mainnet-block-archive.yml', name: 'Block archive', what: 'Nightly: every block copied off-site and checked as one unbroken chain' },
+];
 ---
 
-<Layout title="Network Status" description="Boing Network testnet status, RPC, and explorer links.">
+<Layout title="Network Status" description="Boing Network status: incidents, live mainnet beta and testnet RPC, and automated health checks.">
   <article class="page-wrap-full">
     <header class="page-hero-full">
       <div class="page-wrap-inner">
-        <span class="stage-badge-global">Testnet</span>
         <h1><span class="fx-shimmer">Network Status</span></h1>
         <p class="lead">
-          The public testnet RPC endpoint is <code>{TESTNET_RPC_URL}</code>; the live panel below shows whether it is reachable and when the latest block was produced (blocks are only produced when there are transactions). Use the
-          <a href="https://boing.observer">Boing Observer</a> for blocks, accounts, tokens, and QA transparency, or query a node directly via
-          <code>boing_chainHeight</code> and <code>boing_getNetworkInfo</code>.
+          {open.length === 0
+            ? 'No open incidents.'
+            : `${open.length} open ${open.length === 1 ? 'incident' : 'incidents'}. Details below.`}
+          {' '}Blocks are only produced when there are transactions, so an old "last block" on a quiet chain is normal.
+          For blocks, accounts and tokens use the <a href="https://boing.observer">Boing Observer</a>.
         </p>
       </div>
     </header>
     <div class="page-wrap-inner status-content">
-      <section class="live-status" data-reveal aria-live="polite" data-rpc={TESTNET_RPC_URL} id="live-status">
-        <h2>Live testnet</h2>
+      <section id="incidents" class="incidents" aria-labelledby="incidents-h">
+        <h2 id="incidents-h">Incidents and maintenance</h2>
+        {open.length === 0 && <p class="incident-none">Everything is running normally.</p>}
+        {open.map((i) => (
+          <div class:list={['incident', 'incident--open', `incident--${i.status}`]}>
+            <p class="incident-meta"><span class="incident-tag">{STATUS_LABEL[i.status]}</span> {i.network} · since {formatUtc(i.started)}</p>
+            <h3>{i.title}</h3>
+            <ol class="incident-updates">
+              {i.updates.map((u) => <li><time datetime={u.time}>{formatUtc(u.time)}</time> {u.text}</li>)}
+            </ol>
+          </div>
+        ))}
+        {past.length > 0 && (
+          <details class="incident-history">
+            <summary>Resolved in the last 90 days ({past.length})</summary>
+            {past.map((i) => (
+              <div class="incident">
+                <p class="incident-meta">{i.network} · {formatUtc(i.started)}{i.resolved && <> to {formatUtc(i.resolved)}</>}</p>
+                <h3>{i.title}</h3>
+                <ol class="incident-updates">
+                  {i.updates.map((u) => <li><time datetime={u.time}>{formatUtc(u.time)}</time> {u.text}</li>)}
+                </ol>
+              </div>
+            ))}
+          </details>
+        )}
+      </section>
+
+      {MAINNET_RPC_URL ? (
+        <section class="live-status" data-reveal aria-live="polite" data-rpc={MAINNET_RPC_URL} data-network="mainnet beta">
+          <h2>Mainnet beta <span class="stage-badge-inline">chain 6914</span></h2>
+          <p class="live-state" data-field="state">Checking the public RPC…</p>
+          <dl class="live-grid" data-reveal-stagger="scale">
+            <div><dt>Block height</dt><dd data-field="height">–</dd></div>
+            <div><dt>Last block (idle is normal)</dt><dd data-field="lastblock">–</dd></div>
+            <div><dt>Validators</dt><dd data-field="validators">–</dd></div>
+            <div><dt>Chain ID</dt><dd data-field="chain">–</dd></div>
+            <div><dt>Node version</dt><dd data-field="version">–</dd></div>
+          </dl>
+        </section>
+      ) : (
+        <section class="live-status live-status--pending">
+          <h2>Mainnet beta <span class="stage-badge-inline">chain 6914</span></h2>
+          <p class="live-state">Not live yet. The mainnet beta is planned for mid-January 2027. This panel goes live with the first block.</p>
+        </section>
+      )}
+
+      <section class="live-status" data-reveal aria-live="polite" data-rpc={TESTNET_RPC_URL} data-network="testnet">
+        <h2>Testnet <span class="stage-badge-inline">chain 6913</span></h2>
         <p class="live-state" data-field="state">Checking the public RPC…</p>
         <dl class="live-grid" data-reveal-stagger="scale">
           <div><dt>Block height</dt><dd data-field="height">–</dd></div>
@@ -28,7 +89,24 @@ import { TESTNET_RPC_URL } from '../config/testnet';
           <div><dt>Chain ID</dt><dd data-field="chain">–</dd></div>
           <div><dt>Node version</dt><dd data-field="version">–</dd></div>
         </dl>
+        <p class="status-note">RPC: <code>{TESTNET_RPC_URL}</code></p>
       </section>
+
+      <section class="checks" aria-labelledby="checks-h">
+        <h2 id="checks-h">Automated mainnet checks</h2>
+        <p class="status-note">These run on GitHub Actions and alert the on-call team when they fail. They start at mainnet launch.</p>
+        <ul class="check-list">
+          {checks.map((c) => (
+            <li>
+              <a href={`${REPO}/actions/workflows/${c.file}`} target="_blank" rel="noopener">
+                <img src={`${REPO}/actions/workflows/${c.file}/badge.svg?branch=main&event=schedule`} alt={`${c.name} status`} loading="lazy" height="20" />
+              </a>
+              <span><strong>{c.name}.</strong> {c.what}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <ul class="status-links" data-reveal-stagger="left">
         <li><a href="https://boing.observer">Boing Observer (block explorer)</a></li>
         <li><a href="https://boing.observer/qa">QA transparency</a></li>
@@ -47,8 +125,8 @@ import { TESTNET_RPC_URL } from '../config/testnet';
 </Layout>
 
 <script>
-  const box = document.getElementById('live-status');
-  const set = (k: string, v: string) => {
+  const boxes = Array.from(document.querySelectorAll<HTMLElement>('.live-status[data-rpc]'));
+  const makeSet = (box: HTMLElement) => (k: string, v: string) => {
     const el = box?.querySelector<HTMLElement>('[data-field="' + k + '"]');
     if (!el || el.textContent === v) return;
     el.textContent = v;
@@ -119,8 +197,10 @@ import { TESTNET_RPC_URL } from '../config/testnet';
     return attempt;
   }
 
-  async function refresh() {
-    const rpc = box?.getAttribute('data-rpc');
+  async function refresh(box: HTMLElement) {
+    const set = makeSet(box);
+    const rpc = box.getAttribute('data-rpc');
+    const network = box.getAttribute('data-network') || 'network';
     if (!rpc) return;
     try {
       const { res, j } = await rpcPostWithBriefRetry(rpc, 1, 'boing_getNetworkInfo', []);
@@ -171,7 +251,7 @@ import { TESTNET_RPC_URL } from '../config/testnet';
       set(
         'state',
         idle
-          ? 'RPC reachable · no transactions recently. The testnet only produces a block when there are transactions to include, so an old last block is normal. Updated ' + new Date().toLocaleTimeString()
+          ? 'RPC reachable · no transactions recently. The ' + network + ' only produces a block when there are transactions to include, so an old last block is normal. Updated ' + new Date().toLocaleTimeString()
           : 'RPC reachable · updated ' + new Date().toLocaleTimeString()
       );
       box?.setAttribute('data-state', 'ok');
@@ -186,8 +266,18 @@ import { TESTNET_RPC_URL } from '../config/testnet';
       box?.setAttribute('data-state', 'down');
     }
   }
-  refresh();
-  setInterval(refresh, 30000);
+  // Every poll is a request against the Cloudflare Workers free-plan daily budget that the RPC
+  // shares, so poll every 2 minutes and not at all while the tab is hidden.
+  const POLL_MS = 120_000;
+  const refreshAll = () => {
+    if (document.hidden) return;
+    boxes.forEach((b) => void refresh(b));
+  };
+  refreshAll();
+  setInterval(refreshAll, POLL_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshAll();
+  });
 </script>
 
 <style>
@@ -200,6 +290,24 @@ import { TESTNET_RPC_URL } from '../config/testnet';
   .live-grid dt { font-size: 0.8rem; color: var(--text-secondary); }
   .live-grid dd { margin: 0.15rem 0 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; word-break: break-word; }
   .status-content { padding: 2rem 0 3rem; }
+  .live-status--pending .live-state { color: var(--text-secondary); }
+  .stage-badge-inline { font-size: 0.75rem; font-weight: 500; color: var(--text-secondary); margin-left: 0.4rem; }
+  .incidents { margin: 0 0 2rem; }
+  .incidents h2, .checks h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
+  .incident { border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 0.9rem 1.1rem; margin: 0 0 0.75rem; }
+  .incident--open { border-color: #ff8a73; }
+  .incident--maintenance { border-color: #ffd29a; }
+  .incident h3 { margin: 0.2rem 0 0.5rem; font-size: 1rem; }
+  .incident-meta { font-size: 0.85rem; margin: 0; }
+  .incident-tag { font-weight: 600; color: #ffb4a8; }
+  .incident--maintenance .incident-tag { color: #ffd29a; }
+  .incident-updates { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; font-size: 0.9rem; }
+  .incident-updates time { font-variant-numeric: tabular-nums; color: var(--text-secondary); margin-right: 0.35rem; }
+  .incident-none { margin: 0; }
+  .incident-history summary { cursor: pointer; color: var(--text-secondary); margin: 0.5rem 0; }
+  .checks { margin: 0 0 2rem; }
+  .check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+  .check-list li { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; color: var(--text-secondary); font-size: 0.9rem; }
   .status-content p { color: var(--text-secondary); }
   .status-content a { color: var(--accent-teal); }
   .status-links { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; gap: 0.75rem; }

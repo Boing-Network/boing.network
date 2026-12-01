@@ -1,0 +1,13 @@
+{
+  "name": "boing-mainnet-canary",
+  "private": true,
+  "description": "Scheduled canary transaction for the mainnet beta (see canary.mjs).",
+  "type": "module",
+  "scripts": {
+    "canary": "node canary.mjs",
+    "test": "node --test canary.test.mjs"
+  },
+  "dependencies": {
+    "@boing-network/boing-sdk": "0.6.0"
+  }
+}

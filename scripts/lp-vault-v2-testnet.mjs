@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
- * LP vault v2 on the public testnet (USDC/BOING v9 pool by default). Dry run unless --send.
+ * LP vault v2 / v3 on the public testnet (USDC/BOING v9 pool by default). Dry run unless --send.
  *
- *   node scripts/lp-vault-v2-testnet.mjs deploy  [--send]                 # deploy + configure(pool, tokenA, tokenB)
+ *   node scripts/lp-vault-v2-testnet.mjs deploy-v3 [--send]               # v3: one CREATE2 deploy, pairing set by the deploy
+ *   node scripts/lp-vault-v2-testnet.mjs deploy  [--send]                 # v2 (legacy): deploy + configure(pool, tokenA, tokenB)
  *   node scripts/lp-vault-v2-testnet.mjs deposit --amount-a 50 [--send]   # exact approvals + balanced deposit
  *   node scripts/lp-vault-v2-testnet.mjs withdraw --shares 20 [--send]    # burn shares, pool pays the signer
  *   node scripts/lp-vault-v2-testnet.mjs state
  *
- * Env: BOING_SECRET_HEX (signer; never commit/print), BOING_RPC_URL, BOING_LP_VAULT_V2_HEX (deposit/withdraw/state),
+ * deposit / withdraw / state work on v2 and v3 vaults alike (same calldata and storage layout).
+ *
+ * Env: BOING_SECRET_HEX (signer; never commit/print), BOING_RPC_URL, BOING_LP_VAULT_HEX or BOING_LP_VAULT_V2_HEX (deposit/withdraw/state),
  * BOING_POOL_HEX (default: canonical USDC/BOING v9 pool). Every tx is simulated before it is submitted.
  */
 import {
@@ -16,6 +19,7 @@ import {
   buildBoingLpVaultV2DeployTransaction,
   buildBoingLpVaultV2DepositFlow,
   buildBoingLpVaultV2WithdrawTransaction,
+  buildBoingLpVaultV3DeployTransaction,
   createClient,
   fetchNextNonce,
   getBoingLpVaultV2Shares,
@@ -80,7 +84,17 @@ const balances = async (vaultHex) => ({
   shares: vaultHex ? await getBoingLpVaultV2Shares(client, vaultHex, sender) : 0n,
 });
 
-if (cmd === 'deploy') {
+if (cmd === 'deploy-v3') {
+  const nonce = await fetchNextNonce(client, sender);
+  const { tx, vaultHex } = buildBoingLpVaultV3DeployTransaction({ ...cfgFor('0x' + '00'.repeat(32)), nonce, senderHex: sender });
+  console.log(json({ vaultHex, poolHex, tokenAHex: pool.tokenAHex, tokenBHex: pool.tokenBHex, deployNonce: nonce }));
+  const d = await run('deploy-v3', tx);
+  if (send) {
+    const st = await getBoingLpVaultV2State(client, vaultHex);
+    if (!st.configured || st.poolHex.slice(-64) !== poolHex.slice(-64)) throw new Error(`unexpected vault state: ${json(st)}`);
+    console.log(json({ vaultHex, deployTx: d.txId, state: st }));
+  }
+} else if (cmd === 'deploy') {
   const nonce = await fetchNextNonce(client, sender);
   const vaultHex = predictNonceDerivedContractAddress(sender, nonce);
   console.log(json({ vaultHex, poolHex, tokenAHex: pool.tokenAHex, tokenBHex: pool.tokenBHex, deployNonce: nonce }));

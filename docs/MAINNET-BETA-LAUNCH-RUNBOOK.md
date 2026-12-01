@@ -90,6 +90,8 @@ Seven days before genesis, freeze economics, consensus parameters, the genesis f
 | Hot standby | `fly.mainnet-standby.toml` (`boing-mainnet-standby`) | `BOING_VALIDATOR=0`, no validator key. `BOING_SYNC_TRUSTED_PEERS` = validator peer id |
 | Public RPC | `workers/public-rpc-gateway` `--env mainnet` → `https://rpc.boing.network/` | Same origin-gate secret as the Fly apps. Lock `*.fly.dev` with the origin gate as on testnet ([FLY-IO.md](FLY-IO.md)) |
 | Probe | `.github/workflows/mainnet-beta-probe.yml` | Set repo variables `MAINNET_RPC_URL`, `MAINNET_PROBE_MIN_PEERS=1`, then `MAINNET_PROBE_MIN_HEIGHT` after launch |
+| Canary | `.github/workflows/mainnet-beta-canary.yml` | Repo secret `MAINNET_CANARY_SECRET_HEX` (a dedicated, lightly funded key; §5) |
+| Block archive | `.github/workflows/mainnet-block-archive.yml` | Repo variable `MAINNET_ARCHIVE_RPC_URL` = the standby's `https://boing-mainnet-standby.fly.dev/`, secret `MAINNET_ORIGIN_GATE_TOKEN` (§6) |
 
 Order: create both Fly apps and volumes → set secrets → deploy the standby first so its peer id is known → put it in the validator's `BOING_SYNC_TRUSTED_PEERS` → deploy the validator → put the validator's peer id in the standby's list and restart it → deploy the gateway → add the DNS record → set `NEXT_PUBLIC_MAINNET_RPC` (Observer), the Express mainnet RPC and `/api/networks` only after the first block.
 
@@ -98,7 +100,7 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 ## 5. Monitoring and on-call
 
 - **Alert:** the probe runs every 10 minutes. A failed run emails the GitHub account that last edited the workflow schedule. It checks gateway health, `boing_health` (ok, chain 6914, the standby connected), rail drift (slashing, bridge, governance, Blake3 must be off), and that the height never drops below the launch value.
-- **Not covered by the probe:** blocks are produced only when there are transactions, so a quiet chain looks the same as a stalled one. During week 1, the on-call person sends one small self-transfer each morning and checks it lands. A canary transaction in the probe is a follow-up.
+- **Canary transaction:** blocks are produced only when there are transactions, so the probe cannot tell a quiet chain from a stalled one. `.github/workflows/mainnet-beta-canary.yml` sends one self-transfer of 1 base unit every 6 hours from a dedicated canary account and fails if it does not land within 2 minutes. Setup: generate a fresh key (`npm run generate-testnet-operator-key` works for any chain), fund its account from the treasury with about 1 BOING (enough for years of canary fees), and store the secret as the repository secret `MAINNET_CANARY_SECRET_HEX`. The run warns when the balance covers fewer than about 30 days. The canary key holds nothing else, so losing it costs only its float. Until it is set up, the on-call person sends one small self-transfer each morning in week 1 and checks it lands.
 - **On-call (two-person team):** week 1, Nico is primary and the partner is backup; they swap each week after that. Split the day by waking hours so one of you is always reachable, and post the handover in the incident channel. Both turn on GitHub Actions failure emails for this repo (watch → custom → Actions), because a scheduled workflow's failure mail only goes to whoever last edited it. Response targets: Critical (chain halted, funds at risk) acknowledge in 30 min and halt first if in doubt; High in 4 h; anything else next working day.
 - **Incident channel:** a private Discord channel `#mainnet-incidents` with both of you, opened the day before genesis (template: Project store `docs/mainnet-oncall-week1.md`). Severity levels and the first hour follow [RUNBOOK.md](RUNBOOK.md) §5–6 and §8.
 
@@ -106,9 +108,9 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 
 **Who can halt:** Nico, and Nico's partner as backup halt owner. Either can halt alone; no second approval. Both need Fly deploy access to `boing-mainnet-1` and `boing-mainnet-standby`, and Cloudflare access to the gateway.
 
-**Halt** (there is no in-protocol pause): `fly machine list -a boing-mainnet-1`, then `fly machine stop <id> -a boing-mainnet-1`. Blocks stop and state freezes. Post in the incident channel and on the site banner: what is affected, that funds are not moved, the next update time.
+**Halt** (there is no in-protocol pause): `fly machine list -a boing-mainnet-1`, then `fly machine stop <id> -a boing-mainnet-1`. Blocks stop and state freezes. Post in the incident channel and on the site: add an entry to `website/src/data/status-incidents.json` (instructions in the file) and push to main. While it is open, a banner shows on every page and the incident leads [boing.network/status](https://boing.network/status). Say what is affected, that funds are not moved, and the next update time. Add an update to the entry each time you post one, and set it to `resolved` with the all-clear.
 
-**Resume:** `fly machine start <id> -a boing-mainnet-1`, confirm with `boing_health` that the height continues from where it stopped, post the all-clear.
+**Resume:** `fly machine start <id> -a boing-mainnet-1`, confirm with `boing_health` that the height continues from where it stopped, post the all-clear (and mark the status entry `resolved`).
 
 **Upgrade:** new binary, new behaviour behind an activation height above the tip (the existing pattern). Pin the minimum Express, SDK and Observer versions before the height. Under the beta rails, consensus-gate env overrides are refused, so a gate change is always a release.
 
@@ -119,6 +121,22 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 3. On the standby: `fly secrets set BOING_VALIDATOR_KEY=… -a boing-mainnet-standby`, set `BOING_VALIDATOR=1`, redeploy.
 4. Point the gateway's `RPC_BACKENDS` at the standby first. Build a new standby before doing anything else.
 
+**Backups (three copies of the chain):**
+
+1. **The hot standby** holds a full, live copy and is the first thing to fail over to (above).
+2. **Fly volume snapshots.** Fly takes a daily snapshot of each volume and keeps it for 5 days by default. Check they exist with `fly volumes list -a boing-mainnet-standby`, then `fly volumes snapshots list <volume id>`. Snapshot storage counts toward Fly's usage, so check the first invoice and keep the default retention unless it is free. Take an extra one by hand before any upgrade: `fly volumes snapshots create <volume id>`.
+3. **Nightly block archive.** `.github/workflows/mainnet-block-archive.yml` dumps every block from the standby's origin (so it does not spend the Workers request budget), checks that the heights have no gaps, that every parent hash links up and that the tip matches the public RPC, and keeps the gzipped JSON Lines file as a 30-day workflow artifact. Download the newest one from the workflow's run page. The state can be rebuilt by replaying these blocks. When the file gets big (hundreds of MB), move the copy to Cloudflare R2's free 10 GB instead.
+
+Never restore the validator's `/data/bft_*` or vote files onto a different machine while the old one can still run: two nodes signing with the validator key is equivocation (same rule as the cutover).
+
+**Restore drill (do once before launch, on testnet, then once a quarter):**
+
+1. Pick the newest snapshot of the testnet node's volume: `fly volumes snapshots list <volume id> -a boing-testnet-1`.
+2. Create a new volume from it in a scratch app: `fly volumes create restore_drill --snapshot-id <snapshot id> -a <scratch app> -r iad`.
+3. Start a non-validator node on that volume (`BOING_VALIDATOR=0`, the standby config pointed at testnet) and check that `boing_health` reports the snapshot's height, then that it syncs to the live tip.
+4. Run the block archive against the testnet origin (`ARCHIVE_RPC_URL=https://boing-testnet-1.fly.dev/ ARCHIVE_ORIGIN_GATE_TOKEN=… node scripts/mainnet-block-archive/archive.mjs`), and check the archive replays: `BOING_REPLAY_FULL_CHAIN=mainnet-blocks.jsonl cargo test -p boing-node --test testnet_replay replay_full_live_chain_to_the_tip`.
+5. Destroy the scratch app and volume, and note the date and how long each step took in the incident channel.
+
 ## 7. Launch day sequence
 
 **Proposed calendar (2026; Nico to confirm):** PRs merged and bounty amounts signed off by Wed Dec 2 → key ceremony Thu Dec 3 → genesis PR merged, `mainnet-beta-v0.1.0` tagged, infra deployed and stopped at height 0, bounty page live Fri Dec 4 → **freeze Mon Dec 7** → **genesis Mon Dec 14, morning** → week-1 on-call Dec 14–20, finished before the holidays. If the ceremony slips past Dec 7, move genesis to Tue Jan 12, 2027 rather than launching over the holidays with two people on call.
@@ -128,7 +146,7 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 | T−14d | Key ceremony; genesis finalized and merged; release tagged |
 | T−7d | Freeze starts; bounty page and private intake live; on-call named |
 | T−1d | Infra deployed and stopped at height 0; probe dry-run; launch post drafted with the genesis hash, the rails, the caps and the disclosures in §9 |
-| T0 | Start the validator; first transaction from the treasury (fee top-up of the six team tranche accounts); the six team vesting locks (§2); probe variables set; Express / Observer / `/api/networks` switched on |
+| T0 | Start the validator; first transaction from the treasury (fee top-up of the six team tranche accounts); the six team vesting locks (§2); probe variables set; Express / Observer / `/api/networks` switched on; repo variable `PUBLIC_MAINNET_RPC_URL` set and the website redeployed so the mainnet panel on /status goes live; canary and archive secrets set (§4) |
 | T+1h (before the announcement) | Confirm all six team vesting schedules with `boing vesting show`; put their ids in the launch post |
 | T+1h | Check probe, peers and the first blocks; post the launch announcement |
 | T+1w | Review incidents, then decide whether to raise any cap |
