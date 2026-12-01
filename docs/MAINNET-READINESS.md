@@ -104,7 +104,7 @@ Checklists only; **not executed**. Do **not** rotate live testnet secrets or ena
 
 - [ ] Mainnet validator / treasury / operator **keys** generated, backed up offline, never in git (ceremony checklist ready; date / custodians = **Nico**)
 - [ ] Named **on-call** + week-1 incident channel (template ready; create Discord/Slack + name roster = **Nico**)
-- [x] External monitoring/alerts: `.github/workflows/mainnet-beta-probe.yml` (gateway health / 1027 cliff, `boing_health`, rail drift, height regression). Quiet-chain stall needs a daily manual canary in week 1 (runbook §5)
+- [x] External monitoring/alerts: `.github/workflows/mainnet-beta-probe.yml` (gateway health / 1027 cliff, `boing_health`, rail drift, height regression). Quiet-chain stalls are caught by the 6-hourly canary transaction (`mainnet-beta-canary.yml`); nightly verified block archive (`mainnet-block-archive.yml`); incidents post to boing.network/status and a site banner (runbook §5–6)
 - [x] Mainnet RPC hostname + gate plan: `https://rpc.boing.network/` via the gateway's `--env mainnet`, origin gate as on testnet; validator + hot standby Fly configs (`fly.mainnet-1.toml`, `fly.mainnet-standby.toml`)
 - [x] Second testnet validator path executed (H10 closed 2026-11-12; still not BFT HA) ([SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md))
 - [ ] Freeze window **scheduled and executed** (procedure below + store freeze doc; calendar = **Nico**)
