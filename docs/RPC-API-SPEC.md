@@ -835,7 +835,7 @@ the mainnet call reserve is **0.1 BOING** of balance; it is a balance check, not
 
 **Per-call gas limit:** one contract call (and all call steps of one batch together) may use at most
 **10,000,000** gas on mainnet (chain 6914) and 40,000,000 on testnet. The heaviest native DEX op
-(create + seed a pool) uses ≈ 3.6M, a v11 swap or add-liquidity ≈ 0.27M; a reference-NFT
+(v2 factory `create_pool`) uses ≈ 3.8M, a v12 swap or add-liquidity ≈ 0.27M; a reference-NFT
 `mint_batch` fits ≈ 140 tokens per call on mainnet.
 
 ---

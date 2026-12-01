@@ -10,6 +10,17 @@ This document specifies the **pair directory** bytecode produced by `native_dex_
 - [NATIVE-AMM-CALLDATA.md](./NATIVE-AMM-CALLDATA.md) — constant-product **pool** contract
 - [BOING-NATIVE-DEX-CAPABILITY.md](./BOING-NATIVE-DEX-CAPABILITY.md#engineering-dex-style-products-on-boing-l1) — product / topology notes
 
+## v2 pool factory and directory
+
+Security review 2026-11 (H4): the v1 directory below is first-come with no code check, and the v1 create-and-seed factory takes pool bytecode from calldata, so anyone could register a malicious pool under a real pair. The **v2** pair (`crates/boing-execution/src/native_dex_v2.rs`) closes that:
+
+- **Pool factory v2** (`native_dex_pool_factory_v2_bytecode`, CREATE2 salt `NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT`). `create_pool(token_a, token_b, directory)`, selector **`0xC1`**, 128 bytes. The pool code is **embedded** in the factory (pool v12), never read from calldata. It CREATE2s the pool at salt `token_a XOR token_b XOR domain` (one pool per unordered pair, address from `native_dex_v2_pool_address`), calls `set_tokens`, `set_swap_fee_bps(30)` and `set_fee_admin(0x4e4f46454541444d494e…01)` (keyless, so the fee can never change), then `register_pair` on `directory`, logs `BOING_NATIVE_DEX_POOL_CREATED2` and returns the pool id. Any failure, including an existing pool for the pair, faults the call. ≈ 3.8M gas.
+- **Directory v2** (`native_dex_directory_v2_bytecode(factory)`, salt `NATIVE_DEX_DIRECTORY_V2_CREATE2_SALT`). Same selectors, return data, logs and storage layout as v1 (existing indexers and `findNativeDexFactoryPoolByTokens` read it unchanged), but `register_pair` faults unless `CALLER` is the factory baked into the code, and every rejection **faults** instead of a soft `STOP`.
+
+Deploy the factory first, then the directory built for the factory's address. Users seed in one batch: approve the predicted pool on both tokens, `create_pool`, then the pool's `add_liquidity`. Because every pool is the same canonical code with the same fee, creating a pair before someone else gains nothing. On mainnet beta the v1 directory and v1 create-and-seed factory are blocklisted at genesis.
+
+The rest of this document specifies **v1**.
+
 ## Why this exists
 
 **This bytecode** is a **registry**, not a deployer: each pool is deployed with a **`ContractDeploy` / `ContractDeployWithPurpose` transaction** (optional CREATE2 salt), then optionally **`register_pair`**. That keeps new pool bytecode on the **signed deploy + QA** path operators already use.

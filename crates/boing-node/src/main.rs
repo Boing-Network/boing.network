@@ -481,7 +481,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .map_err(|e| anyhow::anyhow!(e))?;
         tracing::info!(
-            "Mainnet beta: genesis file blake3=0x{} validator={} allocations={} (rails: single validator, v11-only DEX QA registry, slashing/bridge/blobs/governance off)",
+            "Mainnet beta: genesis file blake3=0x{} validator={} allocations={} (rails: single validator, v12-only DEX QA registry, slashing/bridge/blobs/governance off)",
             hex::encode(genesis.file_hash),
             hex::encode(genesis.validator.0),
             genesis.allocations.len()
@@ -918,7 +918,7 @@ async fn main() -> anyhow::Result<()> {
         && boing_node::network_preset::configured_chain_id()
             == Some(boing_node::network_preset::BOING_MAINNET_CHAIN_ID)
     {
-        // Mainnet beta: admit exactly what blocks will execute (the committed v11-only registry),
+        // Mainnet beta: admit exactly what blocks will execute (the committed v12-only registry),
         // so a v1–v10 pool deploy is refused at the mempool instead of failing in a block.
         let mut n = node.write().await;
         let (registry, _) = boing_execution::canonical_qa_policy(&n.state);

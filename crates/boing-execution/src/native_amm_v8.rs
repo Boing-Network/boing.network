@@ -165,6 +165,8 @@ const LOGB: u64 = 2400;
 struct P {
     a: Asm,
     fail: Label,
+    /// Highest swap fee the pool accepts, in bps (`10_000` for v8–v11, [`NATIVE_CP_POOL_V12_MAX_FEE_BPS`] for v12).
+    max_fee: u64,
     /// Exclusive bound on amounts, reserves and LP supply: `2^64` (v8 / v9) or `2^128` (v10).
     bound: [u8; 32],
 }
@@ -325,7 +327,7 @@ impl P {
         self.unlock();
         self.a.op(Opcode::Stop);
     }
-    /// `FEE` = stored fee (0 -> default); fault if > 10_000.
+    /// `FEE` = stored fee (0 -> default); fault if above the pool's fee cap.
     fn load_fee(&mut self) {
         let set = self.a.label();
         let f = self.fail;
@@ -337,7 +339,8 @@ impl P {
             .jumpi(set);
         self.a.push_u(u64::from(NATIVE_CP_SWAP_FEE_BPS)).mstore(FEE);
         self.a.mark(set);
-        self.a.mload(FEE).push_u(10_000).op(Opcode::Gt).jumpi(f);
+        let max_fee = self.max_fee;
+        self.a.mload(FEE).push_u(max_fee).op(Opcode::Gt).jumpi(f);
     }
 }
 
@@ -387,6 +390,23 @@ pub fn constant_product_pool_bytecode_v11() -> Vec<u8> {
     pool_v8_family(true, true, true)
 }
 
+/// CREATE2 salt for **v12** pool bytecode ([`constant_product_pool_bytecode_v12`]).
+pub const NATIVE_CP_POOL_CREATE2_SALT_V12: [u8; 32] =
+    *b"BOING_NATIVECP_C2V12\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+/// Highest swap fee a **v12** pool accepts: **100 bps (1%)**.
+pub const NATIVE_CP_POOL_V12_MAX_FEE_BPS: u64 = 100;
+
+/// **v12** = v11 with an on-chain **fee cap** of [`NATIVE_CP_POOL_V12_MAX_FEE_BPS`] (security review
+/// 2026-11, M2). `set_swap_fee_bps` rejects anything above 100 bps, and a swap faults if the stored
+/// fee is ever above the cap, so the fee admin can no longer raise the fee to 100% after liquidity
+/// (sandwiching users with loose `min_out`, or bricking swaps). Selectors, storage keys, logs, the
+/// lock and every other rule are v11's. New CREATE2 salt; deployed v8–v11 pools are unchanged.
+#[must_use]
+pub fn constant_product_pool_bytecode_v12() -> Vec<u8> {
+    pool_v8_family_with_cap(true, true, true, NATIVE_CP_POOL_V12_MAX_FEE_BPS)
+}
+
 /// Floor integer square root (Babylonian / Newton). Matches the v11 first-mint path.
 #[must_use]
 pub fn isqrt_u128(y: u128) -> u128 {
@@ -407,6 +427,15 @@ pub fn isqrt_u128(y: u128) -> u128 {
 }
 
 fn pool_v8_family(swap_returns_out: bool, u128_bound: bool, first_mint_sqrt: bool) -> Vec<u8> {
+    pool_v8_family_with_cap(swap_returns_out, u128_bound, first_mint_sqrt, 10_000)
+}
+
+fn pool_v8_family_with_cap(
+    swap_returns_out: bool,
+    u128_bound: bool,
+    first_mint_sqrt: bool,
+    max_fee: u64,
+) -> Vec<u8> {
     let mut a = Asm::new();
     let fail = a.label();
     let bound = if u128_bound {
@@ -414,7 +443,12 @@ fn pool_v8_family(swap_returns_out: bool, u128_bound: bool, first_mint_sqrt: boo
     } else {
         w_two_pow_64()
     };
-    let mut p = P { a, fail, bound };
+    let mut p = P {
+        a,
+        fail,
+        bound,
+        max_fee,
+    };
     let (swap, swap_to, swap_common) = (p.a.label(), p.a.label(), p.a.label());
     let add = p.a.label();
     let (rm, rm_to, rm_common) = (p.a.label(), p.a.label(), p.a.label());
@@ -451,7 +485,7 @@ fn pool_v8_family(swap_returns_out: bool, u128_bound: bool, first_mint_sqrt: boo
     p.a.op(Opcode::Caller).sstore_key(&fee_admin_key());
     p.unlock_stop();
 
-    // --- set_swap_fee_bps(fee): caller == fee admin; 1..=10_000.
+    // --- set_swap_fee_bps(fee): caller == fee admin; 1..=max_fee (10_000 for v8–v11, 100 for v12).
     p.a.mark(set_fee);
     p.a.mcopy(32, FEE);
     p.a.op(Opcode::Caller)
@@ -460,7 +494,7 @@ fn pool_v8_family(swap_returns_out: bool, u128_bound: bool, first_mint_sqrt: boo
         .op(Opcode::IsZero)
         .jumpi(fail);
     p.nonzero(FEE);
-    p.a.mload(FEE).push_u(10_000).op(Opcode::Gt).jumpi(fail);
+    p.a.mload(FEE).push_u(max_fee).op(Opcode::Gt).jumpi(fail);
     p.a.mload(FEE).sstore_key(&swap_fee_bps_key());
     p.unlock_stop();
 
@@ -865,6 +899,19 @@ mod tests {
         e.deploy(POOL, pool_code);
         assert!(e.pool(ADMIN, encode_set_tokens_calldata(&TA_ID, &TB_ID)).ok);
         e
+    }
+
+    /// Seed 100_000 / 400_000 without asserting the LP minted (v11+ mint √(a·b)).
+    fn seed_any(e: &mut Env) {
+        e.approve(LP1, TA_ID, 100_000);
+        e.approve(LP1, TB_ID, 400_000);
+        assert!(
+            e.pool(
+                LP1,
+                encode_v8_add_liquidity_calldata(100_000, 400_000, 0, 0)
+            )
+            .ok
+        );
     }
 
     fn seed(e: &mut Env) {
@@ -1351,6 +1398,99 @@ mod tests {
         assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
     }
 
+    /// Deployed templates must never change bytes: the QA blocklist, the SDK and every live pool
+    /// key off these hashes. v12 is a separate template.
+    #[test]
+    fn pool_v8_to_v11_bytecode_is_unchanged() {
+        let hash = |code: Vec<u8>| {
+            let mut h = boing_primitives::hasher();
+            h.update(&code);
+            hex::encode(h.finalize().as_bytes())
+        };
+        for (label, code, want) in [
+            (
+                "v8",
+                constant_product_pool_bytecode_v8(),
+                "9fb1a054b163d6ba5263e617acfd7df8e4d4e6571be1bd8798463933d3b81032",
+            ),
+            (
+                "v9",
+                constant_product_pool_bytecode_v9(),
+                "9d7427e9ccafab2ae2570ea6e5157b418300d32db0ede5378be05b3359bc4e8d",
+            ),
+            (
+                "v10",
+                constant_product_pool_bytecode_v10(),
+                "dd3e3356ae3b4c3a21e7cfb0ee1c0d101a7aa82d14f484ba09d20c83c898230f",
+            ),
+            (
+                "v11",
+                constant_product_pool_bytecode_v11(),
+                "0ef4b01c5bcb872b939cd5fb6b65f5c801bf9b2b33bd7c4beab05aadb4b8bb42",
+            ),
+        ] {
+            assert_eq!(hash(code), want, "{label} bytecode changed");
+        }
+        assert_ne!(
+            constant_product_pool_bytecode_v12(),
+            constant_product_pool_bytecode_v11()
+        );
+    }
+
+    /// Review M2: a v12 fee admin cannot raise the fee above 100 bps, before or after liquidity.
+    #[test]
+    fn v12_caps_the_swap_fee() {
+        let mut e = setup_with(constant_product_pool_bytecode_v12());
+        let raw_fee = |n: u128| {
+            let mut v = w_sel(SELECTOR_SET_SWAP_FEE_BPS).to_vec();
+            v.extend_from_slice(&amount_word(n));
+            v
+        };
+        assert!(!e.pool(ADMIN, raw_fee(0)).ok);
+        assert!(!e.pool(ADMIN, raw_fee(101)).ok, "above cap pre-LP");
+        assert!(!e.pool(ADMIN, raw_fee(10_000)).ok, "100% fee pre-LP");
+        assert!(e.pool(ADMIN, raw_fee(100)).ok, "cap itself allowed");
+        seed_any(&mut e);
+        assert_eq!(e.w(swap_fee_bps_key()), 100);
+        for bad in [101u128, 5_000, 10_000] {
+            assert!(!e.pool(ADMIN, raw_fee(bad)).ok, "{bad} bps after LP");
+            assert_eq!(
+                e.w(swap_fee_bps_key()),
+                100,
+                "rejected change leaves the fee"
+            );
+        }
+        assert!(e.pool(ADMIN, raw_fee(5)).ok, "lowering is allowed");
+        // Swaps price at the stored fee.
+        let q = u128::from(constant_product_amount_out_fee_on_input_with_bps(
+            100_000, 400_000, 10_000, 5,
+        ));
+        e.approve(TRADER, TA_ID, 10_000);
+        assert!(e.pool(TRADER, encode_v8_swap_calldata(0, 10_000, q, 0)).ok);
+        assert_eq!(e.bal(TB_ID, TRADER), 1_000_000 + q);
+        // v11 still accepts a 100% fee (unchanged template), v12 never stores one.
+        let mut old = setup_with(constant_product_pool_bytecode_v11());
+        assert!(old.pool(ADMIN, raw_fee(10_000)).ok);
+    }
+
+    /// A stored fee above the cap (impossible through the pool's own code) makes swaps fault.
+    #[test]
+    fn v12_swap_faults_if_stored_fee_exceeds_cap() {
+        let mut e = setup_with(constant_product_pool_bytecode_v12());
+        seed_any(&mut e);
+        e.st.merge_contract_storage(POOL, swap_fee_bps_key(), amount_word(101));
+        e.approve(TRADER, TA_ID, 10_000);
+        assert!(!e.pool(TRADER, encode_v8_swap_calldata(0, 10_000, 1, 0)).ok);
+    }
+
+    #[test]
+    fn pool_v12_passes_protocol_qa() {
+        use boing_qa::{check_contract_deploy_full, QaResult};
+        let code = constant_product_pool_bytecode_v12();
+        let r = check_contract_deploy_full(&code, Some("dapp"), None, &RuleRegistry::new());
+        assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
+    }
+
     // ---------------------------------------------------------------------------------------
     // Stateful invariant fuzzing (security review 2026-11): random sequences of add / remove /
     // swap / swap_to / direct donations by several actors against every v8-family bytecode.
@@ -1560,14 +1700,15 @@ mod tests {
 
         #[test]
         fn v8_family_invariants_hold_under_random_sequences(
-            version in 0usize..4,
+            version in 0usize..5,
             ops in proptest::collection::vec(op(), 1..40),
         ) {
             let code = match version {
                 0 => constant_product_pool_bytecode_v8(),
                 1 => constant_product_pool_bytecode_v9(),
                 2 => constant_product_pool_bytecode_v10(),
-                _ => constant_product_pool_bytecode_v11(),
+                3 => constant_product_pool_bytecode_v11(),
+                _ => constant_product_pool_bytecode_v12(),
             };
             run_family_sequence(code, ops)?;
         }

@@ -69,6 +69,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Micro fee market + optional priority tips | testnet live | H=**1188**; [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md) | high |
 | Blake3 VM opcode `0x20` + fungible template v3 | gated | env `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` unset = never; PR #157 **2026-10-31** | high |
 | Pool v11 first-mint √(A·B) | shipped | new CREATE2 only; no height gate; PR #154 | high |
+| Pool v12 (100 bps fee cap), v2 pool factory + factory-only directory, reference fungible v4 (strict) | in review | new templates only; mainnet beta genesis registry allows only v12; security review 2026-11 M2, H4, M3 | high |
 | Reference multi-token v1 (shared item types, ERC-1155-style) | shipped (template; no protocol change) | **2026-11-09**; [BOING-REFERENCE-MULTI-TOKEN.md](BOING-REFERENCE-MULTI-TOKEN.md); SDK 0.5.41 (published 2026-11-09); `boing items` CLI | high |
 | L1 media blobs Phases 1–33 | testnet live | admission H=**1200**; [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) | high |
 | PHASE7 256 MiB consensus cap | testnet live | H=**1306** | high |

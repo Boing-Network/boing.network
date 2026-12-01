@@ -58,6 +58,10 @@ For dApps that want the **same 96-byte** `transfer` / `mint_first` layout but **
   | `0x07` | **Set transfer-unlock height** — amount word carries **u64** BE in low **8** bytes (requires transfer-unlock flag). |
 - **SDK:** `resolveReferenceFungibleSecuredTemplateBytecodeHex`, `buildReferenceFungibleSecuredDeployMetaTx` (with **`nativeTokenSecurity`** to encode wizard toggles into **`0xFD` init**; **`chainContext.chainHeight`** required when **`timelock`** is on; **`mintFirstTotalSupplyWei`** for **`maxWalletPercentage`**), `referenceFungibleSecuredConfigFromNativeTokenSecurity`, env `BOING_REFERENCE_FUNGIBLE_SECURED_TEMPLATE_BYTECODE_HEX` (+ `VITE_` / `REACT_APP_` variants). **Pinned default** (no `nativeTokenSecurity`) keeps enforcement flags **off**. Custom Rust configs remain available via `reference_fungible_secured_deploy_bytecode`.
 
+## Reference fungible **v4** (`reference_fungible_template_v4_bytecode`)
+
+v2 with **strict failures** (security review 2026-11, M3). In v1 and v2 a rejected `transfer`, `transfer_from` or `mint_first` (short balance, missing allowance, zero amount, self-transfer, repeat mint) ends with `STOP`, so the call reports success with nothing moved, and a contract that trusts call success can be fooled. v4 **faults** on every rejection and on an unknown selector, which fails the whole transaction, and `transfer` and `mint_first` return word `1`. Selectors, balance slots and allowance keys are v2's, so v2 tooling reads v4 state unchanged, and v8+ pools work with both. Use v4 for new tokens; the v2 bytes are unchanged for already-deployed tokens (pinned by `v2_bytecode_is_unchanged`).
+
 ## Reference fungible **v3** (`reference_fungible_template_v3_bytecode`)
 
 Same selectors and balance layout as **v2**, but allowance slots use

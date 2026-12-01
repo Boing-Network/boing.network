@@ -129,6 +129,23 @@ fn move_balance(a: &mut Asm, from_mem: Option<u64>, to_mem: u64, fail: Label) {
 /// Reference fungible **v2** bytecode (purpose `token`). See the module docs.
 #[must_use]
 pub fn reference_fungible_template_v2_bytecode() -> Vec<u8> {
+    fungible_v2_family(false)
+}
+
+/// Reference fungible **v4** bytecode (purpose `token`): v2 with **strict failures** (security
+/// review 2026-11, M3). v2 reports success (`STOP`) when `transfer`, `transfer_from` or
+/// `mint_first` is rejected, so a caller that trusts call success can be fooled (for example by
+/// crediting a deposit that never moved). v4 **faults** on every rejection (short balance, missing
+/// allowance, zero amount, self-transfer, repeat or non-admin mint, unknown selector), which fails the
+/// whole transaction, and `transfer` and `mint_first` return word `1` on success. Selectors,
+/// storage layout and allowance keys are v2's, so v2 tooling reads v4 state unchanged.
+#[must_use]
+pub fn reference_fungible_template_v4_bytecode() -> Vec<u8> {
+    fungible_v2_family(true)
+}
+
+/// v2 (`strict = false`, rejections `STOP`) or v4 (`strict = true`, rejections fault).
+fn fungible_v2_family(strict: bool) -> Vec<u8> {
     let mut a = Asm::new();
     let stop = a.label();
     let init = a.label();
@@ -159,7 +176,11 @@ pub fn reference_fungible_template_v2_bytecode() -> Vec<u8> {
         a.mload(M_SEL).push(&w_sel(s)).op(Opcode::Eq).jumpi(l);
     }
     a.mark(stop);
-    a.op(Opcode::Stop);
+    if strict {
+        a.fault();
+    } else {
+        a.op(Opcode::Stop);
+    }
 
     // mint_first (v1 semantics).
     a.mark(mint);
@@ -187,7 +208,11 @@ pub fn reference_fungible_template_v2_bytecode() -> Vec<u8> {
         .op(Opcode::Xor)
         .op(Opcode::SStore);
     a.push(&one()).sstore_key(&ref_fungible_mint_once_key());
-    a.op(Opcode::Stop);
+    if strict {
+        a.push(&one()).mstore(M_RET).return_word(M_RET);
+    } else {
+        a.op(Opcode::Stop);
+    }
 
     // transfer (v1 semantics; self-transfer is a no-op).
     a.mark(xfer);
@@ -195,7 +220,11 @@ pub fn reference_fungible_template_v2_bytecode() -> Vec<u8> {
     a.mcopy(32, M_TO).mcopy(64, M_AMT);
     a.mload(M_TO).op(Opcode::Caller).op(Opcode::Eq).jumpi(stop);
     move_balance(&mut a, None, M_TO, stop);
-    a.op(Opcode::Stop);
+    if strict {
+        a.push(&one()).mstore(M_RET).return_word(M_RET);
+    } else {
+        a.op(Opcode::Stop);
+    }
 
     // approve(spender, amount): overwrite.
     a.mark(approve);
@@ -407,5 +436,107 @@ mod tests {
             reference_fungible_template_v2_bytecode(),
             reference_fungible_template_bytecode()
         );
+    }
+
+    /// v2 bytes must not change: deployed tokens and the QA registry key off its hash.
+    #[test]
+    fn v2_bytecode_is_unchanged() {
+        let mut h = boing_primitives::hasher();
+        h.update(&reference_fungible_template_v2_bytecode());
+        assert_eq!(
+            hex::encode(h.finalize().as_bytes()),
+            "0499ab04fdf2a40fe27cf638e4f9769426634938cf7158901b901594a073e204"
+        );
+    }
+
+    /// Strict call: `Ok(return data)` on success; on a fault the state is rolled back.
+    fn strict_call(t: &mut T, who: AccountId, cd: Vec<u8>) -> Result<Vec<u8>, ()> {
+        let cp = t.st.checkpoint();
+        let code = t.st.get_contract_code(&t.tok).unwrap().clone();
+        let mut it = Interpreter::new(code, 5_000_000);
+        match it.run(who, t.tok, &cd, &mut t.st) {
+            Ok(_) => Ok(it.return_data.unwrap_or_default()),
+            Err(_) => {
+                t.st.revert(cp);
+                Err(())
+            }
+        }
+    }
+
+    /// Review M3: every rejected v4 call faults (the transaction fails) instead of reporting
+    /// success, and successful transfers return word 1.
+    #[test]
+    fn v4_faults_on_every_rejection_and_returns_one() {
+        let one = w_u64(1).to_vec();
+        let mut t = T::new(reference_fungible_template_v4_bytecode());
+        assert!(strict_call(&mut t, BOB, encode_mint_first_calldata(&BOB, 0)).is_err());
+        assert_eq!(
+            strict_call(&mut t, ADMIN, encode_mint_first_calldata(&ADMIN, 1_000)),
+            Ok(one.clone())
+        );
+        assert!(
+            strict_call(&mut t, ADMIN, encode_mint_first_calldata(&ADMIN, 1)).is_err(),
+            "second mint"
+        );
+        assert!(
+            strict_call(&mut t, BOB, encode_mint_first_calldata(&BOB, 1)).is_err(),
+            "non-admin mint"
+        );
+        assert_eq!(
+            strict_call(&mut t, ADMIN, encode_transfer_calldata(&BOB, 400)),
+            Ok(one.clone())
+        );
+        assert_eq!((t.bal(&ADMIN), t.bal(&BOB)), (600, 400));
+        for (who, cd, why) in [
+            (BOB, encode_transfer_calldata(&ADMIN, 401), "short balance"),
+            (BOB, encode_transfer_calldata(&ADMIN, 0), "zero amount"),
+            (BOB, encode_transfer_calldata(&BOB, 1), "self transfer"),
+            (
+                SPENDER,
+                encode_transfer_from_calldata(&ADMIN, &BOB, 1),
+                "no allowance",
+            ),
+            (BOB, vec![0u8; 32], "unknown selector"),
+        ] {
+            assert!(strict_call(&mut t, who, cd).is_err(), "{why} must fault");
+        }
+        assert_eq!((t.bal(&ADMIN), t.bal(&BOB)), (600, 400));
+        assert_eq!(
+            strict_call(&mut t, ADMIN, encode_approve_calldata(&SPENDER, 100)),
+            Ok(one.clone())
+        );
+        assert!(strict_call(
+            &mut t,
+            SPENDER,
+            encode_transfer_from_calldata(&ADMIN, &BOB, 101)
+        )
+        .is_err());
+        assert_eq!(
+            strict_call(
+                &mut t,
+                SPENDER,
+                encode_transfer_from_calldata(&ADMIN, &BOB, 100)
+            ),
+            Ok(one)
+        );
+        assert_eq!(
+            (t.bal(&ADMIN), t.bal(&BOB), t.alw(&ADMIN, &SPENDER)),
+            (500, 500, 0)
+        );
+        // The same rejected transfer on v2 reports success with nothing moved.
+        let mut old = funded();
+        assert!(strict_call(&mut old, BOB, encode_transfer_calldata(&ADMIN, 1)).is_ok());
+    }
+
+    #[test]
+    fn v4_template_passes_protocol_qa_as_token() {
+        use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
+        let r = check_contract_deploy_full(
+            &reference_fungible_template_v4_bytecode(),
+            Some("token"),
+            None,
+            &RuleRegistry::new(),
+        );
+        assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
     }
 }

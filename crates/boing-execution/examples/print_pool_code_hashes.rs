@@ -17,6 +17,7 @@ fn main() {
         ("v9", constant_product_pool_bytecode_v9()),
         ("v10", constant_product_pool_bytecode_v10()),
         ("v11", constant_product_pool_bytecode_v11()),
+        ("v12", constant_product_pool_bytecode_v12()),
     ];
     for (label, code) in templates {
         let mut h = boing_primitives::hasher();

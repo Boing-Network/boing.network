@@ -93,7 +93,7 @@ pub const BOING_TESTNET_QA_CANONICAL_FROM: u64 = 1_700;
 pub struct GenesisSpec {
     pub proposer: AccountId,
     pub allocations: Vec<(AccountId, u128)>,
-    /// QA rule registry JSON committed into state at height 0 (mainnet beta: v11-only pools).
+    /// QA rule registry JSON committed into state at height 0 (mainnet beta: v12-only pools).
     /// `None` = protocol default registry.
     pub qa_registry_json: Option<Vec<u8>>,
     /// QA pool config JSON committed into state at height 0. `None` = protocol default
