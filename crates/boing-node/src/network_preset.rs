@@ -196,6 +196,40 @@ pub fn block_sigs_from(history: Option<&ExecutionHistory>) -> u64 {
     history.map(|h| h.block_sigs_from).unwrap_or(0)
 }
 
+/// First height decided by consensus v2 (view-based BFT with locking and commit certificates,
+/// security review 2026-11): `BOING_CONSENSUS_V2_FROM` (a height, or `off`), else 0 for mainnet and
+/// new chains (from genesis), else `None` for another network with history (the public testnet
+/// switches at a height scheduled in a release). Mainnet refuses to run without it (and pins the
+/// env var: see `mainnet_genesis::MAINNET_PINNED_GATE_ENVS`).
+pub fn consensus_v2_from(history: Option<&ExecutionHistory>) -> Result<Option<u64>, String> {
+    let from = match std::env::var("BOING_CONSENSUS_V2_FROM") {
+        Ok(raw) => {
+            let v = raw.trim();
+            if v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("none") {
+                None
+            } else {
+                Some(v.parse::<u64>().map_err(|e| {
+                    format!("BOING_CONSENSUS_V2_FROM must be a block height or `off`: {e}")
+                })?)
+            }
+        }
+        Err(_) => match history {
+            // Mainnet runs v2 from genesis; other networks with history (the public testnet)
+            // switch at a height scheduled in a release.
+            Some(h) if h.chain_id == BOING_MAINNET_CHAIN_ID => Some(0),
+            Some(_) => None,
+            None => Some(0),
+        },
+    };
+    if from.is_none() && effective_chain_id(history) == Some(BOING_MAINNET_CHAIN_ID) {
+        return Err(format!(
+            "refusing to start mainnet (chain id {BOING_MAINNET_CHAIN_ID}) without consensus v2: the legacy \
+             single-round consensus can finalize conflicting blocks (security review 2026-11, C2)"
+        ));
+    }
+    Ok(from)
+}
+
 /// Startup guards for mainnet mode (chain id [`BOING_MAINNET_CHAIN_ID`]).
 ///
 /// * `BOING_OPERATOR_RPC_TOKEN` must be set (non-blank). Operator methods are already fail-closed when
@@ -463,6 +497,31 @@ pub fn apply_preset(node: &mut BoingNode, preset: &NetworkPreset) -> bool {
 #[cfg(test)]
 mod sign_for_chain_tests {
     use super::*;
+
+    #[test]
+    fn consensus_v2_defaults() {
+        if std::env::var("BOING_CONSENSUS_V2_FROM").is_ok() {
+            return; // operator override in the test environment
+        }
+        assert_eq!(
+            consensus_v2_from(None),
+            Ok(Some(0)),
+            "new chains: from genesis"
+        );
+        let testnet = boing_testnet_history();
+        assert_eq!(
+            consensus_v2_from(Some(&testnet)),
+            Ok(None),
+            "testnet: scheduled"
+        );
+        let mut mainnet = boing_testnet_history();
+        mainnet.chain_id = BOING_MAINNET_CHAIN_ID;
+        assert_eq!(
+            consensus_v2_from(Some(&mainnet)),
+            Ok(Some(0)),
+            "mainnet: from genesis"
+        );
+    }
 
     /// Node-signed txs (faucet) must pass the node's own admission policy after the v2 activation.
     #[test]

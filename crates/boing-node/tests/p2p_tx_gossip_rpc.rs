@@ -88,6 +88,7 @@ fn node_with_p2p_only(
         media_blob_store: None,
         bls_dual_key_registry: boing_primitives::BlsDualKeyRegistry::new(),
         account_tx_cache_key: boing_node::account_tx_index::alloc_cache_key(),
+        v2: Default::default(),
     };
     (node, event_rx)
 }
@@ -143,6 +144,12 @@ fn spawn_p2p_ingest(
                     let _ = n.on_vrf_proof(proof);
                 }
                 boing_p2p::P2pEvent::MediaBlobReceived(_) => {}
+                boing_p2p::P2pEvent::ConsensusV2Received(msg) => {
+                    let mut n = node.write().await;
+                    let _ = n.on_consensus_v2_message(msg);
+                }
+                boing_p2p::P2pEvent::EquivocationV2Received(_)
+                | boing_p2p::P2pEvent::CommitCertFetched(_) => {}
                 boing_p2p::P2pEvent::TransactionReceived(signed) => {
                     if signed.verify().is_err() {
                         continue;

@@ -5,8 +5,11 @@
 //! With equivocation slashing active (default from height 0 on new chains) any view change in a
 //! multi-validator network slashes honest voters.
 //!
-//! The test asserts the *correct* behaviour and is ignored until votes are bound to the view (and a
-//! locking rule stops the re-vote from enabling forks). Run with `--ignored` to reproduce.
+//! **Fixed by consensus v2** (`BOING_CONSENSUS_V2_FROM`): v2 votes sign `(chain, height, view,
+//! phase)` and a lock makes the re-vote safe; see `consensus_v2_node.rs`
+//! (`revote_after_view_change_is_not_reported`). This test drives the **legacy** path, which keeps
+//! the flaw below the v2 activation height (the public testnet until its scheduled switch), so it
+//! stays ignored as a record. Run with `--ignored` to reproduce on the legacy path.
 
 use boing_node::chain::ChainState;
 use boing_node::node::BoingNode;
@@ -25,7 +28,7 @@ fn idk(k: &SigningKey) -> AccountId {
 }
 
 #[test]
-#[ignore = "known issue C3: votes are not bound to the view; see module docs"]
+#[ignore = "legacy consensus only (H1): fixed from the consensus v2 height; see module docs"]
 fn honest_revote_after_view_change_is_not_equivocation() {
     let keys: Vec<SigningKey> = (1..=4).map(key).collect();
     let ids: Vec<AccountId> = keys.iter().map(idk).collect();

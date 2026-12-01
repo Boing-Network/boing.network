@@ -10,7 +10,7 @@
 |------|----------|-------------|
 | **Single-validator** | `tick_liveness` no-ops (`num_validators <= 1`) | No |
 | **Open-validator** | Deterministic jail via `StateStore::apply_open_validator_block_hook` | No (jail only) |
-| **Stake / static multi-validator** | `tick_liveness` wall-clock streak → diagnostics; when activation height is live **and** quorum size is 1 (`n ≤ 2`), queues `ReportLiveness` | **Yes**, only via block execution of `ReportLiveness` after activation |
+| **Stake / static multi-validator** | `tick_liveness` wall-clock streak → diagnostics; diagnostics only: evidence needs a BFT quorum of attestations from the block's validator set (2 of 2, 3 of 4, …; security review 2026-11, M1), which the node does not collect yet | **Yes**, only via block execution of `ReportLiveness` after activation |
 
 Tokenomics: `LIVENESS_SLASH_BPS` (10%) and `slash_liveness_stake` (covers `stake + pending_unbond`, escrow + appeals). Call site: VM `execute_report_liveness` ← `TransactionPayload::ReportLiveness`.
 
@@ -25,7 +25,7 @@ Regression: `cargo test -p boing-node --test liveness_slash` (leader timeout mus
 3. Execution verifies signatures, burns via `slash_liveness_stake`, seeds `ConsensusSlashReason::Liveness` (idempotent per `(validator, height)`).
 4. Mempool checks activation, evidence verify, offender ∈ set, and `validator_count == consensus.num_validators()`.
 
-`tick_liveness` still uses a local streak ≥ `LIVENESS_MISS_THRESHOLD` before acting. Auto-queue of a report works when quorum size is 1 (`n ≤ 2`). Larger sets need peer attestation collection (follow-up); the execute path already accepts multi-attestation evidence in tests.
+`tick_liveness` still uses a local streak ≥ `LIVENESS_MISS_THRESHOLD` before acting. No set size has a quorum of one any more (`quorum_size(n) = ⌊(n+f)/2⌋+1`, so `n = 2` needs both), so the node never queues a report on its own: that needs peer attestation collection (follow-up). Execution checks that `validator_count` equals the block's validator set size, that every attester and the offender are in that set, and that the evidence is for an earlier height.
 
 **Do not** re-enable `slash_liveness_stake` from `tick_liveness` itself.
 

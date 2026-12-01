@@ -4578,8 +4578,17 @@ async fn dispatch_jsonrpc_request(
                     "client_version": format!("boing-node/{}", env!("CARGO_PKG_VERSION")),
                     "consensus": {
                         "validator_count": n.consensus.num_validators(),
-                        "model": "single_round_quorum_commit",
-                        "finality": "quorum_commit_tip"
+                        "model": if n.consensus_v2_active() {
+                            "locked_two_phase_bft"
+                        } else {
+                            "single_round_quorum_commit"
+                        },
+                        "finality": if n.consensus_v2_active() {
+                            "commit_certificate"
+                        } else {
+                            "quorum_commit_tip"
+                        },
+                        "consensus_v2_activation_height": n.consensus_v2_from(),
                     },
                     "native_currency": native_currency_json(&n),
                     "chain_native": {

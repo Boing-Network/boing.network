@@ -34,6 +34,7 @@ pub mod blobs_phase7;
 pub mod blobs_phase8;
 pub mod blobs_phase9;
 pub mod bridge;
+pub mod consensus_v2;
 pub mod consensus_vote;
 pub mod denomination;
 pub mod equivocation;
@@ -500,6 +501,11 @@ pub use bridge::{
     BRIDGE_ACTIVATION_ENV, BRIDGE_BPS_DENOM, BRIDGE_BURN_ATTEST_DOMAIN,
     BRIDGE_CLAIM_FROM_BASE_TX_INDEX, BRIDGE_FEE_BPS, BRIDGE_LOCK_ATTEST_DOMAIN,
     BRIDGE_LOCK_TO_BASE_TX_INDEX,
+};
+pub use consensus_v2::{
+    proposal_v2_signable_hash, timeout_v2_signable_hash, vote_v2_signable_hash, ConsensusMsgV2,
+    ConsensusV2Error, EquivocationEvidenceV2, ProposalV2, QuorumCert, TimeoutCert, TimeoutV2,
+    VotePhase, VoteV2, CONSENSUS_V2_DOMAIN, MAX_CERT_SIGNATURES, REPORT_EQUIVOCATION_V2_TX_INDEX,
 };
 pub use consensus_vote::{consensus_vote_signable_hash, ConsensusVote, CONSENSUS_VOTE_DOMAIN};
 pub use denomination::{
