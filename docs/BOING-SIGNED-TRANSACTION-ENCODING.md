@@ -82,6 +82,9 @@ Variant discriminant is **`u32` LE**, in this **exact** declaration order (must 
 | 43 | `ReportEquivocationV2` | consensus v2 equivocation evidence |
 | 44 | `VestingCreate` | `beneficiary` (32 B), `amount: u128`, `first_unlock_time: u64` (unix s), `period_secs: u64`, `period_count: u32` (72 B total with the discriminant). See [BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md) |
 | 45 | `VestingClaim` | `schedule_id: u64` |
+| 46 | `MultisigCreate` | `owners: Vec<AccountId>` (u64 length + 32 B each, 1 to 16), `threshold: u8`. Creates `multisig_account(sender, nonce)`. Off until activated; see [BOING-NATIVE-MULTISIG.md](BOING-NATIVE-MULTISIG.md) |
+| 47 | `MultisigPropose` | `multisig` (32 B), `action: MultisigAction` (u32 variant: **0** `Transfer { to: 32 B, amount: u128 }`, **1** `SetOwners { owners: Vec<AccountId>, threshold: u8 }`), `expires_at: u64` (unix s) |
+| 48 | `MultisigApprove` | `multisig` (32 B), `proposal_id: u64` |
 
 Indices 21-36 follow the `TransactionPayload` declaration order; field layouts for them are in `types.rs` (derive order, same primitive rules as below). **Never reorder or insert variants** - discriminants are consensus-critical. Append-only at the end is how new payloads ship.
 

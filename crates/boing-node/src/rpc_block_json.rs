@@ -444,6 +444,39 @@ fn payload_json(payload: &TransactionPayload, include_code: bool) -> Value {
         TransactionPayload::VestingClaim { schedule_id } => json!({
             "VestingClaim": { "schedule_id": schedule_id }
         }),
+        TransactionPayload::MultisigCreate { owners, threshold } => json!({
+            "MultisigCreate": {
+                "owners": owners.iter().map(account_json).collect::<Vec<_>>(),
+                "threshold": threshold,
+            }
+        }),
+        TransactionPayload::MultisigPropose {
+            multisig,
+            action,
+            expires_at,
+        } => json!({
+            "MultisigPropose": {
+                "multisig": account_json(multisig),
+                "action": match action {
+                    boing_primitives::MultisigAction::Transfer { to, amount } => json!({
+                        "Transfer": { "to": account_json(to), "amount": u128_json(*amount) }
+                    }),
+                    boing_primitives::MultisigAction::SetOwners { owners, threshold } => json!({
+                        "SetOwners": {
+                            "owners": owners.iter().map(account_json).collect::<Vec<_>>(),
+                            "threshold": threshold,
+                        }
+                    }),
+                },
+                "expires_at": expires_at,
+            }
+        }),
+        TransactionPayload::MultisigApprove {
+            multisig,
+            proposal_id,
+        } => json!({
+            "MultisigApprove": { "multisig": account_json(multisig), "proposal_id": proposal_id }
+        }),
         TransactionPayload::BridgeClaimFromBase {
             amount,
             source_chain_id,

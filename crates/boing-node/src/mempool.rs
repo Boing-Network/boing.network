@@ -649,6 +649,8 @@ pub enum MempoolError {
     NameRejected(String),
     #[error("vesting rejected: {0}")]
     VestingRejected(String),
+    #[error("multisig rejected: {0}")]
+    MultisigRejected(String),
     /// PutBlob rejected (feature off, oversize, bad retention, …).
     #[error("media blob rejected: {0}")]
     MediaBlobRejected(String),

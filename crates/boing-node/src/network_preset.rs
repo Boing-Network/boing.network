@@ -166,6 +166,9 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // Native vesting: off on the public testnet until a release sets an activation height
         // above the tip (`BOING_VESTING_ACTIVATION_HEIGHT` for rehearsals).
         vesting_from: None,
+        // Native multisig: off until a release sets a height (`BOING_MULTISIG_ACTIVATION_HEIGHT`
+        // for rehearsals).
+        multisig_from: None,
     }
 }
 
@@ -433,6 +436,13 @@ pub fn resolve_consensus_fix_gates(
     }
     if let Some(h) = env_height("BOING_VM_JUMP_STRICT_ACTIVATION_HEIGHT")? {
         history.vm_jump_strict_from = h;
+    }
+    if let Some(v) = boing_primitives::parse_multisig_activation_height(
+        std::env::var(boing_primitives::MULTISIG_ACTIVATION_ENV)
+            .ok()
+            .as_deref(),
+    )? {
+        history.multisig_from = v;
     }
     if let Some(v) = boing_primitives::parse_vesting_activation_height(
         std::env::var(boing_primitives::VESTING_ACTIVATION_ENV)
