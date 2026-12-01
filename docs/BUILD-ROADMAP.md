@@ -26,7 +26,7 @@ flowchart LR
 
 ### Done since the last roadmap update
 
-- [x] **Internal security review (November 2026)** with fixes merged on `main`: VM gas accounting and Quality Gate (#196), declared per-tx gas limit (#198), consensus v2 (#201), DEX pool v12 + v2 pool factory + strict fungible v4 (#202), consensus v2 testnet activation path and soak tests (#207). The second review pass (bridge claim replay, RPC rate limits, blob reads) is in **PR #208, not merged yet**.
+- [x] **Internal security review (November 2026)** with fixes merged on `main`: VM gas accounting and Quality Gate (#196), declared per-tx gas limit (#198), consensus v2 (#201), DEX pool v12 + v2 pool factory + strict fungible v4 (#202), consensus v2 testnet activation path and soak tests (#207), and the second review pass: bridge claim replay, RPC rate limits, blob reads (#208).
 - [x] **Consensus v2:** locked two-phase BFT (prepare + commit votes, view changes) with commit certificates (#201). Mainnet beta runs it from genesis.
 - [x] **Mainnet beta groundwork:** genesis spec pinned (`genesis.mainnet-6914.json`, accounts filled at the key ceremony), startup rails the node enforces, Fly configs and the launch runbook (#195). Economics locked 30 Nov 2026 (BN-155).
 - [x] **Boing SDK 0.6.0** published to npm as `@boing-network/boing-sdk` (1 Dec 2026), with native DEX v2 helpers (#206).
@@ -35,7 +35,7 @@ flowchart LR
 
 ### Still to do before the mainnet beta
 
-- [ ] Merge the second review pass (PR #208) and the bug bounty page (PR #204)
+- [ ] Merge the bug bounty page (PR #204)
 - [ ] Key ceremony: generate and back up mainnet keys offline, then commit the filled genesis file
 - [ ] Name the on-call roster and schedule the pre-genesis freeze window
 - [ ] Redeploy the testnet bootnode (waiting on a Fly.io invoice)
@@ -222,7 +222,7 @@ boing-network/
 
 - [x] Fuzz testing (cargo-fuzz; fuzz/ crate, bincode Block/Transaction)
 - [x] Property-based tests (proptest: balance preservation, parallel vs sequential equivalence)
-- [x] Internal security review (November 2026) with fixes merged (#196, #198, #201, #202, #207); second pass in PR #208
+- [x] Internal security review (November 2026) with fixes merged (#196, #198, #201, #202, #207, #208)
 - [ ] ~~Security audit (external)~~ No external audit is planned; the mainnet beta launches behind rails instead
 - [x] Documentation, runbook
 
@@ -334,7 +334,7 @@ boing-network/
 - [ ] Light client verification at protocol level
 - [ ] Bridge standards (IBC-style or custom)
 - [x] Boing ↔ Base bridge transactions (lock / claim, validator-attested) and Base Sepolia contracts in code (#181); [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md)
-- [ ] Boing ↔ Base bridge activated (off on public testnet and in the mainnet beta; replay fix in PR #208)
+- [ ] Boing ↔ Base bridge activated (off on public testnet and in the mainnet beta; claim replay fix merged in #208)
 - [ ] Cross-chain messaging primitives
 - [ ] Trust-minimized bridge design (ZKP/MPC relayers with slashing)
 - [ ] Decentralized oracle networks for external data
@@ -392,7 +392,7 @@ boing-network/
 - [x] Economics locked (BN-155, 30 Nov 2026; [BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md))
 - [x] DEX templates for the beta: pool v12 (100 bps fee cap), v2 pool factory and factory-only directory, strict fungible v4 (#202); SDK helpers (#206). The DEX is off at genesis and turned on later
 - [x] Terms of Use and Privacy Policy pages (#200)
-- [ ] Second review pass merged (PR #208)
+- [x] Second review pass merged (#208)
 - [ ] Bug bounty page live (PR #204)
 - [ ] Key ceremony and filled genesis file
 - [ ] On-call roster and freeze window
