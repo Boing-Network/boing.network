@@ -14,7 +14,8 @@
 
 | Item | Locked value | Where it lives |
 |------|--------------|----------------|
-| Genesis split | 50% staking reserve · 20% treasury · 15% community · 15% team | `crates/boing-node/config/genesis.mainnet-6914.json` |
+| Genesis split | 50% staking reserve · 20% treasury (19% treasury + 1% operations) · 15% community · 15% team | `crates/boing-node/config/genesis.mainnet-6914.json` |
+| Operations | 1% (10M), carved from the treasury, held by Nico, spendable from launch for operating costs (infra, domains, services); not vested; every spend listed in [OPERATIONS-SPEND.md](OPERATIONS-SPEND.md). BOING has no market at launch, so it pays costs only once there is liquidity | same file + runbook §2 |
 | Community sub-pots | 6% quests · 3% bug bounty · 6% grants | same file |
 | Team | 15%, equal Nico / partner split, 12-month cliff then 36 months linear; three tranche accounts per person at genesis, each locked on chain right after launch with native vesting (12 monthly steps starting months 13 / 25 / 37, fully vested at month 48; [BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)). Schedule ids: _to be added after launch_ | same file + [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §2 |
 | Fee path | 100% of gas to the protocol treasury on day one | `NetworkFeePolicy::micro_fee_default()` in the mainnet preset |
