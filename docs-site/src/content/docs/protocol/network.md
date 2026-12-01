@@ -13,7 +13,7 @@ Always treat **`boing_getNetworkInfo`** (and **`boing_health`**) as the live sou
 | `chain_id` hex | **`0x1b01`** (SDK: `BOING_TESTNET_CHAIN_ID_HEX`) |
 | `chain_name` | Boing Testnet |
 | Public RPC | `https://testnet-rpc.boing.network/` |
-| Consensus model (reported) | `single_round_quorum_commit` |
+| Consensus model (reported) | `locked_two_phase_bft` from the consensus v2 height (mainnet and new chains: genesis); `single_round_quorum_commit` before it (testnet until its scheduled switch) |
 | Native symbol | **BOING**, 18 decimals |
 
 Mainnet **6914** is listed in [chain-metadata.json](https://github.com/Boing-Network/boing.network/blob/main/docs/chain-metadata.json) as **planned**, with no RPC URLs yet.

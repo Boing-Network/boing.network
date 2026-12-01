@@ -400,6 +400,13 @@ fn payload_json(payload: &TransactionPayload, include_code: bool) -> Value {
                 "round": evidence.round(),
             }
         }),
+        TransactionPayload::ReportEquivocationV2 { evidence } => json!({
+            "ReportEquivocationV2": {
+                "validator": account_json(&evidence.validator()),
+                "height": evidence.height(),
+                "chain_id": evidence.chain_id(),
+            }
+        }),
         TransactionPayload::ReportLiveness { evidence } => json!({
             "ReportLiveness": {
                 "validator": account_json(&evidence.validator()),

@@ -25,7 +25,11 @@ fn report_liveness_burns_ten_percent_when_activated() {
     let reporter_key = SigningKey::generate(&mut OsRng);
     let reporter = AccountId(reporter_key.verifying_key().to_bytes());
     let offender = AccountId([0x22u8; 32]);
-    let attester_key = SigningKey::generate(&mut OsRng);
+    let att_keys: Vec<SigningKey> = (0..3).map(|_| SigningKey::generate(&mut OsRng)).collect();
+    let attesters: Vec<AccountId> = att_keys
+        .iter()
+        .map(|k| AccountId(k.verifying_key().to_bytes()))
+        .collect();
 
     let mut state = boing_state::StateStore::new();
     state.insert(Account {
@@ -42,18 +46,23 @@ fn report_liveness_burns_ten_percent_when_activated() {
             ..Default::default()
         },
     });
+    // Validator set pinned for the block (as the producer / importer do).
+    let mut set = attesters.clone();
+    set.push(offender);
+    state.set_slash_appeal_resolvers(Some(set));
 
-    let evidence = LivenessEvidence::try_from_attestations(vec![LivenessMissAttestation::sign(
-        42,
-        offender,
-        2,
-        &attester_key,
-    )])
+    // n = 4 → BFT quorum 3.
+    let evidence = LivenessEvidence::try_from_attestations(
+        att_keys
+            .iter()
+            .map(|k| LivenessMissAttestation::sign(42, offender, 4, k))
+            .collect(),
+    )
     .unwrap();
 
     let slash_id = state.slash_appeals().peek_next_slash_id();
     let escrow = boing_tokenomics::slash_escrow_account(slash_id);
-    let tx = Transaction {
+    let mk_tx = |evidence: LivenessEvidence| Transaction {
         nonce: 0,
         sender: reporter,
         payload: TransactionPayload::ReportLiveness { evidence },
@@ -62,15 +71,16 @@ fn report_liveness_burns_ten_percent_when_activated() {
             vec![reporter, offender, escrow],
         ),
     };
+    let tx = mk_tx(evidence);
 
     let mut vm = Vm::new();
     // Inactive by default.
     assert!(vm
-        .execute_with_context(&tx, &mut state.snapshot(), ctx(1))
+        .execute_with_context(&tx, &mut state.snapshot(), ctx(100))
         .is_err());
 
     vm.set_liveness_slash_from(Some(1));
-    vm.execute_with_context(&tx, &mut state, ctx(1))
+    vm.execute_with_context(&tx, &mut state, ctx(100))
         .expect("ReportLiveness executes when activated");
 
     assert_eq!(state.get(&offender).unwrap().stake, 9_000); // 10% of 10_000
@@ -90,6 +100,93 @@ fn report_liveness_burns_ten_percent_when_activated() {
         boing_state::ConsensusSlashReason::Liveness
     ));
     assert_eq!(row.amount, 1_000);
+}
+
+/// Security review 2026-11 (M1): a reporter picked `validator_count` and attesters freely, so one
+/// throwaway key claiming `validator_count = 2` slashed any validator.
+#[test]
+fn report_liveness_needs_a_quorum_of_real_validators() {
+    let reporter_key = SigningKey::generate(&mut OsRng);
+    let reporter = AccountId(reporter_key.verifying_key().to_bytes());
+    let offender = AccountId([0x44u8; 32]);
+    let real: Vec<SigningKey> = (0..3).map(|_| SigningKey::generate(&mut OsRng)).collect();
+    let outsiders: Vec<SigningKey> = (0..3).map(|_| SigningKey::generate(&mut OsRng)).collect();
+    let mut set: Vec<AccountId> = real
+        .iter()
+        .map(|k| AccountId(k.verifying_key().to_bytes()))
+        .collect();
+    set.push(offender);
+
+    let mut state = boing_state::StateStore::new();
+    state.insert(Account {
+        id: reporter,
+        state: AccountState {
+            balance: 1_000_000,
+            ..Default::default()
+        },
+    });
+    state.insert(Account {
+        id: offender,
+        state: AccountState {
+            stake: 10_000,
+            ..Default::default()
+        },
+    });
+    state.set_slash_appeal_resolvers(Some(set));
+
+    // One attestation is no longer a quorum for n = 2.
+    assert!(
+        LivenessEvidence::try_from_attestations(vec![LivenessMissAttestation::sign(
+            5,
+            offender,
+            2,
+            &outsiders[0]
+        )])
+        .is_err()
+    );
+
+    let tx = |evidence: LivenessEvidence| Transaction {
+        nonce: 0,
+        sender: reporter,
+        payload: TransactionPayload::ReportLiveness { evidence },
+        access_list: AccessList::new(vec![reporter, offender], vec![reporter, offender]),
+    };
+    let mut vm = Vm::new();
+    vm.set_liveness_slash_from(Some(0));
+
+    // Outsiders claiming a 2-validator set: validator_count does not match the real set.
+    let small = LivenessEvidence::try_from_attestations(
+        outsiders[..2]
+            .iter()
+            .map(|k| LivenessMissAttestation::sign(5, offender, 2, k))
+            .collect(),
+    )
+    .unwrap();
+    assert!(vm
+        .execute_with_context(&tx(small), &mut state.snapshot(), ctx(10))
+        .is_err());
+    // Outsiders with the right count: attesters are not validators.
+    let fake = LivenessEvidence::try_from_attestations(
+        outsiders
+            .iter()
+            .map(|k| LivenessMissAttestation::sign(5, offender, 4, k))
+            .collect(),
+    )
+    .unwrap();
+    assert!(vm
+        .execute_with_context(&tx(fake), &mut state.snapshot(), ctx(10))
+        .is_err());
+    // Real validators, but for a future height.
+    let future = LivenessEvidence::try_from_attestations(
+        real.iter()
+            .map(|k| LivenessMissAttestation::sign(10, offender, 4, k))
+            .collect(),
+    )
+    .unwrap();
+    assert!(vm
+        .execute_with_context(&tx(future), &mut state.snapshot(), ctx(10))
+        .is_err());
+    assert_eq!(state.get(&offender).unwrap().stake, 10_000);
 }
 
 #[test]
@@ -117,6 +214,12 @@ fn report_liveness_identical_roots_on_two_clones() {
             ..Default::default()
         },
     });
+    let set: Vec<AccountId> = [&a_key, &b_key, &c_key]
+        .iter()
+        .map(|k| AccountId(k.verifying_key().to_bytes()))
+        .chain(std::iter::once(offender))
+        .collect();
+    state_a.set_slash_appeal_resolvers(Some(set));
     let mut state_b = state_a.snapshot();
 
     let evidence = LivenessEvidence::try_from_attestations(vec![

@@ -247,6 +247,11 @@ impl BlockExecutor {
     }
 
     /// Consensus-ordered liveness slash (`ReportLiveness`). `None` = never.
+    /// Consensus v2 activation height (gates `ReportEquivocationV2`).
+    pub fn set_consensus_v2_from(&mut self, from: Option<u64>) {
+        self.vm.set_consensus_v2_from(from);
+    }
+
     pub fn set_liveness_slash_from(&mut self, from: Option<u64>) {
         self.vm.set_liveness_slash_from(from);
     }

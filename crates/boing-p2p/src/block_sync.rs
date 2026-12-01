@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use boing_primitives::{Block, Hash};
+use boing_primitives::{Block, Hash, QuorumCert};
 
 /// Request for a block (by hash or height).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -14,6 +14,14 @@ pub enum BlockRequest {
 /// Response: block if found, or unit meaning not found.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BlockResponse(pub Option<Block>);
+
+/// Request for the consensus v2 commit certificate of the block at a height (`/boing/commit-cert/1`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CommitCertRequest(pub u64);
+
+/// Commit certificate, or None when the peer has none for that height.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CommitCertResponse(pub Option<QuorumCert>);
 
 impl BlockRequest {
     pub fn by_hash(h: &Hash) -> Self {

@@ -212,6 +212,22 @@ impl ConsensusEngine {
         );
     }
 
+    /// Consensus v2 membership snapshot for the next height (see [`V2Membership`]).
+    pub fn v2_membership(&self) -> V2Membership {
+        let active = self.active_anchors();
+        let counting = if active.is_empty() {
+            self.validators.clone()
+        } else {
+            active.clone()
+        };
+        V2Membership {
+            validators: self.validators.clone(),
+            anchors: active,
+            counting,
+            leader_election: self.leader_election,
+        }
+    }
+
     /// Create a single-validator engine for local testing.
     pub fn single_validator(validator: AccountId) -> Self {
         Self::new(vec![validator])
@@ -1047,4 +1063,62 @@ pub enum ConsensusError {
     InsufficientVotes,
     #[error("Equivocation: validator {validator:?} voted for different blocks at round {round}")]
     Equivocation { validator: AccountId, round: u64 },
+}
+
+/// Validator set as consensus v2 ([`crate::bft`]) sees it for one height.
+///
+/// * **Counting set:** active anchors in open validator-set mode, otherwise every validator. Only
+///   their signatures count toward certificates; quorum is [`bft_quorum`] of its size.
+/// * **Leader of `(height, view)`:** a pure function of the set, so every node agrees without
+///   gossip. View 0 keeps the legacy schedule (`validators[height % n]`, or the shared dummy VRF in
+///   VRF mode; per-node ECVRF proof sets are not used because nodes may hold different sets). From
+///   view 1 the leader rotates over the counting set, so an offline non-anchor leader in open mode
+///   costs one view.
+#[derive(Clone, Debug)]
+pub struct V2Membership {
+    validators: Vec<AccountId>,
+    anchors: Vec<AccountId>,
+    counting: Vec<AccountId>,
+    leader_election: LeaderElection,
+}
+
+impl V2Membership {
+    pub fn counting_set(&self) -> &[AccountId] {
+        &self.counting
+    }
+    pub fn validators(&self) -> &[AccountId] {
+        &self.validators
+    }
+}
+
+impl crate::bft::BftMembership for V2Membership {
+    fn is_validator(&self, who: &AccountId) -> bool {
+        self.validators.contains(who)
+    }
+    fn counts(&self, who: &AccountId) -> bool {
+        self.counting.contains(who)
+    }
+    fn quorum(&self) -> usize {
+        bft_quorum(self.counting.len().max(1))
+    }
+    fn join_threshold(&self) -> usize {
+        let n = self.counting.len().max(1);
+        (n - 1) / 3 + 1
+    }
+    fn leader(&self, height: u64, view: u64) -> AccountId {
+        if view == 0 {
+            let n = self.validators.len().max(1);
+            return match self.leader_election {
+                LeaderElection::RoundRobin => self.validators[(height as usize) % n],
+                LeaderElection::Vrf => leader_from_vrf(&self.validators, &dummy_vrf_output(height))
+                    .expect("non-empty validator set"),
+            };
+        }
+        let set = if self.anchors.is_empty() {
+            &self.validators
+        } else {
+            &self.anchors
+        };
+        set[((height.wrapping_add(view)) % set.len().max(1) as u64) as usize]
+    }
 }

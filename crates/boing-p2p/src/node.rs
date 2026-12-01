@@ -30,12 +30,12 @@ use libp2p::{gossipsub, SwarmBuilder};
 use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
 
-use crate::block_sync::{BlockRequest, BlockResponse};
+use crate::block_sync::{BlockRequest, BlockResponse, CommitCertRequest, CommitCertResponse};
 use crate::gossip_limits::{GossipConfig, PeerRateLimiter};
 use crate::redial::BootnodeRedial;
 use boing_primitives::{
-    Block, ConsensusVote, EquivocationEvidence, Hash, MediaBlobGossip, SignedTransaction,
-    VrfProofGossip, MEDIA_BLOBS_GOSSIP_TOPIC,
+    Block, ConsensusMsgV2, ConsensusVote, EquivocationEvidence, EquivocationEvidenceV2, Hash,
+    MediaBlobGossip, QuorumCert, SignedTransaction, VrfProofGossip, MEDIA_BLOBS_GOSSIP_TOPIC,
 };
 
 const BLOCKS_TOPIC: &str = "boing/blocks";
@@ -44,6 +44,12 @@ const VOTES_TOPIC: &str = "boing/votes";
 const EQUIVOCATION_TOPIC: &str = "boing/equivocation";
 const VRF_PROOFS_TOPIC: &str = "boing/vrf-proofs";
 const MEDIA_BLOBS_TOPIC: &str = MEDIA_BLOBS_GOSSIP_TOPIC;
+/// Consensus v2 proposals, votes, timeouts and timeout certificates (one topic).
+const CONSENSUS_V2_TOPIC: &str = "boing/consensus-v2";
+/// Consensus v2 equivocation evidence.
+const EQUIVOCATION_V2_TOPIC: &str = "boing/equivocation-v2";
+/// Largest consensus v2 gossip message decoded (a proposal carries a whole block).
+const MAX_CONSENSUS_V2_MSG_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Keepalive / liveness probe interval on every connection.
 pub const PING_INTERVAL: Duration = Duration::from_secs(15);
@@ -79,6 +85,13 @@ pub enum P2pEvent {
     MediaBlobReceived(MediaBlobGossip),
     /// Response from request_block (by hash or height).
     BlockFetched(Block),
+    /// Consensus v2 message (proposal / vote / timeout signatures checked at the edge; membership
+    /// and certificates are checked by the consensus engine).
+    ConsensusV2Received(ConsensusMsgV2),
+    /// Consensus v2 equivocation evidence (both votes verified at the edge).
+    EquivocationV2Received(EquivocationEvidenceV2),
+    /// Response from request_commit_cert (verified by the importer against its validator set).
+    CommitCertFetched(QuorumCert),
 }
 
 enum BroadcastMsg {
@@ -88,10 +101,13 @@ enum BroadcastMsg {
     Equivocation(EquivocationEvidence),
     VrfProof(VrfProofGossip),
     MediaBlob(MediaBlobGossip),
+    ConsensusV2(ConsensusMsgV2),
+    EquivocationV2(EquivocationEvidenceV2),
 }
 
 enum Command {
     RequestBlock(libp2p::PeerId, BlockRequest),
+    RequestCommitCert(libp2p::PeerId, u64),
     GetPeers(oneshot::Sender<Vec<libp2p::PeerId>>),
     Dial(String),
     SetBootnodes(Vec<libp2p::Multiaddr>),
@@ -104,9 +120,14 @@ enum Command {
 pub trait BlockProvider: Send + Sync {
     fn get_block_by_hash(&self, hash: &Hash) -> Option<Block>;
     fn get_block_by_height(&self, height: u64) -> Option<Block>;
+    /// Consensus v2 commit certificate of the block at `height` (None before v2 / unknown).
+    fn get_commit_cert(&self, _height: u64) -> Option<QuorumCert> {
+        None
+    }
 }
 
 type BlockSyncBehaviour = request_response::cbor::Behaviour<BlockRequest, BlockResponse>;
+type CommitCertBehaviour = request_response::cbor::Behaviour<CommitCertRequest, CommitCertResponse>;
 
 /// Rate limit for block-sync failure warnings (the sync loop retries every couple of seconds).
 const SYNC_WARN_INTERVAL: Duration = Duration::from_secs(30);
@@ -215,6 +236,7 @@ struct BoingBehaviour {
     mdns: Mdns,
     gossipsub: gossipsub::Behaviour,
     block_sync: BlockSyncBehaviour,
+    commit_cert: CommitCertBehaviour,
     ping: libp2p::ping::Behaviour,
 }
 
@@ -224,6 +246,7 @@ struct BoingBehaviour {
 struct BoingBehaviour {
     gossipsub: gossipsub::Behaviour,
     block_sync: BlockSyncBehaviour,
+    commit_cert: CommitCertBehaviour,
     ping: libp2p::ping::Behaviour,
 }
 
@@ -254,6 +277,8 @@ pub(crate) fn peer_score_params() -> (gossipsub::PeerScoreParams, gossipsub::Pee
         EQUIVOCATION_TOPIC,
         VRF_PROOFS_TOPIC,
         MEDIA_BLOBS_TOPIC,
+        CONSENSUS_V2_TOPIC,
+        EQUIVOCATION_V2_TOPIC,
     ] {
         params
             .topics
@@ -386,6 +411,19 @@ impl P2pNode {
                         sync_limits.request_timeout_secs,
                     )),
                 );
+                // Commit certificates for block-sync (consensus v2, security review C1): tiny
+                // request (a height) and a bounded response (one certificate).
+                let commit_cert = CommitCertBehaviour::with_codec(
+                    request_response::cbor::codec::Codec::default()
+                        .set_request_size_maximum(1024)
+                        .set_response_size_maximum(4 * 1024 * 1024),
+                    [(
+                        StreamProtocol::new("/boing/commit-cert/1"),
+                        ProtocolSupport::Full,
+                    )],
+                    request_response::Config::default()
+                        .with_request_timeout(Duration::from_secs(30)),
+                );
                 let ping = libp2p::ping::Behaviour::new(
                     libp2p::ping::Config::new()
                         .with_interval(PING_INTERVAL)
@@ -400,6 +438,7 @@ impl P2pNode {
                         mdns,
                         gossipsub,
                         block_sync,
+                        commit_cert,
                         ping,
                     })
                 }
@@ -407,6 +446,7 @@ impl P2pNode {
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(BoingBehaviour {
                     gossipsub,
                     block_sync,
+                    commit_cert,
                     ping,
                 })
             })
@@ -420,6 +460,8 @@ impl P2pNode {
         let equivocation_topic = IdentTopic::new(EQUIVOCATION_TOPIC);
         let vrf_proofs_topic = IdentTopic::new(VRF_PROOFS_TOPIC);
         let media_blobs_topic = IdentTopic::new(MEDIA_BLOBS_TOPIC);
+        let consensus_v2_topic = IdentTopic::new(CONSENSUS_V2_TOPIC);
+        let equivocation_v2_topic = IdentTopic::new(EQUIVOCATION_V2_TOPIC);
 
         // Bind listeners and subscribe before spawn so startup failures surface to the caller.
         for ma in &listen_addrs {
@@ -434,6 +476,8 @@ impl P2pNode {
             (&equivocation_topic, "equivocation"),
             (&vrf_proofs_topic, "vrf-proofs"),
             (&media_blobs_topic, "media-blobs"),
+            (&consensus_v2_topic, "consensus-v2"),
+            (&equivocation_v2_topic, "equivocation-v2"),
         ] {
             swarm
                 .behaviour_mut()
@@ -502,6 +546,12 @@ impl P2pNode {
                                         swarm.behaviour_mut().block_sync.send_request(&peer, other);
                                     }
                                 }
+                            }
+                            Some(Command::RequestCommitCert(peer, height)) => {
+                                swarm
+                                    .behaviour_mut()
+                                    .commit_cert
+                                    .send_request(&peer, CommitCertRequest(height));
                             }
                             Some(Command::GetPeers(tx)) => {
                                 let peers: Vec<_> = swarm.connected_peers().cloned().collect();
@@ -642,6 +692,12 @@ impl P2pNode {
                                         );
                                     }
                                 }
+                            }
+                            Some(BroadcastMsg::ConsensusV2(msg)) => {
+                                publish_simple(&mut swarm, &consensus_v2_topic, &msg, "consensus_v2");
+                            }
+                            Some(BroadcastMsg::EquivocationV2(ev)) => {
+                                publish_simple(&mut swarm, &equivocation_v2_topic, &ev, "equivocation_v2");
                             }
                             Some(BroadcastMsg::Vote(vote)) => {
                                 match bincode::serialize(&vote) {
@@ -963,6 +1019,20 @@ impl P2pNode {
                                 } else {
                                     acceptance = MessageAcceptance::Reject;
                                 }
+                            } else if topic == CONSENSUS_V2_TOPIC {
+                                acceptance = MessageAcceptance::Reject;
+                                if let Some(msg) = decode_consensus_v2(&message.data) {
+                                    let _ = event_tx.send(P2pEvent::ConsensusV2Received(msg));
+                                    acceptance = MessageAcceptance::Accept;
+                                }
+                            } else if topic == EQUIVOCATION_V2_TOPIC {
+                                acceptance = MessageAcceptance::Reject;
+                                if let Ok(ev) = bincode::deserialize::<EquivocationEvidenceV2>(&message.data) {
+                                    if ev.verify().is_ok() {
+                                        let _ = event_tx.send(P2pEvent::EquivocationV2Received(ev));
+                                        acceptance = MessageAcceptance::Accept;
+                                    }
+                                }
                             } else if topic == VOTES_TOPIC {
                             acceptance = MessageAcceptance::Reject;
                                 if let Ok(vote) = bincode::deserialize::<ConsensusVote>(&message.data) {
@@ -1082,6 +1152,30 @@ impl P2pNode {
                                         height.map(|h| h.to_string()).unwrap_or_else(|| "?".into())
                                     ),
                                 );
+                            }
+                        } else if let SwarmEvent::Behaviour(BoingBehaviourEvent::CommitCert(ev)) = ev {
+                            match ev {
+                                request_response::Event::Message {
+                                    message: request_response::Message::Response { response, .. },
+                                    ..
+                                } => {
+                                    if let Some(cert) = response.0 {
+                                        let _ = event_tx.send(P2pEvent::CommitCertFetched(cert));
+                                    }
+                                }
+                                request_response::Event::Message {
+                                    message: request_response::Message::Request { request, channel, .. },
+                                    ..
+                                } => {
+                                    let cert = block_provider
+                                        .as_ref()
+                                        .and_then(|p| p.get_commit_cert(request.0));
+                                    let _ = swarm
+                                        .behaviour_mut()
+                                        .commit_cert
+                                        .send_response(channel, CommitCertResponse(cert));
+                                }
+                                _ => {}
                             }
                         } else if let SwarmEvent::Behaviour(BoingBehaviourEvent::BlockSync(
                             request_response::Event::OutboundFailure {
@@ -1274,6 +1368,26 @@ impl P2pNode {
         }
     }
 
+    /// Request the consensus v2 commit certificate for `height`. Arrives as
+    /// [`P2pEvent::CommitCertFetched`].
+    pub fn request_commit_cert(&self, peer: libp2p::PeerId, height: u64) -> Result<(), P2pError> {
+        if let Some(ref ch) = self.cmd_tx {
+            ch.try_send(Command::RequestCommitCert(peer, height))
+                .map_err(|e| P2pError::Network(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Gossip a consensus v2 message.
+    pub fn broadcast_consensus_v2(&self, msg: &ConsensusMsgV2) -> Result<(), P2pError> {
+        self.try_broadcast(BroadcastMsg::ConsensusV2(msg.clone()), "consensus_v2")
+    }
+
+    /// Gossip consensus v2 equivocation evidence.
+    pub fn broadcast_equivocation_v2(&self, ev: &EquivocationEvidenceV2) -> Result<(), P2pError> {
+        self.try_broadcast(BroadcastMsg::EquivocationV2(ev.clone()), "equivocation_v2")
+    }
+
     pub fn broadcast_block(&self, block: &Block) -> Result<(), P2pError> {
         self.try_broadcast(BroadcastMsg::Block(block.clone()), "block")
     }
@@ -1378,4 +1492,60 @@ mod sync_trust_tests {
         assert!(parse_peer_ids(&["not-a-peer-id"]).is_err());
         assert!(parse_peer_ids::<&str>(&[]).unwrap().is_empty());
     }
+}
+
+/// Publish a bincode-encoded message on `topic` (no peers yet is not an error).
+fn publish_simple<T: serde::Serialize>(
+    swarm: &mut libp2p::Swarm<BoingBehaviour>,
+    topic: &IdentTopic,
+    msg: &T,
+    kind: &str,
+) {
+    let bytes = match bincode::serialize(msg) {
+        Ok(b) => b,
+        Err(e) => {
+            boing_telemetry::component_warn(
+                "boing_p2p::swarm",
+                "p2p",
+                "serialize_failed",
+                format!("{kind}: {e}"),
+            );
+            return;
+        }
+    };
+    match swarm
+        .behaviour_mut()
+        .gossipsub
+        .publish(topic.clone(), bytes)
+    {
+        Ok(_) => debug!("P2P: broadcast {kind}"),
+        Err(PublishError::NoPeersSubscribedToTopic) => {
+            debug!("P2P: {kind} not published (no subscribed peers)")
+        }
+        Err(e) => boing_telemetry::component_warn(
+            "boing_p2p::swarm",
+            "p2p",
+            "gossip_publish_failed",
+            format!("{kind}: {e}"),
+        ),
+    }
+}
+
+/// Decode a consensus v2 gossip message and check what needs no membership: the signer's own
+/// signature on proposals, votes and timeouts.
+fn decode_consensus_v2(data: &[u8]) -> Option<ConsensusMsgV2> {
+    use bincode::Options;
+    let msg: ConsensusMsgV2 = bincode::options()
+        .with_fixint_encoding()
+        .allow_trailing_bytes()
+        .with_limit(MAX_CONSENSUS_V2_MSG_BYTES)
+        .deserialize(data)
+        .ok()?;
+    let ok = match &msg {
+        ConsensusMsgV2::Proposal(p) => p.verify_signature().is_ok(),
+        ConsensusMsgV2::Vote(v) => v.verify().is_ok(),
+        ConsensusMsgV2::Timeout(t) => t.verify().is_ok(),
+        ConsensusMsgV2::TimeoutCert(_) => true,
+    };
+    ok.then_some(msg)
 }

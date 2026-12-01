@@ -98,6 +98,7 @@ fn multi_validator_node(
         media_blob_store: None,
         bls_dual_key_registry: boing_primitives::BlsDualKeyRegistry::new(),
         account_tx_cache_key: boing_node::account_tx_index::alloc_cache_key(),
+        v2: Default::default(),
     };
     (node, event_rx)
 }
@@ -131,6 +132,12 @@ fn spawn_handlers(
                 }
                 boing_p2p::P2pEvent::TransactionReceived(_) => {}
                 boing_p2p::P2pEvent::MediaBlobReceived(_) => {}
+                boing_p2p::P2pEvent::ConsensusV2Received(msg) => {
+                    let mut n = node_ref.write().await;
+                    let _ = n.on_consensus_v2_message(msg);
+                }
+                boing_p2p::P2pEvent::EquivocationV2Received(_)
+                | boing_p2p::P2pEvent::CommitCertFetched(_) => {}
             }
         }
     });

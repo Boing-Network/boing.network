@@ -347,6 +347,11 @@ impl Transaction {
                 hex::encode(&evidence.validator().0[..8]),
                 evidence.round()
             ),
+            TransactionPayload::ReportEquivocationV2 { evidence } => format!(
+                "Report v2 equivocation validator={} height={}",
+                hex::encode(&evidence.validator().0[..8]),
+                evidence.height()
+            ),
             TransactionPayload::ReportLiveness { evidence } => format!(
                 "Report liveness miss validator={} height={}",
                 hex::encode(&evidence.validator().0[..8]),
@@ -495,6 +500,10 @@ impl Transaction {
                 AccessList::new(vec![self.sender], vec![self.sender])
             }
             TransactionPayload::ReportEquivocation { evidence } => {
+                let offender = evidence.validator();
+                AccessList::new(vec![self.sender, offender], vec![self.sender, offender])
+            }
+            TransactionPayload::ReportEquivocationV2 { evidence } => {
                 let offender = evidence.validator();
                 AccessList::new(vec![self.sender, offender], vec![self.sender, offender])
             }
@@ -831,6 +840,12 @@ pub enum TransactionPayload {
         burn_nonce: u64,
         recipient: AccountId,
         evidence: crate::BridgeAttestationEvidence,
+    },
+    /// Report consensus v2 equivocation (index **43**): two prepare (or two commit) votes by one
+    /// validator for different blocks at one `(chain, height, view)`. Burns stake like
+    /// [`Self::ReportEquivocation`]; idempotent per `(validator, height)`.
+    ReportEquivocationV2 {
+        evidence: crate::EquivocationEvidenceV2,
     },
 }
 

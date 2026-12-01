@@ -63,6 +63,7 @@ fn node_with_proposer(signing_key: &SigningKey, balance: u128) -> BoingNode {
         media_blob_store: None,
         bls_dual_key_registry: boing_primitives::BlsDualKeyRegistry::new(),
         account_tx_cache_key: boing_node::account_tx_index::alloc_cache_key(),
+        v2: Default::default(),
     }
 }
 
