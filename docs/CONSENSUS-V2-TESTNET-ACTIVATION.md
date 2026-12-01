@@ -1,0 +1,34 @@
+# Consensus v2 on the public testnet: activation runbook
+
+**Status:** code shipped (boing.network #201). Mainnet (6914) and new chains run consensus v2 from genesis. The public testnet (6913) still runs the legacy single-round consensus: `BOING_TESTNET_CONSENSUS_V2_FROM` in `crates/boing-node/src/network_preset.rs` is `None`. This page is how to switch it on before mainnet launch, so v2 runs under real traffic first.
+
+## What changes at the activation height `H`
+
+- Blocks at heights `>= H` are decided by the locked two-phase BFT (prepare + commit votes, timeouts, view changes) and are final only with a **commit certificate**. The validator stores each certificate under `chain/commit_certs/{h}.bin` and serves it on `/boing/commit-cert/1`.
+- Blocks below `H` stay as they are: no certificate, imported through the legacy catch-up path.
+- From `H`, a node with v2 on imports a synced block only together with a certificate that verifies against its validator set. Legacy vote gossip and bare-block catch-up are refused for heights `>= H`.
+- `boing_getNetworkInfo` reports `consensus.model: locked_two_phase_bft`, `finality: commit_certificate` and `consensus_v2_activation_height: H`.
+
+## Covered by tests
+
+- `crates/boing-node/tests/consensus_v2_node.rs::single_validator_switches_to_v2_at_scheduled_height`: a running single-validator chain (the testnet shape) crosses `H`. Blocks below it carry no certificate and blocks from it on carry one. A fresh follower syncs across the boundary (legacy below, block + certificate above) and ends with the same state root.
+- `...::soak_with_message_loss_and_restarts`: four validators with real block execution, 25% message loss, nodes going offline and back, and catch-up through block + certificate sync. Every height commits to one block everywhere, and all nodes reach the same tip after healing (3 seeds in debug, 12 in release).
+- The `boing-consensus` bft simulators cover Byzantine validators (1 of 4, 2 of 7).
+
+## Steps
+
+The testnet has one validator (`boing-testnet-1`), so the switch is a single coordinated release.
+
+1. **Pick `H`.** Testnet only produces a block when a transaction is pending, so height grows slowly. Take the current tip from `boing_getSyncState` and add a margin that gives every operator time to upgrade, for example tip + 200. Announce `H` with the release.
+2. **Pin it.** Set `BOING_TESTNET_CONSENSUS_V2_FROM = Some(H)` in `network_preset.rs`, update the `consensus_v2_defaults` test expectation, and ship a testnet release (see [TESTNET.md](TESTNET.md) section 9).
+3. **Deploy the validator first** (`boing-testnet-1` on Fly), then the bootnode and any public RPC nodes. Check `boing_getNetworkInfo.consensus.consensus_v2_activation_height == H` on each.
+4. **Watch the crossing.** At `H`, the validator log shows v2 proposals and commits, `chain/commit_certs/H.bin` appears, and the height keeps growing with faucet traffic. A follower started from an empty data dir must sync past `H` (this also exercises issue #190's bootnode fix).
+5. **Rollback** (only before `H`): ship a release with `None` again, or set `BOING_CONSENSUS_V2_FROM=off` on every node. After `H`, rolling back would fork nodes that have v2 on, so fix forward.
+
+An operator can override the pinned height per node with `BOING_CONSENSUS_V2_FROM` (a height, or `off`). Do not do this on a validator unless every validator uses the same value.
+
+## Not needed for the switch
+
+- No state migration: the safety state (lock and last vote) starts empty and is fsynced before the first v2 vote.
+- No genesis or chain id change.
+- Equivocation slashing for v2 (`ReportEquivocationV2`) runs only where both consensus v2 and equivocation slashing are active. Testnet's existing equivocation activation height applies.

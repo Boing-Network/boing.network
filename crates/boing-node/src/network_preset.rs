@@ -201,6 +201,12 @@ pub fn block_sigs_from(history: Option<&ExecutionHistory>) -> u64 {
 /// new chains (from genesis), else `None` for another network with history (the public testnet
 /// switches at a height scheduled in a release). Mainnet refuses to run without it (and pins the
 /// env var: see `mainnet_genesis::MAINNET_PINNED_GATE_ENVS`).
+/// Consensus v2 activation height of the public testnet, pinned in the release that schedules it
+/// (see `docs/CONSENSUS-V2-TESTNET-ACTIVATION.md`). `None` = legacy consensus. Every testnet node
+/// must run a release with the same value before the chain reaches it; `BOING_CONSENSUS_V2_FROM`
+/// overrides it per node.
+pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = None;
+
 pub fn consensus_v2_from(history: Option<&ExecutionHistory>) -> Result<Option<u64>, String> {
     let from = match std::env::var("BOING_CONSENSUS_V2_FROM") {
         Ok(raw) => {
@@ -217,6 +223,7 @@ pub fn consensus_v2_from(history: Option<&ExecutionHistory>) -> Result<Option<u6
             // Mainnet runs v2 from genesis; other networks with history (the public testnet)
             // switch at a height scheduled in a release.
             Some(h) if h.chain_id == BOING_MAINNET_CHAIN_ID => Some(0),
+            Some(h) if h.chain_id == BOING_TESTNET_CHAIN_ID => BOING_TESTNET_CONSENSUS_V2_FROM,
             Some(_) => None,
             None => Some(0),
         },
@@ -511,8 +518,8 @@ mod sign_for_chain_tests {
         let testnet = boing_testnet_history();
         assert_eq!(
             consensus_v2_from(Some(&testnet)),
-            Ok(None),
-            "testnet: scheduled"
+            Ok(BOING_TESTNET_CONSENSUS_V2_FROM),
+            "testnet: the height pinned in the release"
         );
         let mut mainnet = boing_testnet_history();
         mainnet.chain_id = BOING_MAINNET_CHAIN_ID;
