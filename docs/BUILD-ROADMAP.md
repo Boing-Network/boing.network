@@ -31,16 +31,15 @@ flowchart LR
 - [x] **Mainnet beta groundwork:** genesis spec pinned (`genesis.mainnet-6914.json`, accounts filled at the key ceremony), startup rails the node enforces, Fly configs and the launch runbook (#195). Economics locked 30 Nov 2026 (BN-155).
 - [x] **Boing SDK 0.6.0** published to npm as `@boing-network/boing-sdk` (1 Dec 2026), with native DEX v2 helpers (#206).
 - [x] **Terms of Use and Privacy Policy** pages on the website (#200).
-- [x] **Bug bounty policy:** tiers, amounts and the public awards ledger are in the repo ([MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §10, [BUG-BOUNTY-AWARDS.md](BUG-BOUNTY-AWARDS.md)). The public bounty page is **PR #204, not merged yet**.
+- [x] **Bug bounty policy:** tiers, amounts and the public awards ledger are in the repo ([MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §10, [BUG-BOUNTY-AWARDS.md](BUG-BOUNTY-AWARDS.md)). The public bounty page was added to the website (#204).
 
 ### Still to do before the mainnet beta
 
-- [ ] Merge the bug bounty page (PR #204)
 - [ ] Key ceremony: generate and back up mainnet keys offline, then commit the filled genesis file
 - [ ] Name the on-call roster and schedule the pre-genesis freeze window
 - [ ] Redeploy the testnet bootnode (waiting on a Fly.io invoice)
 - [ ] Enable consensus v2 on the public testnet (`BOING_TESTNET_CONSENSUS_V2_FROM` is still unset), so it runs under real traffic before mainnet
-- [ ] Stay inside the Cloudflare free plan: D1 reads (credibility-indexer fix in **PR #205, not merged yet**) and Workers request volume
+- [ ] Stay inside the Cloudflare free plan: Workers request volume (the D1 reads fix for the credibility indexer is merged in #205)
 - [ ] LP vault v3 (no code in this repo yet)
 
 **No external audit is planned.** The beta replaces it with the internal review, the bug bounty and the rails in [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §1: one static validator, trusted-peer block sync, slashing off, governance / Blake3 / media blobs / Base bridge off, and pool v12 only for the DEX. Go / no-go gates: [MAINNET-READINESS.md](MAINNET-READINESS.md).
@@ -237,7 +236,7 @@ boing-network/
 - [x] Disk persistence (chain + state via --data-dir)
 - [x] P2P connection cap per remote IP (`RateLimitConfig.connections_per_ip`, `--max-connections-per-ip`; signed tx gossip + mempool admit on receive — see [RUNBOOK.md](RUNBOOK.md) §8.1)
 - [ ] Formal verification pipeline for critical contracts (staking, DeFi, automation)
-- [ ] Bug bounty program (policy, tiers and awards ledger done; public page in PR #204; payouts start with mainnet beta)
+- [x] Bug bounty program: policy, tiers, awards ledger and public page (#204); awards are paid from the mainnet beta bounty pot
 - [x] Incident response runbook (RUNBOOK.md §6)
 - [ ] Post-quantum cryptography research and integration path
 - [x] HD wallet path type (HdPath in boing-primitives)
@@ -393,10 +392,11 @@ boing-network/
 - [x] DEX templates for the beta: pool v12 (100 bps fee cap), v2 pool factory and factory-only directory, strict fungible v4 (#202); SDK helpers (#206). The DEX is off at genesis and turned on later
 - [x] Terms of Use and Privacy Policy pages (#200)
 - [x] Second review pass merged (#208)
-- [ ] Bug bounty page live (PR #204)
+- [x] Bug bounty page (#204)
 - [ ] Key ceremony and filled genesis file
 - [ ] On-call roster and freeze window
-- [ ] Cloudflare free-plan limits handled (D1 reads PR #205; Workers requests)
+- [x] Cloudflare D1 free-tier reads fix for the credibility indexer (#205)
+- [ ] Cloudflare Workers request volume kept inside the free plan
 - [ ] LP vault v3
 - [ ] Token distribution at genesis (allocations locked in BN-155; accounts created at the key ceremony)
 - [ ] Mainnet beta genesis
