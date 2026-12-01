@@ -337,3 +337,181 @@ fn revote_after_view_change_is_not_reported() {
         )));
     }
 }
+
+/// Public-testnet upgrade path: a running single-validator chain switches to consensus v2 at a
+/// scheduled height. Blocks below it stay legacy (no certificate), blocks from it on carry one, and
+/// a fresh follower syncs across the boundary: legacy catch-up below, block + certificate above.
+#[test]
+fn single_validator_switches_to_v2_at_scheduled_height() {
+    const FROM: u64 = 4;
+    let dir = std::env::temp_dir().join(format!("boing-v2-switch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let keys = vec![key(0)];
+    let user = key(99);
+    let genesis = ChainState::genesis(id(&keys[0]));
+    let mut v = validator(&keys, 0, &genesis, id(&user));
+    v.persistence = Some(Persistence::new(dir.join("validator")));
+    v.enable_consensus_v2(FROM, CHAIN);
+    let mut follower = validator(&keys, 0, &genesis, id(&user));
+    follower.validator_signing_key = None;
+    follower.enable_consensus_v2(FROM, CHAIN);
+
+    for height in 1..=7u64 {
+        v.submit_transaction(transfer(&user, height - 1))
+            .expect("tx admitted");
+        assert_eq!(v.consensus_v2_active(), height >= FROM, "height {height}");
+        // Legacy: one call proposes and (n = 1) commits. v2: the tick proposes, self-votes both
+        // phases and commits with a one-vote certificate; a second tick is harmless.
+        for _ in 0..3 {
+            if v.chain.height() == height {
+                break;
+            }
+            v.produce_block_if_ready();
+        }
+        assert_eq!(v.chain.height(), height, "validator stuck at {height}");
+        assert_eq!(
+            v.commit_cert(height).is_some(),
+            height >= FROM,
+            "cert at {height}"
+        );
+    }
+
+    for height in 1..=7u64 {
+        let block = v.chain.get_block_by_height(height).unwrap();
+        if height < FROM {
+            follower
+                .import_network_block_catchup(&block)
+                .unwrap_or_else(|e| panic!("legacy import {height}: {e:?}"));
+        } else {
+            assert!(matches!(
+                follower.import_network_block_catchup(&block),
+                Err(BlockValidationError::MissingCommitCert)
+            ));
+            assert_eq!(follower.on_synced_block_v2(block.clone()).unwrap(), None);
+            let cert = v.commit_cert(height).unwrap();
+            assert_eq!(follower.on_synced_commit_cert(cert).unwrap(), Some(height));
+        }
+        assert_eq!(
+            follower.chain.latest_hash(),
+            block.hash(),
+            "height {height}"
+        );
+    }
+    assert_eq!(
+        follower.state.state_root(),
+        v.state.state_root(),
+        "same state after sync"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Node-level soak: four validators run consensus v2 through real block execution while messages
+/// are dropped at random, nodes go offline and come back, and lagging nodes catch up through
+/// block + certificate sync. Every height must be committed to the same block everywhere (safety)
+/// and the network must keep committing once it heals (liveness).
+#[test]
+fn soak_with_message_loss_and_restarts() {
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+    let seeds: u64 = if cfg!(debug_assertions) { 3 } else { 12 };
+    for seed in 0..seeds {
+        let dir = std::env::temp_dir().join(format!("boing-v2-soak-{}-{seed}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mut net, user) = Net::new(4, Some(&dir));
+        for n in &mut net.nodes {
+            n.v2.base_timeout = Duration::ZERO;
+        }
+        let mut rng = StdRng::seed_from_u64(0xb01_6000 + seed);
+        let mut nonce = 0u64;
+        for step in 0..400 {
+            let healing = step >= 300;
+            // Keep the mempools fed so most blocks carry a transaction.
+            if rng.gen_bool(0.3) {
+                let tx = transfer(&user, nonce);
+                let mut ok = false;
+                for (i, n) in net.nodes.iter_mut().enumerate() {
+                    if !net.down[i] && n.submit_transaction(tx.clone()).is_ok() {
+                        ok = true;
+                    }
+                }
+                if ok {
+                    nonce += 1;
+                }
+            }
+            // At most one node offline at a time (f = 1); everyone up while healing.
+            if healing {
+                net.down = vec![false; 4];
+            } else if rng.gen_bool(0.05) {
+                let i = rng.gen_range(0..4);
+                let others_down = (0..4).any(|j| j != i && net.down[j]);
+                if net.down[i] || !others_down {
+                    net.down[i] = !net.down[i];
+                }
+            }
+            let i = rng.gen_range(0..4);
+            if !net.down[i] {
+                net.nodes[i].consensus_v2_tick();
+            }
+            // Deliver this round's messages, each copy dropped with 25% probability (none while healing).
+            let mut msgs = Vec::new();
+            for (j, n) in net.nodes.iter_mut().enumerate() {
+                let out = n.take_consensus_v2_outbox();
+                if !net.down[j] {
+                    msgs.extend(out.into_iter().map(|m| (j, m)));
+                }
+            }
+            for (from, m) in msgs {
+                for j in 0..4 {
+                    if j != from && !net.down[j] && (healing || !rng.gen_bool(0.25)) {
+                        net.nodes[j].on_consensus_v2_message(m.clone());
+                    }
+                }
+            }
+            // Block sync: a live node behind the best live tip fetches block + certificate.
+            let best = (0..4)
+                .filter(|&j| !net.down[j])
+                .max_by_key(|&j| net.nodes[j].chain.height())
+                .unwrap();
+            let tip = net.nodes[best].chain.height();
+            for j in (0..4).filter(|&j| !net.down[j] && j != best) {
+                while net.nodes[j].chain.height() < tip {
+                    let h = net.nodes[j].chain.height() + 1;
+                    let block = net.nodes[best].chain.get_block_by_height(h).unwrap();
+                    let cert = net.nodes[best]
+                        .commit_cert(h)
+                        .expect("cert for committed block");
+                    let _ = net.nodes[j].on_synced_block_v2(block);
+                    match net.nodes[j].on_synced_commit_cert(cert) {
+                        Ok(_) => {}
+                        Err(e) => panic!("seed {seed} step {step}: node {j} sync {h}: {e:?}"),
+                    }
+                    assert_eq!(
+                        net.nodes[j].chain.height(),
+                        h,
+                        "seed {seed}: sync made no progress"
+                    );
+                }
+            }
+        }
+        // Safety: every committed height has one block across all nodes.
+        let top = net.nodes.iter().map(|n| n.chain.height()).max().unwrap();
+        assert!(top >= 10, "seed {seed}: only {top} heights committed");
+        for h in 1..=top {
+            let mut hashes: Vec<_> = net
+                .nodes
+                .iter()
+                .filter_map(|n| n.chain.get_block_by_height(h).map(|b| b.hash()))
+                .collect();
+            hashes.dedup();
+            assert_eq!(hashes.len(), 1, "seed {seed}: fork at height {h}");
+        }
+        // Liveness after healing: all nodes at the same tip.
+        for n in &net.nodes {
+            assert_eq!(
+                n.chain.height(),
+                top,
+                "seed {seed}: node behind after healing"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
