@@ -10,6 +10,7 @@ import '../styles/motion.css';
 import StoneEngravingOverlay from '../components/StoneEngravingOverlay.astro';
 import BoingMascot from '../components/BoingMascot.astro';
 import CollaborationBanner from '../components/CollaborationBanner.astro';
+import IncidentBanner from '../components/IncidentBanner.astro';
 
 /**
  * Default document shell: shared nav, stone engraved background + neon field, mascot, footers.
@@ -182,6 +183,7 @@ const navCurrent = {
     <BoingMascot />
     <div class="site-nav-backdrop" aria-hidden="true" tabindex="-1"></div>
     <header class="site-header">
+      <IncidentBanner />
       <CollaborationBanner />
       <div class="site-header-inner">
         <div class="site-header-bar">

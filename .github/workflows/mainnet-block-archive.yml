@@ -1,0 +1,68 @@
+# Nightly off-site archive of the mainnet beta chain: every block as JSON Lines, verified as one
+# unbroken chain and cross-checked against the public RPC tip, kept as a workflow artifact for
+# 30 days (free on public repositories). Third copy of the chain after the hot standby and Fly
+# volume snapshots; restore steps in docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §6.
+#
+# Dormant until these are set (Settings > Secrets and variables > Actions):
+#   variable MAINNET_ARCHIVE_RPC_URL   the standby's Fly origin, e.g. https://boing-mainnet-standby.fly.dev/
+#   secret   MAINNET_ORIGIN_GATE_TOKEN the same origin-gate value the gateway uses
+#   variable MAINNET_RPC_URL           (shared with the probe) for the tip cross-check
+
+name: Mainnet block archive
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "40 3 * * *"
+  pull_request:
+    paths:
+      - "scripts/mainnet-block-archive/**"
+      - ".github/workflows/mainnet-block-archive.yml"
+
+concurrency:
+  group: mainnet-block-archive
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Archive unit tests
+        run: node --test scripts/mainnet-block-archive/archive.test.mjs
+
+      - name: Dump and verify the chain
+        id: dump
+        if: ${{ vars.MAINNET_ARCHIVE_RPC_URL != '' && github.event_name != 'pull_request' }}
+        env:
+          ARCHIVE_RPC_URL: ${{ vars.MAINNET_ARCHIVE_RPC_URL }}
+          ARCHIVE_ORIGIN_GATE_TOKEN: ${{ secrets.MAINNET_ORIGIN_GATE_TOKEN }}
+          ARCHIVE_PUBLIC_RPC_URL: ${{ vars.MAINNET_RPC_URL }}
+          ARCHIVE_OUT: mainnet-blocks.jsonl
+        run: |
+          node scripts/mainnet-block-archive/archive.mjs
+          gzip -9 mainnet-blocks.jsonl
+          sha256sum mainnet-blocks.jsonl.gz | tee mainnet-blocks.jsonl.gz.sha256
+          echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the archive
+        if: ${{ steps.dump.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mainnet-blocks-${{ steps.dump.outputs.date }}
+          path: |
+            mainnet-blocks.jsonl.gz
+            mainnet-blocks.jsonl.gz.sha256
+          retention-days: 30
+          compression-level: 0

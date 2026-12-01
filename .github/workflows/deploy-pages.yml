@@ -32,6 +32,8 @@ jobs:
           # Optional: set PUBLIC_TESTNET_RPC_URL and PUBLIC_BOOTNODES in repo Settings → Secrets and variables → Actions so the faucet and testnet pages show the live endpoints.
           PUBLIC_TESTNET_RPC_URL: ${{ vars.PUBLIC_TESTNET_RPC_URL }}
           PUBLIC_BOOTNODES: ${{ vars.PUBLIC_BOOTNODES }}
+          # Set after the first mainnet block (runbook §7, T0): turns on the mainnet beta panel on /status.
+          PUBLIC_MAINNET_RPC_URL: ${{ vars.PUBLIC_MAINNET_RPC_URL }}
 
       - name: Deploy to Cloudflare Pages
         run: |

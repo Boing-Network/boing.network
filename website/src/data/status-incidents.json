@@ -1,0 +1,15 @@
+{
+  "_howto": "Post an incident by adding an entry at the top of `incidents` and pushing to main (the site redeploys in a few minutes). While status is not \"resolved\", a banner shows on every page and the incident leads /status. Add an update at the top of `updates` each time you post in the incident channel. Times are UTC ISO 8601. See docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §6.",
+  "_example": {
+    "id": "2027-01-20-halt",
+    "network": "mainnet",
+    "title": "Mainnet beta halted while we investigate a block production issue",
+    "status": "investigating",
+    "started": "2027-01-20T09:14:00Z",
+    "resolved": null,
+    "updates": [
+      { "time": "2027-01-20T09:20:00Z", "text": "We stopped the validator on purpose. Funds are not moved. Next update by 11:00 UTC." }
+    ]
+  },
+  "incidents": []
+}

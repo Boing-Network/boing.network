@@ -1,0 +1,38 @@
+---
+/**
+ * Site-wide notice while an incident or maintenance window is open.
+ * Driven by src/data/status-incidents.json; renders nothing when all incidents are resolved.
+ */
+import { activeIncidents, STATUS_LABEL } from '../config/statusIncidents';
+const open = activeIncidents();
+const top = open[0];
+---
+{top && (
+  <aside class:list={['incident-banner', top.status === 'maintenance' && 'incident-banner--maintenance']} role="status" aria-live="polite">
+    <p>
+      <strong>{STATUS_LABEL[top.status]}:</strong> {top.title}
+      {open.length > 1 && <span> (and {open.length - 1} more)</span>}
+      {' '}<a href="/status#incidents">Details and updates</a>
+    </p>
+  </aside>
+)}
+
+<style>
+  .incident-banner {
+    background: #5a1f14;
+    border-bottom: 1px solid #ff8a73;
+    color: #ffe2db;
+    padding: 0.6rem 1rem;
+    text-align: center;
+    font-size: 0.95rem;
+    position: relative;
+    z-index: 50;
+  }
+  .incident-banner--maintenance {
+    background: #4a3a0f;
+    border-bottom-color: #ffd29a;
+    color: #fff1d6;
+  }
+  .incident-banner p { margin: 0; }
+  .incident-banner a { color: inherit; text-decoration: underline; font-weight: 600; }
+</style>
