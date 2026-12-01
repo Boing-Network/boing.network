@@ -90,6 +90,14 @@ fn retention_json(r: BlobRetention) -> Value {
     }
 }
 
+/// `boing_getBlob` result for a stored blob.
+pub(crate) fn get_blob_json(m: &BlobMetaRecord, data: &[u8]) -> Value {
+    json!({
+        "meta": meta_json(m),
+        "dataHex": hex0x(data),
+    })
+}
+
 fn meta_json(m: &BlobMetaRecord) -> Value {
     json!({
         "blobId": hex0x(&m.blob_id),
@@ -171,7 +179,7 @@ fn parse_hex32(s: &str, field: &str) -> Result<[u8; 32], (i32, String)> {
     Ok(out)
 }
 
-fn parse_id_param(params: &Value) -> Result<[u8; 32], (i32, String)> {
+pub(crate) fn parse_id_param(params: &Value) -> Result<[u8; 32], (i32, String)> {
     let s = params
         .get(0)
         .and_then(|v| v.as_str())
@@ -962,10 +970,7 @@ pub fn dispatch(node: &BoingNode, method: &str, params: &Value) -> Result<Value,
             let bytes = store.get_bytes(&id).map_err(|e| (-32000, e.to_string()))?;
             match (meta, bytes) {
                 (None, None) | (None, Some(_)) | (Some(_), None) => Ok(Value::Null),
-                (Some(m), Some(data)) => Ok(json!({
-                    "meta": meta_json(&m),
-                    "dataHex": hex0x(&data),
-                })),
+                (Some(m), Some(data)) => Ok(get_blob_json(&m, &data)),
             }
         }
         "boing_getBlobDasSample" => {

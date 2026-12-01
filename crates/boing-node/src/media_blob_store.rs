@@ -295,7 +295,8 @@ impl MediaBlobStore {
         Ok(n)
     }
 
-    fn data_path(&self, id: &BlobId) -> PathBuf {
+    /// On-disk path of a blob's bytes (may not exist). Lets callers read outside the node lock.
+    pub fn data_path(&self, id: &BlobId) -> PathBuf {
         self.dir.join(format!("{}.bin", blob_id_hex(id)))
     }
 

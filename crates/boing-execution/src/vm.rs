@@ -248,6 +248,10 @@ pub struct Vm {
     /// Inventory-free Boing ↔ Base bridge (`BridgeLockToBase` / `BridgeClaimFromBase`).
     /// `None` = never admitted.
     bridge_from: Option<u64>,
+    /// This network's Boing chain id, bound into bridge claim digests and used to pick the one
+    /// paired Base chain ([`boing_primitives::bridge_paired_base_chain_id`]). Bridge txs are
+    /// rejected while it is `None`.
+    bridge_chain_id: Option<u64>,
     vm_jump_strict_from: u64,
     /// Interpreter budget of one contract call (and of all call steps of one batch). Default
     /// [`GAS_PER_CONTRACT_CALL`]; a network history may set its own (mainnet beta: 10M).
@@ -445,13 +449,19 @@ impl Vm {
         matches!(self.liveness_slash_from, Some(h) if height >= h)
     }
 
-    /// Activation height of the Boing ↔ Base bridge. `None` = never.
-    pub fn set_bridge_from(&mut self, from: Option<u64>) {
+    /// Activation height of the Boing ↔ Base bridge (`None` = never) and this network's chain id
+    /// (required while the bridge is on; see [`Self::bridge_chain_id`]).
+    pub fn set_bridge(&mut self, from: Option<u64>, boing_chain_id: Option<u64>) {
         self.bridge_from = from;
+        self.bridge_chain_id = boing_chain_id;
     }
 
     pub fn bridge_from(&self) -> Option<u64> {
         self.bridge_from
+    }
+
+    pub fn bridge_chain_id(&self) -> Option<u64> {
+        self.bridge_chain_id
     }
 
     pub fn bridge_active(&self, height: u64) -> bool {
@@ -586,6 +596,7 @@ impl Vm {
             liveness_slash_from: None,
             consensus_v2_from: None,
             bridge_from: None,
+            bridge_chain_id: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -614,6 +625,7 @@ impl Vm {
             liveness_slash_from: None,
             consensus_v2_from: None,
             bridge_from: None,
+            bridge_chain_id: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -645,6 +657,7 @@ impl Vm {
             liveness_slash_from: None,
             consensus_v2_from: None,
             bridge_from: None,
+            bridge_chain_id: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -2059,11 +2072,11 @@ impl Vm {
         if amount == 0 {
             return Err(VmError::MediaBlob("bridge lock amount must be > 0".into()));
         }
-        if dest_chain_id != boing_primitives::BASE_SEPOLIA_CHAIN_ID
-            && dest_chain_id != boing_primitives::BASE_MAINNET_CHAIN_ID
-        {
+        let boing_chain_id = self.require_bridge_chain_id()?;
+        if dest_chain_id != boing_primitives::bridge_paired_base_chain_id(boing_chain_id) {
             return Err(VmError::MediaBlob(format!(
-                "unsupported bridge destination chain {dest_chain_id}"
+                "unsupported bridge destination chain {dest_chain_id} (Boing chain {boing_chain_id} pairs with {})",
+                boing_primitives::bridge_paired_base_chain_id(boing_chain_id)
             )));
         }
         if dest_recipient == [0u8; 20] {
@@ -2113,6 +2126,12 @@ impl Vm {
         })
     }
 
+    fn require_bridge_chain_id(&self) -> Result<u64, VmError> {
+        self.bridge_chain_id.ok_or_else(|| {
+            VmError::MediaBlob("bridge chain id not configured (set BOING_CHAIN_ID)".into())
+        })
+    }
+
     /// Unlock escrowed BOING after Base burn + stake-weighted attestations.
     #[allow(clippy::too_many_arguments)]
     fn execute_bridge_claim_from_base(
@@ -2138,15 +2157,16 @@ impl Vm {
         if amount == 0 {
             return Err(VmError::MediaBlob("bridge claim amount must be > 0".into()));
         }
-        if source_chain_id != boing_primitives::BASE_SEPOLIA_CHAIN_ID
-            && source_chain_id != boing_primitives::BASE_MAINNET_CHAIN_ID
-        {
+        let boing_chain_id = self.require_bridge_chain_id()?;
+        if source_chain_id != boing_primitives::bridge_paired_base_chain_id(boing_chain_id) {
             return Err(VmError::MediaBlob(format!(
-                "unsupported bridge source chain {source_chain_id}"
+                "unsupported bridge source chain {source_chain_id} (Boing chain {boing_chain_id} pairs with {})",
+                boing_primitives::bridge_paired_base_chain_id(boing_chain_id)
             )));
         }
 
         let expected = boing_primitives::bridge_burn_signable_hash(
+            boing_chain_id,
             source_chain_id,
             &burn_id,
             burn_nonce,
@@ -6389,5 +6409,176 @@ mod governance_consensus_tx_tests {
         );
         let _ = UNIX_EPOCH + Duration::from_secs(12);
         assert_ne!(root1, state.state_root());
+    }
+}
+
+#[cfg(test)]
+mod bridge_tests {
+    use super::*;
+    use boing_primitives::{
+        bridge_burn_signable_hash, bridge_escrow_account, bridge_fee_split, AccessList, Account,
+        BridgeAttestation, BridgeAttestationEvidence, BASE_MAINNET_CHAIN_ID, BASE_SEPOLIA_CHAIN_ID,
+    };
+    use ed25519_dalek::SigningKey;
+
+    const USER: AccountId = AccountId([0x11; 32]);
+    const RECIPIENT: AccountId = AccountId([0x22; 32]);
+
+    fn ctx(h: u64) -> VmExecutionContext {
+        VmExecutionContext {
+            block_height: h,
+            block_timestamp: 0,
+            native_value: false,
+            vm_hardening: false,
+            blake3_opcode: false,
+            jump_strict: true,
+            qa_canonical: false,
+        }
+    }
+
+    fn validator() -> SigningKey {
+        SigningKey::from_bytes(&[5u8; 32])
+    }
+
+    /// One validator holding all stake, a funded user, and `locked` BOING already in escrow.
+    fn setup(locked: u128) -> StateStore {
+        let mut st = StateStore::new();
+        let v = AccountId(validator().verifying_key().to_bytes());
+        for (id, balance, stake) in [(USER, 1_000_000u128, 0u128), (v, 0, 1_000)] {
+            st.insert(Account {
+                id,
+                state: AccountState {
+                    balance,
+                    stake,
+                    ..Default::default()
+                },
+            });
+        }
+        st.insert(Account {
+            id: bridge_escrow_account(),
+            state: AccountState {
+                balance: locked,
+                ..Default::default()
+            },
+        });
+        st
+    }
+
+    fn vm(chain: Option<u64>) -> Vm {
+        let mut vm = Vm::new();
+        vm.set_bridge(Some(1), chain);
+        vm
+    }
+
+    fn lock(nonce: u64, dest_chain_id: u64) -> Transaction {
+        Transaction {
+            nonce,
+            sender: USER,
+            payload: TransactionPayload::BridgeLockToBase {
+                amount: 10_000,
+                dest_chain_id,
+                dest_recipient: [0xab; 20],
+            },
+            access_list: AccessList::new(vec![USER], vec![USER]),
+        }
+    }
+
+    /// A claim whose evidence is signed by the (sole) validator for `signed_for_chain`.
+    fn claim(nonce: u64, signed_for_chain: u64, source_chain_id: u64) -> Transaction {
+        let burn_id = [0x33; 32];
+        let digest = bridge_burn_signable_hash(
+            signed_for_chain,
+            source_chain_id,
+            &burn_id,
+            1,
+            &RECIPIENT,
+            500,
+        );
+        Transaction {
+            nonce,
+            sender: USER,
+            payload: TransactionPayload::BridgeClaimFromBase {
+                amount: 500,
+                source_chain_id,
+                burn_id,
+                burn_nonce: 1,
+                recipient: RECIPIENT,
+                evidence: BridgeAttestationEvidence {
+                    digest,
+                    attestations: vec![BridgeAttestation::sign(&digest, &validator())],
+                },
+            },
+            access_list: AccessList::new(vec![USER], vec![USER]),
+        }
+    }
+
+    #[test]
+    fn lock_only_to_the_paired_base_chain() {
+        let mut st = setup(0);
+        let testnet = vm(Some(6913));
+        assert!(testnet
+            .execute_with_context(&lock(0, BASE_MAINNET_CHAIN_ID), &mut st, ctx(5))
+            .is_err());
+        testnet
+            .execute_with_context(&lock(0, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .unwrap();
+        let (net, _) = bridge_fee_split(10_000);
+        assert_eq!(st.get(&bridge_escrow_account()).unwrap().balance, net);
+
+        let mainnet = vm(Some(6914));
+        assert!(mainnet
+            .execute_with_context(&lock(1, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .is_err());
+        mainnet
+            .execute_with_context(&lock(1, BASE_MAINNET_CHAIN_ID), &mut st, ctx(5))
+            .unwrap();
+    }
+
+    #[test]
+    fn bridge_without_chain_id_rejects_everything() {
+        let mut st = setup(1_000);
+        let off = vm(None);
+        assert!(off
+            .execute_with_context(&lock(0, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .is_err());
+        assert!(off
+            .execute_with_context(&claim(0, 6913, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .is_err());
+    }
+
+    #[test]
+    fn claim_is_bound_to_the_boing_chain_and_paired_base_chain() {
+        // Testnet claim pays out once.
+        let mut st = setup(1_000);
+        let testnet = vm(Some(6913));
+        testnet
+            .execute_with_context(&claim(0, 6913, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .unwrap();
+        assert_eq!(st.get(&RECIPIENT).unwrap().balance, 500);
+        assert!(
+            testnet
+                .execute_with_context(&claim(1, 6913, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+                .is_err(),
+            "claim consumed"
+        );
+
+        // The same validator's testnet (Base Sepolia) attestation can't unlock mainnet escrow:
+        // Base Sepolia is not mainnet's paired chain, and the digest names chain 6913.
+        let mut main_st = setup(1_000);
+        let mainnet = vm(Some(6914));
+        assert!(mainnet
+            .execute_with_context(&claim(0, 6913, BASE_SEPOLIA_CHAIN_ID), &mut main_st, ctx(5))
+            .is_err());
+        assert!(
+            mainnet
+                .execute_with_context(&claim(0, 6913, BASE_MAINNET_CHAIN_ID), &mut main_st, ctx(5))
+                .is_err(),
+            "digest signed for another Boing chain"
+        );
+        assert!(main_st.get(&RECIPIENT).is_none());
+        mainnet
+            .execute_with_context(&claim(0, 6914, BASE_MAINNET_CHAIN_ID), &mut main_st, ctx(5))
+            .unwrap();
+        assert_eq!(main_st.get(&RECIPIENT).unwrap().balance, 500);
     }
 }

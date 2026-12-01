@@ -51,6 +51,14 @@ impl IpRateLimiter {
 
     /// Returns `true` when the request is allowed for `ip`.
     pub fn check(&self, ip: IpAddr) -> bool {
+        self.check_n(ip, 1)
+    }
+
+    /// Charges `n` requests (e.g. every call of a JSON-RPC batch) to `ip`'s bucket; `true` when
+    /// all `n` fit. A refused charge takes nothing. The charge is capped at the burst size, so any
+    /// batch the server accepts can still pass with a full bucket.
+    pub fn check_n(&self, ip: IpAddr, n: u32) -> bool {
+        let cost = f64::from(n.max(1)).min(self.burst);
         let mut map = match self.inner.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
@@ -60,19 +68,34 @@ impl IpRateLimiter {
         if map.len() > 10_000 {
             map.retain(|_, b| now.duration_since(b.last) < Duration::from_secs(120));
         }
-        let bucket = map.entry(ip).or_insert(TokenBucket {
+        let bucket = map.entry(rate_limit_bucket(ip)).or_insert(TokenBucket {
             tokens: self.burst,
             last: now,
         });
         let elapsed = now.duration_since(bucket.last).as_secs_f64();
         bucket.last = now;
         bucket.tokens = (bucket.tokens + elapsed * self.requests_per_sec).min(self.burst);
-        if bucket.tokens >= 1.0 {
-            bucket.tokens -= 1.0;
+        if bucket.tokens >= cost {
+            bucket.tokens -= cost;
             true
         } else {
             false
         }
+    }
+}
+
+/// Bucket key: IPv4 as is; IPv6 by its **/64** prefix (one subscriber usually holds a whole /64, so
+/// per-address buckets let a single client rotate addresses past the limit). IPv4-mapped IPv6 maps
+/// back to IPv4.
+fn rate_limit_bucket(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(std::net::Ipv6Addr::from(
+                u128::from(v6) & !((1u128 << 64) - 1),
+            )),
+        },
     }
 }
 
@@ -141,6 +164,22 @@ mod tests {
         }
         assert!(blocked_a, "peer A should eventually be rate-limited");
         assert!(lim.check(b), "peer B must keep its own bucket");
+    }
+
+    #[test]
+    fn ipv6_shares_a_bucket_per_64_and_batches_cost_per_call() {
+        let lim = IpRateLimiter::new(5); // burst 10
+        let a: IpAddr = "2001:db8:1:2::1".parse().unwrap();
+        let a2: IpAddr = "2001:db8:1:2:ffff::9".parse().unwrap();
+        let other: IpAddr = "2001:db8:1:3::1".parse().unwrap();
+        assert!(lim.check_n(a, 8));
+        assert!(!lim.check_n(a2, 8), "same /64 shares the bucket");
+        assert!(lim.check_n(a2, 2));
+        assert!(!lim.check(a));
+        assert!(lim.check_n(other, 10), "another /64 has its own bucket");
+        let mapped: IpAddr = "::ffff:1.2.3.4".parse().unwrap();
+        assert!(lim.check_n(mapped, 10));
+        assert!(!lim.check(IpAddr::V4(Ipv4Addr::new(1, 2, 3, 4))));
     }
 
     #[test]

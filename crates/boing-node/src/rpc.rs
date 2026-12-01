@@ -355,9 +355,29 @@ struct MediaBlobDownloadQuery {
 /// download is private-by-default (proof or operator secret required).
 async fn http_media_blob_download(
     State(state): State<RpcState>,
+    connect: Option<ConnectInfo<SocketAddr>>,
     Query(query): Query<MediaBlobDownloadQuery>,
     headers: HeaderMap,
 ) -> Response {
+    // Same per-IP budget as JSON-RPC: a download is at least as expensive as a call.
+    if let Some(ref limiter) = state.rate_limiter {
+        let ip = client_ip_from_headers_or_connect(&headers, connect.as_ref());
+        if !limiter.check(ip) {
+            state
+                .rpc_metrics
+                .rate_limited
+                .fetch_add(1, Ordering::Relaxed);
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                [
+                    (CONTENT_TYPE, "application/json"),
+                    (axum::http::header::RETRY_AFTER, "1"),
+                ],
+                r#"{"error":"rate limit exceeded"}"#,
+            )
+                .into_response();
+        }
+    }
     let Some(raw_id) = query.id.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
         return (
             StatusCode::BAD_REQUEST,
@@ -376,29 +396,41 @@ async fn http_media_blob_download(
             .into_response();
     };
 
-    let n = state.node.read().await;
-    let tip = n.chain.height();
-    let Some(store) = n.media_blob_store() else {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            [(CONTENT_TYPE, "application/json")],
-            r#"{"error":"media blob store unavailable (no data dir)"}"#,
-        )
-            .into_response();
+    // Auth and lookups under the node lock; the (up to 16 MiB) file read happens after it is
+    // released, so slow or many downloads can't hold off block import / production.
+    let (meta, path) = {
+        let n = state.node.read().await;
+        let tip = n.chain.height();
+        let Some(store) = n.media_blob_store() else {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(CONTENT_TYPE, "application/json")],
+                r#"{"error":"media blob store unavailable (no data dir)"}"#,
+            )
+                .into_response();
+        };
+
+        if !state.blob_download_authorized_for(&headers, &id, tip, store) {
+            return (
+                StatusCode::UNAUTHORIZED,
+                [(CONTENT_TYPE, "application/json")],
+                r#"{"error":"blob download authentication required","hint":"operator/download token, or Phase 34 proof headers X-Boing-Blob-Downloader / Expires / Nonce / Signature (publisher or ACL grantee)"}"#,
+            )
+                .into_response();
+        }
+        (store.get_meta(&id), store.data_path(&id))
     };
 
-    if !state.blob_download_authorized_for(&headers, &id, tip, store) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            [(CONTENT_TYPE, "application/json")],
-            r#"{"error":"blob download authentication required","hint":"operator/download token, or Phase 34 proof headers X-Boing-Blob-Downloader / Expires / Nonce / Signature (publisher or ACL grantee)"}"#,
-        )
-            .into_response();
-    }
-
-    let meta = store.get_meta(&id);
-    let bytes = match store.get_bytes(&id) {
-        Ok(b) => b,
+    let data = match tokio::fs::read(&path).await {
+        Ok(d) => d,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return (
+                StatusCode::NOT_FOUND,
+                [(CONTENT_TYPE, "application/json")],
+                r#"{"error":"blob not found"}"#,
+            )
+                .into_response();
+        }
         Err(e) => {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -407,15 +439,6 @@ async fn http_media_blob_download(
             )
                 .into_response();
         }
-    };
-
-    let Some(data) = bytes else {
-        return (
-            StatusCode::NOT_FOUND,
-            [(CONTENT_TYPE, "application/json")],
-            r#"{"error":"blob not found"}"#,
-        )
-            .into_response();
     };
 
     let content_type = meta
@@ -431,6 +454,9 @@ async fn http_media_blob_download(
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, content_type)
         .header(CONTENT_DISPOSITION, disposition)
+        // The content type is publisher-chosen: never let a browser sniff or run it on this origin.
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", "sandbox; default-src 'none'")
         .header("x-boing-blob-id", id_hex)
         .header("x-boing-blob-size", data.len().to_string());
     if let Some(m) = &meta {
@@ -441,6 +467,33 @@ async fn http_media_blob_download(
     }
     res.body(Body::from(data))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// `boing_getBlob` with the blob file read (and hex-encoded) outside the node lock: a 16 MiB blob is
+/// a 32 MiB JSON string, and holding the read lock for that would stall block import.
+async fn get_blob_off_node_lock(
+    node: &Arc<RwLock<BoingNode>>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, (i32, String)> {
+    let id = crate::media_blobs_rpc::parse_id_param(params)?;
+    let (meta, path) = {
+        let n = node.read().await;
+        let store = n
+            .media_blob_store()
+            .ok_or((-32000, "media blob store unavailable (no data dir)".into()))?;
+        (store.get_meta(&id), store.data_path(&id))
+    };
+    let Some(meta) = meta else {
+        return Ok(serde_json::Value::Null);
+    };
+    let data = match tokio::fs::read(&path).await {
+        Ok(d) => d,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(serde_json::Value::Null),
+        Err(e) => return Err((-32000, e.to_string())),
+    };
+    tokio::task::spawn_blocking(move || crate::media_blobs_rpc::get_blob_json(&meta, &data))
+        .await
+        .map_err(|e| (-32000, e.to_string()))
 }
 
 /// Fails closed: with no configured token every operator call is rejected.
@@ -2706,9 +2759,9 @@ async fn handle_rpc(
         .get(HeaderName::from_static("x-request-id"))
         .and_then(|v| v.to_str().ok());
 
+    let client_ip = client_ip_from_headers_or_connect(&headers, connect.as_ref());
     if let Some(ref limiter) = state.rate_limiter {
-        let ip = client_ip_from_headers_or_connect(&headers, connect.as_ref());
-        if !limiter.check(ip) {
+        if !limiter.check(client_ip) {
             state
                 .rpc_metrics
                 .rate_limited
@@ -2761,6 +2814,26 @@ async fn handle_rpc(
             }
             if items.is_empty() {
                 return (StatusCode::OK, Json(Vec::<JsonRpcResponse>::new())).into_response();
+            }
+            // Every call of a batch costs one token (the first was charged above), so a batch
+            // can't multiply a client's request rate by `BOING_RPC_MAX_BATCH`.
+            if let Some(ref limiter) = state.rate_limiter {
+                let extra = u32::try_from(items.len() - 1).unwrap_or(u32::MAX);
+                if extra > 0 && !limiter.check_n(client_ip, extra) {
+                    state
+                        .rpc_metrics
+                        .rate_limited
+                        .fetch_add(1, Ordering::Relaxed);
+                    return respond_jsonrpc_rate_limited(
+                        "jsonrpc",
+                        rpc_error(
+                            None,
+                            -32016,
+                            "Rate limit exceeded (each batch call counts). Try again later.".into(),
+                        ),
+                        hdr_request_id,
+                    );
+                }
             }
             let mut out: Vec<JsonRpcResponse> = Vec::with_capacity(items.len());
             for item in items {
@@ -4358,6 +4431,13 @@ async fn dispatch_jsonrpc_request(
                         ),
                     );
                 }
+                if req.method == "boing_getBlob" {
+                    drop(n);
+                    return match get_blob_off_node_lock(node, &params).await {
+                        Ok(v) => (StatusCode::OK, rpc_ok(id, v)),
+                        Err((code, msg)) => (StatusCode::OK, rpc_error(id, code, msg)),
+                    };
+                }
                 match n.media_blobs_rpc(req.method.as_str(), &params) {
                     Ok(v) => return (StatusCode::OK, rpc_ok(id, v)),
                     Err((code, msg)) => return (StatusCode::OK, rpc_error(id, code, msg)),
@@ -4367,6 +4447,12 @@ async fn dispatch_jsonrpc_request(
                 .params
                 .clone()
                 .unwrap_or(serde_json::Value::Array(vec![]));
+            if req.method == "boing_getBlob" {
+                return match get_blob_off_node_lock(node, &params).await {
+                    Ok(v) => (StatusCode::OK, rpc_ok(id, v)),
+                    Err((code, msg)) => (StatusCode::OK, rpc_error(id, code, msg)),
+                };
+            }
             let n = node.read().await;
             match n.media_blobs_rpc(req.method.as_str(), &params) {
                 Ok(v) => rpc_ok(id, v),
