@@ -1,0 +1,151 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+/*
+ * Terms of use for boing.network. Factual statements (testnet status, mainnet beta limits, Passport wording)
+ * must match docs/MAINNET-BETA-LAUNCH-RUNBOOK.md and components/IncentivizedTestnetNotice.astro.
+ * Bump LAST_UPDATED on any change.
+ */
+const LAST_UPDATED = '1 December 2026';
+const CONTACT_EMAIL = 'nico.builds@boing.network';
+---
+
+<Layout
+  title="Terms of Use"
+  description="The terms for using the Boing Network website, testnet portal, faucet, public RPC and network software."
+  canonical="/terms"
+>
+  <article class="page-wrap-full legal-page">
+    <header class="page-hero-full">
+      <div class="page-wrap-inner">
+        <h1><span class="fx-shimmer">Terms of Use</span></h1>
+        <p class="lead">Last updated: {LAST_UPDATED}</p>
+      </div>
+    </header>
+    <div class="page-wrap-inner legal-content">
+      <section class="section">
+        <p>
+          These terms apply to your use of <strong>boing.network</strong> (including the testnet portal, Testnet Passport
+          and faucet), <strong>docs.boing.network</strong>, the public RPC endpoints run by the Boing Network team ("we",
+          "us"), and the node software and downloads we publish. By using them, you agree to these terms. If you do not
+          agree, please do not use them.
+        </p>
+        <p>
+          Boing Express, Boing Finance and Boing Observer have their own terms; for example, see the
+          <a href="https://boing.express/terms" target="_blank" rel="noopener">Boing Express terms</a>.
+          How we handle information is described in our <a href="/privacy">Privacy Policy</a>.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>1. Testnet</h2>
+        <ul>
+          <li>The public testnet is for testing. Testnet BOING has no monetary value and cannot be exchanged for mainnet BOING.</li>
+          <li>The testnet may be paused, reset or changed at any time, and its history may be lost.</li>
+          <li>
+            Testnet Passport records verified quests, building and validator activity, which <strong>may be considered</strong>
+            for a future program. It is <strong>not</strong> a promise of tokens, an airdrop or a mainnet BOING claim.
+            Passport rules are public and versioned.
+          </li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <h2>2. Mainnet beta</h2>
+        <p>Mainnet is not live yet. When the mainnet beta launches:</p>
+        <ul>
+          <li>The network has not had an external security audit. It has had an internal review, and it runs with published limits.</li>
+          <li>One validator, run by the Boing Network team, produces blocks.</li>
+          <li>We may halt block production in an emergency. Halting stops new blocks; it does not move anyone's funds.</li>
+          <li>Limits may change through new software releases, which we will announce.</li>
+        </ul>
+        <p>Use the mainnet beta only with amounts you can afford to lose.</p>
+      </section>
+
+      <section class="section">
+        <h2>3. Your keys and transactions</h2>
+        <ul>
+          <li>We never hold your private keys or your funds. You are responsible for keeping your keys and passwords safe. If you lose them, we cannot recover your account.</li>
+          <li>Blockchain transactions cannot be reversed. Check addresses and amounts before you sign.</li>
+          <li>Everything you do on chain is public and permanent.</li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <h2>4. Fair use</h2>
+        <p>You agree not to:</p>
+        <ul>
+          <li>break the law using our services, or use them to harm other people;</li>
+          <li>overload, attack or work around the limits of the website, faucet or public RPC, including scripted faucet farming;</li>
+          <li>create fake accounts or activity to gain Passport credit;</li>
+          <li>exploit a security problem instead of reporting it.</li>
+        </ul>
+        <p>
+          We may rate-limit or block traffic, and suspend portal accounts or remove Passport credit, when these rules are
+          broken.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>5. Reporting security problems</h2>
+        <p>
+          Please report vulnerabilities privately through GitHub Security Advisories on the
+          <a href="https://github.com/Boing-Network/boing.network" target="_blank" rel="noopener">boing.network repository</a>,
+          or by email to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Do not disclose them publicly until they are fixed.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>6. No financial advice</h2>
+        <p>
+          Nothing on our sites is financial, investment, tax or legal advice. Digital assets are risky and may lose all
+          their value. Get independent advice before making financial decisions.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>7. Provided "as is"</h2>
+        <p>
+          Our sites, services and software are provided "as is" and "as available", without warranties of any kind. We do
+          not guarantee that they will be available, error-free or secure, or that anything shown (such as balances or
+          status) is accurate.
+        </p>
+        <p>
+          To the maximum extent the law allows, we are not liable for any indirect or consequential loss, or for any loss
+          of funds, data or profits, arising from your use of them. Some places do not allow these limits; there, our
+          liability is limited as far as the law allows.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>8. Third-party services</h2>
+        <p>
+          Our sites link to and rely on other services, such as Discord, GitHub, Cloudflare and Fly.io. Their own terms and
+          policies apply, and we are not responsible for them.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>9. Changes and ending use</h2>
+        <p>
+          We may change these terms. When we do, we update the date at the top, and every past version stays visible in the
+          public <a href="https://github.com/Boing-Network/boing.network" target="_blank" rel="noopener">repository history</a>.
+          Continuing to use our services after a change means you accept the new terms. You can stop using our services at
+          any time, and we may stop offering any of them.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>10. Contact</h2>
+        <p>Questions about these terms: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+      </section>
+    </div>
+  </article>
+</Layout>
+
+<style>
+  .legal-content { max-width: 52rem; }
+  .legal-content ul { padding-left: 1.25rem; list-style: disc; }
+  .legal-content li { margin: 0.35rem 0; }
+  .legal-content p { margin: 0.6rem 0; }
+</style>

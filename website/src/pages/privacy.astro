@@ -1,0 +1,205 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+/*
+ * Privacy policy for boing.network. Every statement here describes what the code in this repo does
+ * (website/, website/functions/, workers/public-rpc-gateway/, workers/credibility-indexer/).
+ * If you change what is collected, stored or shared, update this page in the same PR and bump LAST_UPDATED.
+ */
+const LAST_UPDATED = '1 December 2026';
+const CONTACT_EMAIL = 'nico.builds@boing.network';
+---
+
+<Layout
+  title="Privacy Policy"
+  description="What the Boing Network website, testnet portal, faucet and public RPC collect, why, who else sees it, and how to ask for it to be deleted."
+  canonical="/privacy"
+>
+  <article class="page-wrap-full legal-page">
+    <header class="page-hero-full">
+      <div class="page-wrap-inner">
+        <h1><span class="fx-shimmer">Privacy Policy</span></h1>
+        <p class="lead">Last updated: {LAST_UPDATED}</p>
+      </div>
+    </header>
+    <div class="page-wrap-inner legal-content">
+      <section class="section">
+        <p>
+          This policy explains what information the Boing Network team ("we", "us") handles when you use
+          <strong>boing.network</strong> (including the testnet portal and Testnet Passport under
+          <code>/testnet</code> and the faucet), <strong>docs.boing.network</strong>, and the public RPC endpoints
+          <strong>testnet-rpc.boing.network</strong> and, once mainnet is live, <strong>rpc.boing.network</strong>.
+        </p>
+        <p>
+          Boing Express, Boing Finance and Boing Observer are separate sites with their own policies; for example, see the
+          <a href="https://boing.express/privacy" target="_blank" rel="noopener">Boing Express privacy policy</a>.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>The short version</h2>
+        <ul>
+          <li>You can read this site without an account. The site's code includes no analytics, advertising or cross-site tracking scripts.</li>
+          <li>We do not sell or rent your information.</li>
+          <li>If you register for the testnet portal, we store the details you give us. Everything except your account address is optional.</li>
+          <li>Anything you do on a Boing blockchain is public, and it cannot be deleted by us or anyone else.</li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <h2>1. Browsing the website</h2>
+        <p>
+          The website is hosted on Cloudflare. Like any web host, Cloudflare receives your IP address and standard
+          request details (such as your browser type and the page requested) in order to serve and protect the site.
+        </p>
+        <p>Some pages load content from other services, which receive your IP address when your browser contacts them:</p>
+        <ul>
+          <li><strong>Google Fonts</strong> (fonts.googleapis.com, fonts.gstatic.com) for the site's typeface.</li>
+          <li><strong>GitHub</strong> (api.github.com) on the Downloads page, to list the latest releases.</li>
+        </ul>
+        <p>
+          The site does not set cookies, with one exception: when you link a Discord account (section 3), a short-lived
+          security cookie is set for the sign-in round trip and cleared when it ends.
+        </p>
+        <p>
+          The site saves a few small items in your browser's local storage: your testnet portal session (your account
+          address, role and tracks) and the last account address you used, plus a session-only flag when you dismiss
+          a notice. These stay on your device. Signing out removes the portal session; clearing your browser's site data
+          removes all of them.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>2. Testnet portal registration</h2>
+        <p>When you register for the testnet portal, we store in our database (Cloudflare D1):</p>
+        <ul>
+          <li>your Boing account address (required) and the role or tracks you choose;</li>
+          <li>optionally, your email address, Discord handle, GitHub username and node address (a node address can include your server's IP address);</li>
+          <li>optionally, a password. We store only a salted scrypt hash of it, never the password itself.</li>
+        </ul>
+        <p>
+          When you submit a quest, we store the quest, your account address, the time, and any proof you enter
+          (up to 512 characters, such as a transaction id or a short answer).
+        </p>
+        <p>
+          To protect the portal from abuse, its sign-in, account, Passport check, quest and Discord-link endpoints record your
+          IP address together with the endpoint name and the time of the request. Older records for an IP address
+          are deleted the next time that address uses the same endpoint. We do not yet run a scheduled clean-up, so
+          some records can remain longer.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>3. Testnet Passport and Discord linking</h2>
+        <p>
+          Testnet Passport scores are worked out from public testnet activity linked to your account address
+          (transactions, deployments, faucet use, active days) and, for validators, uptime samples taken from the network.
+        </p>
+        <p>
+          If you choose to link Discord, we ask Discord only for the <code>identify</code> permission. We store your
+          Discord user id and username, whether you are in the Boing Discord server, and which roles our bot has given
+          you. You can unlink at any time from the Passport page.
+        </p>
+        <p><strong>What is public.</strong> Anyone can look up a Passport profile by account address. It shows:</p>
+        <ul>
+          <li>your role, tracks, activity counts, badges, tiers and quest status;</li>
+          <li>whether Discord is linked, with the username partly masked.</li>
+        </ul>
+        <p>
+          Leaderboards and a weekly snapshot (account address, track, tier and score) are also public. Your email,
+          GitHub username, node address and password hash are never published.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>4. Faucet and public RPC</h2>
+        <p>
+          Requests to the public RPC, including faucet requests, pass through a Cloudflare Worker before reaching our
+          nodes, which run on Fly.io. Requests contain whatever you send, such as account addresses and signed
+          transactions.
+        </p>
+        <ul>
+          <li>The Worker applies rate limits per IP address.</li>
+          <li>To enforce faucet limits, it keeps SHA-256 hashes of your IP address and account address in Cloudflare's cache for up to 24 hours.</li>
+          <li>Cloudflare's logging is turned on for this Worker. Cloudflare keeps those logs for a limited period under its own policies.</li>
+          <li>Fly.io may keep standard server logs for our nodes.</li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <h2>5. Blockchain data is public and permanent</h2>
+        <p>
+          Transactions, account addresses, balances and contract data on the Boing testnet and mainnet are visible to
+          anyone, for example through RPC or block explorers. We cannot edit or delete them. Testnet history may be
+          reset during development. Mainnet history is intended to be permanent.
+        </p>
+        <p>Do not put personal information in transactions, contract data or token names.</p>
+      </section>
+
+      <section class="section">
+        <h2>6. Who else handles your information</h2>
+        <ul>
+          <li><strong>Cloudflare</strong> hosts the website, its database and the RPC gateway.</li>
+          <li><strong>Fly.io</strong> hosts our blockchain nodes.</li>
+          <li><strong>Discord</strong>, if you link your account.</li>
+          <li><strong>Google Fonts</strong> and <strong>GitHub</strong>, as described in section 1.</li>
+        </ul>
+        <p>
+          We do not sell or rent your information, and we do not share it with advertisers. We may disclose information
+          if the law requires us to.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>7. How long we keep it</h2>
+        <ul>
+          <li>Portal registrations, quest submissions and Passport data: while the testnet portal runs, or until you ask us to delete them.</li>
+          <li>Discord link: until you unlink it or ask us to delete it.</li>
+          <li>Faucet hashes: up to 24 hours.</li>
+          <li>Portal IP records: as described in section 2.</li>
+          <li>Blockchain data: permanently, outside our control.</li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <h2>8. Your choices</h2>
+        <ul>
+          <li>Leave the optional registration fields blank, or skip registering.</li>
+          <li>Unlink Discord from the Passport page.</li>
+          <li>Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from any address to ask what we hold about your account address, or to correct or delete it.</li>
+        </ul>
+        <p>Deleting your registration does not remove your public on-chain activity.</p>
+      </section>
+
+      <section class="section">
+        <h2>9. Security</h2>
+        <p>
+          The site is served over HTTPS, passwords are stored only as salted hashes, and faucet records use hashes
+          rather than raw IP addresses. No system is perfectly secure. If you find a security problem, please tell us
+          privately at the address below rather than in public.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>10. Changes to this policy</h2>
+        <p>
+          When this policy changes, we update the date at the top. The site's source code is public, so every past
+          version of this page can be seen in the
+          <a href="https://github.com/Boing-Network/boing.network" target="_blank" rel="noopener">boing.network repository</a> history.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>11. Contact</h2>
+        <p>Questions or requests: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. See also the <a href="/terms">Terms of Use</a>.</p>
+      </section>
+    </div>
+  </article>
+</Layout>
+
+<style>
+  .legal-content { max-width: 52rem; }
+  .legal-content ul { padding-left: 1.25rem; list-style: disc; }
+  .legal-content li { margin: 0.35rem 0; }
+  .legal-content p { margin: 0.6rem 0; }
+</style>
