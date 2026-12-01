@@ -8,6 +8,7 @@ import Layout from '../layouts/Layout.astro';
 const REPO = 'https://github.com/Boing-Network/boing.network';
 const REPORT_URL = `${REPO}/security/advisories/new`;
 const LEDGER_URL = `${REPO}/blob/main/docs/BUG-BOUNTY-AWARDS.md`;
+const VESTING_DOC_URL = `${REPO}/blob/main/docs/BOING-NATIVE-VESTING.md`;
 ---
 
 <Layout
@@ -43,16 +44,19 @@ const LEDGER_URL = `${REPO}/blob/main/docs/BUG-BOUNTY-AWARDS.md`;
             <tr><th>Severity</th><th>Examples</th><th>Reward, up to</th><th>How it is paid</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>Critical</strong></td><td>Breaking consensus safety, non-deterministic VM execution, stealing funds from a v12 DEX pool, bypassing signature checks</td><td>500,000 BOING</td><td>36 monthly payments</td></tr>
-            <tr><td><strong>High</strong></td><td>Halting the chain from a single peer, getting an honest validator slashed</td><td>100,000 BOING</td><td>36 monthly payments</td></tr>
+            <tr><td><strong>Critical</strong></td><td>Breaking consensus safety, non-deterministic VM execution, stealing funds from a v12 DEX pool, bypassing signature checks</td><td>500,000 BOING</td><td>Locked on chain, unlocks over 36 months</td></tr>
+            <tr><td><strong>High</strong></td><td>Halting the chain from a single peer, getting an honest validator slashed</td><td>100,000 BOING</td><td>Locked on chain, unlocks over 36 months</td></tr>
             <tr><td><strong>Medium</strong></td><td>RPC or mempool denial of service beyond published limits, extracting fees, spoofing indexer data</td><td>20,000 BOING</td><td>In full when the fix ships</td></tr>
             <tr><td><strong>Low / informational</strong></td><td>Minor issues with a real but small security impact</td><td>2,000 BOING</td><td>In full when the fix ships</td></tr>
           </tbody>
         </table>
         <p>
-          Critical and High rewards are paid monthly over 36 months, starting on the award date. Medium and Low are paid
-          in full when the fix ships. Rewards are paid in BOING. BOING has no market price yet, so we quote rewards in
-          BOING, not dollars.
+          Critical and High rewards are locked on chain when we make the award, in a vesting schedule for your account.
+          One 36th of the reward unlocks on the award date and one more each month after that, until all of it has
+          unlocked after 35 months. Once the schedule exists, nobody can cancel or change it, including us. You collect
+          what has unlocked whenever you like by sending a claim transaction from your account (for example
+          <code>boing vesting claim</code> with the Boing CLI). Medium and Low rewards are paid in full when the fix ships.
+          Rewards are paid in BOING. BOING has no market price yet, so we quote rewards in BOING, not dollars.
         </p>
         <p>
           Rewards come from the <code>community_bug_bounty</code> account created at mainnet genesis (3% of the genesis
@@ -83,10 +87,12 @@ const LEDGER_URL = `${REPO}/blob/main/docs/BUG-BOUNTY-AWARDS.md`;
       <section class="section">
         <h2>Public record</h2>
         <p>
-          Every award and every monthly payment is listed in the public
-          <a href={LEDGER_URL} target="_blank" rel="noopener">bug bounty ledger</a>, so anyone can check the payments
-          on chain. The chain has no built-in vesting yet, so the monthly schedule is kept by the team and shown in that
-          ledger.
+          Every award is listed in the public
+          <a href={LEDGER_URL} target="_blank" rel="noopener">bug bounty ledger</a>. For Critical and High awards the
+          ledger gives the on-chain vesting schedule id, and anyone can look the schedule up with the public RPC method
+          <code>boing_getVestingSchedule</code> to see how much is locked, unlocked and claimed. Medium and Low payments
+          are listed with their transaction ids. Read more about <a href={VESTING_DOC_URL} target="_blank" rel="noopener">how
+          native vesting works</a>.
         </p>
         <p>See also our <a href="/terms">Terms of Use</a> and <a href="/privacy">Privacy Policy</a>.</p>
       </section>

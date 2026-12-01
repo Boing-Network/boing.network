@@ -43,7 +43,24 @@ Follow the Project store checklist `docs/mainnet-key-ceremony-checklist.md` (off
 
 Economics are the BN-155 lock of 2026-11-30 ([BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md)).
 
-**Team vesting is enforced by custody, not by the chain, until the tranches are locked on chain.** Each team member's 75M is split into three accounts that may be spent only after month 24, 36 and 48 respectively, which is never ahead of the agreed schedule (12-month cliff, then 36 months linear). The accounts are public, so anyone can check they stay untouched. The protocol has native vesting from genesis ([BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)); each tranche account can lock its balance into an on-chain schedule with a `VestingCreate` transaction. Until that is done, say plainly in the launch post that team vesting is custody-enforced.
+**Team vesting is locked on chain right after launch (decided 2026-12-01).** Genesis is unchanged: each team member's 75M sits in three tranche accounts (`_m24`, `_m36`, `_m48`, 25M each). In the first hour after genesis (§7, T0), each tranche key locks its whole balance into a native vesting schedule for itself ([BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)), so the chain, not custody, enforces the agreed schedule (12-month cliff, then 36 monthly unlocks, fully vested at month 48). Until those six transactions are in, the tranches are custody-held as before.
+
+Let `S` be the genesis block's timestamp (unix seconds) and `M = 2629746` (`VESTING_MONTH_SECS`). Each tranche gets 12 monthly steps, and together they make one continuous 36-step schedule:
+
+| Tranche account | First unlock | Steps | Last unlock |
+|-----------------|--------------|------:|-------------|
+| `team_*_vest_m24` | `S + 13·M` (month 13) | 12 | month 24 |
+| `team_*_vest_m36` | `S + 25·M` (month 25) | 12 | month 36 |
+| `team_*_vest_m48` | `S + 37·M` (month 37) | 12 | month 48 |
+
+Steps:
+
+1. From the treasury, send each of the six tranche accounts **0.1 BOING** for fees, so the full 25,000,000 can be locked (one batch from the treasury is fine).
+2. Each owner, from each of their three tranche keys: `boing vesting create --to <that tranche account> --amount 25000000 --first-unlock <S + n·M> --steps 12` with `BOING_CHAIN_ID=6914` (use `--dry-run` first and check the printed terms). The beneficiary is the tranche account itself, so the same key claims later with `boing vesting claim <id>`.
+3. Check each schedule with `boing vesting show <id>` (or `boing_getVestingSchedule`): amount 25,000,000, 12 steps, the first unlock above, `claimed` 0. Each tranche account's balance is then only what is left of the 0.1 BOING fee top-up.
+4. Publish the six schedule ids and tx ids in the launch post and in `docs/BOING-INITIAL-TOKENOMICS.md`.
+
+Once a schedule exists nobody can cancel or speed it up, so check the first-unlock times before sending.
 
 **Ceremony steps (both custodians present, about 2 hours):**
 
@@ -129,7 +146,8 @@ Never restore the validator's `/data/bft_*` or vote files onto a different machi
 | T−14d | Key ceremony; genesis finalized and merged; release tagged |
 | T−7d | Freeze starts; bounty page and private intake live; on-call named |
 | T−1d | Infra deployed and stopped at height 0; probe dry-run; launch post drafted with the genesis hash, the rails, the caps and the disclosures in §9 |
-| T0 | Start the validator; first transaction from the treasury; probe variables set; Express / Observer / `/api/networks` switched on; repo variable `PUBLIC_MAINNET_RPC_URL` set and the website redeployed so the mainnet panel on /status goes live; canary and archive secrets set (§4) |
+| T0 | Start the validator; first transaction from the treasury (fee top-up of the six team tranche accounts); the six team vesting locks (§2); probe variables set; Express / Observer / `/api/networks` switched on; repo variable `PUBLIC_MAINNET_RPC_URL` set and the website redeployed so the mainnet panel on /status goes live; canary and archive secrets set (§4) |
+| T+1h (before the announcement) | Confirm all six team vesting schedules with `boing vesting show`; put their ids in the launch post |
 | T+1h | Check probe, peers and the first blocks; post the launch announcement |
 | T+1w | Review incidents, then decide whether to raise any cap |
 
@@ -147,7 +165,7 @@ When a second asset exists and the bounty has run clean for a few weeks:
 - One validator run by the team. Its block rewards count as staking reserve, not team tokens.
 - Block rewards are paid per block, and blocks are produced only when there are transactions. Year-1 issuance is therefore below the 8% headline until activity fills blocks.
 - Transfer ACL privacy is best-effort (M9): it is not part of the state commitment.
-- Team tokens vest under custody (section 2), not an on-chain lock yet.
+- Team tokens are locked on chain with native vesting right after genesis (section 2): 12-month cliff, then 36 monthly unlocks. List the six schedule ids so anyone can check them. Between genesis and those six transactions (under an hour) the tranches were custody-held.
 
 ## 10. Bug bounty
 
@@ -155,5 +173,5 @@ When a second asset exists and the bounty has run clean for a few weeks:
 - **Paid from:** the `community_bug_bounty` genesis account (3%). Pay only on valid, reproducible reports.
 - **Scope and tiers:** the table in the internal security review (Critical: consensus safety, VM non-determinism, v12 pool theft, signature bypass; High: single-peer liveness halts, honest-validator slashing; Medium: RPC/mempool DoS above limits, fee extraction, indexer spoofing). Out of scope: already-listed findings, v1–v11 pools, testnet-only issues, third-party sites.
 - **Amounts per tier (approved by Nico 2026-11-30):** Critical up to **500,000 BOING**, High up to **100,000 BOING**, Medium up to **20,000 BOING**, Low or informational up to **2,000 BOING**. Paid in BOING from the `community_bug_bounty` account after the fix ships. Total awarded per quarter is capped at **3,000,000 BOING** (10% of the pot) unless Nico approves more. BOING has no market price at launch, so the bounty page quotes BOING, not dollars.
-- **Vesting of large awards:** **Critical and High** awards are paid in **36 equal monthly payments**, the first on the award date (no cliff). Medium and Low awards are paid in full when the fix ships. The chain has no vesting feature, so this is custody-enforced like the team tokens: the award is recorded in a public ledger (`docs/BUG-BOUNTY-AWARDS.md`: report id, tier, amount, award date, recipient account, payments made) and each monthly payment is a transfer from the `community_bug_bounty` account. Anyone can check the payments against the ledger on chain. Move awards to an on-chain vesting contract when it exists (same follow-up as the team tokens).
-- **Bounty page wording:** "Critical and High rewards are paid monthly over 36 months, starting on the award date. Medium and Low are paid in full when the fix ships. Rewards are paid in BOING."
+- **Vesting of large awards:** **Critical and High** awards vest in **36 equal monthly steps**, the first on the award date (no cliff), using native vesting ([BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)). Once the fix ships and the award is final, the `community_bug_bounty` key sends one `VestingCreate` for the full award: `beneficiary` = the reporter's account, `first_unlock_time` = award date, `period_secs` = `VESTING_MONTH_SECS`, `period_count` = 36 (CLI: `boing vesting create --to <account> --amount <BOING> --first-unlock <YYYY-MM-DD> --steps 36`). The schedule cannot be cancelled, so create it only when the award is final. The reporter claims unlocked BOING with `VestingClaim` (`boing vesting claim <id>`). Record the award and its schedule id in the public ledger (`docs/BUG-BOUNTY-AWARDS.md`). Medium and Low awards are paid in full by transfer when the fix ships and recorded with the tx id.
+- **Bounty page wording:** "Critical and High rewards are locked on chain when we make the award, in a vesting schedule for your account. One 36th unlocks on the award date and one more each month after that. Once the schedule exists, nobody can cancel or change it, including us. Medium and Low rewards are paid in full when the fix ships. Rewards are paid in BOING."
