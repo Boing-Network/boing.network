@@ -1,6 +1,8 @@
 # Boing Network — Implementation Roadmap
 
-> 👋 **Everyday users:** testnet is live. Mainnet is still ahead. Track phases here; day-to-day use is [wallet](https://boing.express) + [explorer](https://boing.observer).  
+> **Status as of 1 December 2026.** Checked against `main` of this repo, the open PRs and the npm registry on that date.
+
+> 👋 **Everyday users:** testnet is live. A **mainnet beta** (chain 6914, one validator, published limits) is targeted for **mid-January 2027**. Full mainnet is still ahead. Track phases here; day-to-day use is [wallet](https://boing.express) + [explorer](https://boing.observer).  
 > 🛠️ **Developers:** Foundation and networking crates are in-tree. Remaining work is listed by phase — do not treat TBD vision docs as shipped.  
 > 🛰️ **Operators:** public RPC + Fly cluster are the current hosted path ([FLY-IO.md](FLY-IO.md)).
 
@@ -10,13 +12,37 @@
 
 ```mermaid
 flowchart LR
-  F[Foundation ✅] --> N[Networking ✅]
-  N --> VM[VM + state ✅]
-  VM --> PoS[PoS / production 🚧]
-  PoS --> UX[UX + automation 🚧]
+  F[Foundation, networking, VM ✅] --> PoS[PoS / production 🚧]
+  PoS --> T[Public testnet ✅]
+  T --> B[Mainnet beta 🚧 mid-Jan 2027]
+  B --> UX[UX + automation 🚧]
   UX --> X[Cross-chain 📋]
-  X --> M[Mainnet 📋]
+  X --> M[Full mainnet 📋]
 ```
+
+---
+
+## Where things stand (1 December 2026)
+
+### Done since the last roadmap update
+
+- [x] **Internal security review (November 2026)** with fixes merged on `main`: VM gas accounting and Quality Gate (#196), declared per-tx gas limit (#198), consensus v2 (#201), DEX pool v12 + v2 pool factory + strict fungible v4 (#202), consensus v2 testnet activation path and soak tests (#207), and the second review pass: bridge claim replay, RPC rate limits, blob reads (#208).
+- [x] **Consensus v2:** locked two-phase BFT (prepare + commit votes, view changes) with commit certificates (#201). Mainnet beta runs it from genesis.
+- [x] **Mainnet beta groundwork:** genesis spec pinned (`genesis.mainnet-6914.json`, accounts filled at the key ceremony), startup rails the node enforces, Fly configs and the launch runbook (#195). Economics locked 30 Nov 2026 (BN-155).
+- [x] **Boing SDK 0.6.0** published to npm as `@boing-network/boing-sdk` (1 Dec 2026), with native DEX v2 helpers (#206).
+- [x] **Terms of Use and Privacy Policy** pages on the website (#200).
+- [x] **Bug bounty policy:** tiers, amounts and the public awards ledger are in the repo ([MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §10, [BUG-BOUNTY-AWARDS.md](BUG-BOUNTY-AWARDS.md)). The public bounty page was added to the website (#204).
+
+### Still to do before the mainnet beta
+
+- [ ] Key ceremony: generate and back up mainnet keys offline, then commit the filled genesis file
+- [ ] Name the on-call roster and schedule the pre-genesis freeze window
+- [ ] Redeploy the testnet bootnode (waiting on a Fly.io invoice)
+- [ ] Enable consensus v2 on the public testnet (`BOING_TESTNET_CONSENSUS_V2_FROM` is still unset), so it runs under real traffic before mainnet
+- [ ] Stay inside the Cloudflare free plan: Workers request volume (the D1 reads fix for the credibility indexer is merged in #205)
+- [ ] LP vault v3 (no code in this repo yet)
+
+**No external audit is planned.** The beta replaces it with the internal review, the bug bounty and the rails in [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §1: one static validator, trusted-peer block sync, slashing off, governance / Blake3 / media blobs / Base bridge off, and pool v12 only for the DEX. Go / no-go gates: [MAINNET-READINESS.md](MAINNET-READINESS.md).
 
 ---
 
@@ -77,6 +103,9 @@ boing-network/
 - [x] Unit tests (propose_and_commit, propose + vote flow)
 - [x] Leader rotation (round-robin)
 - [x] Simulate 4 nodes, 1 Byzantine
+- [x] Consensus v2: locked two-phase BFT with commit certificates (#201; runs from genesis on mainnet beta)
+- [x] Consensus v2 testnet switch-over path and soak tests (#207; [CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md))
+- [ ] Consensus v2 enabled on the public testnet (activation height not set yet)
 
 ### 1.3 State Store
 
@@ -112,7 +141,7 @@ boing-network/
 - [ ] DHT-based discovery (Kademlia); minimize fixed bootnode reliance
 - [ ] Gossip-first overlay: random peer selection, active probing
 - [ ] Bootnode rotation (governance or community-funded)
-- [ ] Peer scoring/reputation for Sybil/eclipse resistance
+- [ ] Peer scoring/reputation for Sybil/eclipse resistance (partial: gossipsub peer scoring is on; the `PeerScore` reputation type is not wired)
 - [ ] WebRTC/WebSockets for browser light clients; decentralized signaling
 - [ ] Incentivized relayers; DHT rendezvous for NAT traversal
 
@@ -160,6 +189,8 @@ boing-network/
 - [x] Interpreter (deterministic stack machine)
 - [x] Gas metering per opcode
 - [x] Contract deployment and call
+- [x] VM gas accounting fixes from the internal review (#196)
+- [x] Declared per-tx gas limit, so wallets reserve only what a tx needs (#198)
 
 ### 3.3 Parallel Execution (Full)
 
@@ -190,7 +221,8 @@ boing-network/
 
 - [x] Fuzz testing (cargo-fuzz; fuzz/ crate, bincode Block/Transaction)
 - [x] Property-based tests (proptest: balance preservation, parallel vs sequential equivalence)
-- [ ] Security audit (external); continuous audit cadence post-mainnet
+- [x] Internal security review (November 2026) with fixes merged (#196, #198, #201, #202, #207, #208)
+- [ ] ~~Security audit (external)~~ No external audit is planned; the mainnet beta launches behind rails instead
 - [x] Documentation, runbook
 
 ### 4.4 Randomness & Fair Ordering
@@ -204,7 +236,7 @@ boing-network/
 - [x] Disk persistence (chain + state via --data-dir)
 - [x] P2P connection cap per remote IP (`RateLimitConfig.connections_per_ip`, `--max-connections-per-ip`; signed tx gossip + mempool admit on receive — see [RUNBOOK.md](RUNBOOK.md) §8.1)
 - [ ] Formal verification pipeline for critical contracts (staking, DeFi, automation)
-- [ ] Bug bounty program
+- [x] Bug bounty program: policy, tiers, awards ledger and public page (#204); awards are paid from the mainnet beta bounty pot
 - [x] Incident response runbook (RUNBOOK.md §6)
 - [ ] Post-quantum cryptography research and integration path
 - [x] HD wallet path type (HdPath in boing-primitives)
@@ -232,7 +264,6 @@ boing-network/
 - [x] Transaction simulation API (boing_simulateTransaction)
 - [x] Gasless transactions (paymaster / meta-tx types: PaymasterConfig, SponsoredTransaction)
 - [x] Human-readable signing (display_for_signing on SignedTransaction, SignedIntent)
-- [ ] Transaction simulation API (pre-flight)
 - [ ] Pre-confirmation / outcome guarantees where feasible
 - [ ] Automatic chain routing (cross-chain UX)
 
@@ -259,7 +290,7 @@ boing-network/
 
 - [ ] VDF-based fair ordering (or equivalent)
 - [ ] Encrypted mempool options
-- [ ] Predictable gas model
+- [x] Predictable gas model (micro fee schedule from height 1188, optional priority tips, declared per-tx gas limit #198)
 - [ ] MEV-aware transaction design
 
 ### 5.5 Developer Experience
@@ -277,7 +308,7 @@ boing-network/
 - [ ] Automated payout distribution
 - [ ] Dynamic fee allocation & developer royalties (dApp-specified splits)
 - [ ] Reputation-based resource access (priority processing, discounted gas)
-- [ ] Boing SDK (`boing init`, `boing dev`, `boing deploy`)
+- [x] Boing SDK: `@boing-network/boing-sdk` 0.6.0 on npm (CLI covers `boing init`, `boing dev`, `boing deploy`)
 - [x] Metrics registration API
 
 ### 5.6b Boing Studio & AI-Assisted SDK
@@ -301,6 +332,8 @@ boing-network/
 
 - [ ] Light client verification at protocol level
 - [ ] Bridge standards (IBC-style or custom)
+- [x] Boing ↔ Base bridge transactions (lock / claim, validator-attested) and Base Sepolia contracts in code (#181); [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md)
+- [ ] Boing ↔ Base bridge activated (off on public testnet and in the mainnet beta; claim replay fix merged in #208)
 - [ ] Cross-chain messaging primitives
 - [ ] Trust-minimized bridge design (ZKP/MPC relayers with slashing)
 - [ ] Decentralized oracle networks for external data
@@ -345,18 +378,34 @@ boing-network/
 
 ### 7.1 Public Testnet
 
-- [ ] Public testnet launch
+- [x] Public testnet launch (chain 6913, `https://testnet-rpc.boing.network/`)
 - [ ] Testnet incentive program (future; not currently running; sustainability-first): use [TESTNET.md](TESTNET.md) Part 3 for readiness checklist, incentive design (validators, developers, users), and 2–4 week duration.
-- [ ] Validator onboarding
-- [ ] boing.finance integration (testnet)
+- [x] Validator onboarding (open registration on testnet; [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md))
+- [x] boing.finance integration (testnet)
+- [ ] Testnet bootnode redeploy (waiting on a Fly.io invoice)
 - [ ] Community engagement: grant programs, hackathons, educational content
 
-### 7.2 Mainnet
+### 7.2 Mainnet beta (chain 6914, targeted mid-January 2027)
 
-- [ ] Token distribution (fair launch)
-- [ ] Bridge to boing.finance and other chains
-- [ ] Mainnet launch
-- [ ] Governance activation
+- [x] Genesis spec, startup rails, Fly configs and launch runbook (#195; [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md))
+- [x] Economics locked (BN-155, 30 Nov 2026; [BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md))
+- [x] DEX templates for the beta: pool v12 (100 bps fee cap), v2 pool factory and factory-only directory, strict fungible v4 (#202); SDK helpers (#206). The DEX is off at genesis and turned on later
+- [x] Terms of Use and Privacy Policy pages (#200)
+- [x] Second review pass merged (#208)
+- [x] Bug bounty page (#204)
+- [ ] Key ceremony and filled genesis file
+- [ ] On-call roster and freeze window
+- [x] Cloudflare D1 free-tier reads fix for the credibility indexer (#205)
+- [ ] Cloudflare Workers request volume kept inside the free plan
+- [ ] LP vault v3
+- [ ] Token distribution at genesis (allocations locked in BN-155; accounts created at the key ceremony)
+- [ ] Mainnet beta genesis
+
+### 7.3 Full mainnet
+
+- [ ] Bridge to boing.finance and other chains (Base bridge in code, not active)
+- [ ] Lift the beta rails (multi-validator set, slashing, open block sync), each with its own release
+- [ ] Governance activation (deferred past genesis; [BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md))
 
 ---
 
