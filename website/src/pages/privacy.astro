@@ -39,7 +39,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
       <section class="section">
         <h2>The short version</h2>
         <ul>
-          <li>You can read this site without an account. The site's code includes no analytics, advertising or cross-site tracking scripts.</li>
+          <li>You can read this site without an account. We use Cloudflare Web Analytics to count page views; it does not use cookies. There is no advertising or cross-site tracking.</li>
           <li>We do not sell or rent your information.</li>
           <li>If you register for the testnet portal, we store the details you give us. Everything except your account address is optional.</li>
           <li>Anything you do on a Boing blockchain is public, and it cannot be deleted by us or anyone else.</li>
@@ -52,15 +52,21 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
           The website is hosted on Cloudflare. Like any web host, Cloudflare receives your IP address and standard
           request details (such as your browser type and the page requested) in order to serve and protect the site.
         </p>
+        <p>
+          We use <strong>Cloudflare Web Analytics</strong> on boing.network and docs.boing.network. Cloudflare adds a
+          small script to each page that reports page views and page load performance. Cloudflare states that it does
+          not use cookies or local storage for this and does not fingerprint visitors.
+        </p>
         <p>Some pages load content from other services, which receive your IP address when your browser contacts them:</p>
         <ul>
           <li><strong>Google Fonts</strong> (fonts.googleapis.com, fonts.gstatic.com) for the site's typeface.</li>
           <li><strong>GitHub</strong> (api.github.com) on the Downloads page, to list the latest releases.</li>
         </ul>
-        <p>
-          The site does not set cookies, with one exception: when you link a Discord account (section 3), a short-lived
-          security cookie is set for the sign-in round trip and cleared when it ends.
-        </p>
+        <p>The site sets cookies only in these cases:</p>
+        <ul>
+          <li>When you link a Discord account (section 3), a short-lived security cookie is set for the sign-in round trip and cleared when it ends.</li>
+          <li>If Cloudflare's security checks ask your browser to complete a challenge, Cloudflare sets a <code>cf_clearance</code> cookie so you are not challenged again for 30 minutes.</li>
+        </ul>
         <p>
           The site saves a few small items in your browser's local storage: your testnet portal session (your account
           address, role and tracks) and the last account address you used, plus a session-only flag when you dismiss
@@ -83,9 +89,8 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
         </p>
         <p>
           To protect the portal from abuse, its sign-in, account, Passport check, quest and Discord-link endpoints record your
-          IP address together with the endpoint name and the time of the request. Older records for an IP address
-          are deleted the next time that address uses the same endpoint. We do not yet run a scheduled clean-up, so
-          some records can remain longer.
+          IP address together with the endpoint name and the time of the request. These records are deleted
+          automatically within two hours.
         </p>
       </section>
 
@@ -139,7 +144,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
       <section class="section">
         <h2>6. Who else handles your information</h2>
         <ul>
-          <li><strong>Cloudflare</strong> hosts the website, its database and the RPC gateway.</li>
+          <li><strong>Cloudflare</strong> hosts the website, its database and the RPC gateway, and provides our web analytics.</li>
           <li><strong>Fly.io</strong> hosts our blockchain nodes.</li>
           <li><strong>Discord</strong>, if you link your account.</li>
           <li><strong>Google Fonts</strong> and <strong>GitHub</strong>, as described in section 1.</li>
@@ -156,7 +161,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
           <li>Portal registrations, quest submissions and Passport data: while the testnet portal runs, or until you ask us to delete them.</li>
           <li>Discord link: until you unlink it or ask us to delete it.</li>
           <li>Faucet hashes: up to 24 hours.</li>
-          <li>Portal IP records: as described in section 2.</li>
+          <li>Portal IP records: deleted within two hours.</li>
           <li>Blockchain data: permanently, outside our control.</li>
         </ul>
       </section>
