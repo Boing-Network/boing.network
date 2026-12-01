@@ -88,7 +88,7 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
     // Locked BN-155 allocations, in base units, sum to the 1B genesis supply.
     assert_eq!(
         node.state.get(&treasury).unwrap().balance,
-        200_000_000 * BASE_UNITS_PER_BOING
+        190_000_000 * BASE_UNITS_PER_BOING
     );
     let total: u128 = g
         .allocations

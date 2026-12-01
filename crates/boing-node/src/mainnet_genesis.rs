@@ -401,7 +401,12 @@ mod tests {
         let g = parse_mainnet_genesis(&finalized_json()).unwrap();
         let by = |l: &str| g.allocations.iter().find(|a| a.label == l).unwrap().boing;
         assert_eq!(by("staking_reserve"), 500_000_000);
-        assert_eq!(by("treasury"), 200_000_000);
+        assert_eq!(by("treasury"), 190_000_000);
+        assert_eq!(
+            by("operations"),
+            10_000_000,
+            "1% operations, carved from the treasury"
+        );
         assert_eq!(
             by("community_quests") + by("community_bug_bounty") + by("community_grants"),
             150_000_000
