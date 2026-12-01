@@ -2262,9 +2262,12 @@ impl BoingNode {
                         "BridgeLockToBase invalid amount or recipient".into(),
                     ));
                 }
-                if *dest_chain_id != boing_primitives::BASE_SEPOLIA_CHAIN_ID
-                    && *dest_chain_id != boing_primitives::BASE_MAINNET_CHAIN_ID
-                {
+                let paired = self
+                    .executor
+                    .vm()
+                    .bridge_chain_id()
+                    .map(boing_primitives::bridge_paired_base_chain_id);
+                if paired != Some(*dest_chain_id) {
                     return Err(MempoolError::MediaBlobRejected(format!(
                         "BridgeLockToBase unsupported dest_chain_id {dest_chain_id}"
                     )));
@@ -2294,7 +2297,19 @@ impl BoingNode {
                         "BridgeClaimFromBase amount must be > 0".into(),
                     ));
                 }
+                let Some(boing_chain_id) = self.executor.vm().bridge_chain_id() else {
+                    return Err(MempoolError::MediaBlobRejected(
+                        "BridgeClaimFromBase: bridge chain id not configured".into(),
+                    ));
+                };
+                if boing_primitives::bridge_paired_base_chain_id(boing_chain_id) != *source_chain_id
+                {
+                    return Err(MempoolError::MediaBlobRejected(format!(
+                        "BridgeClaimFromBase unsupported source_chain_id {source_chain_id}"
+                    )));
+                }
                 let expected = boing_primitives::bridge_burn_signable_hash(
+                    boing_chain_id,
                     *source_chain_id,
                     burn_id,
                     *burn_nonce,
@@ -2461,10 +2476,19 @@ impl BoingNode {
         self.executor.vm().liveness_slash_from()
     }
 
-    /// Enable Boing ↔ Base bridge txs from `activation_height`.
-    pub fn enable_bridge(&mut self, activation_height: u64) {
-        self.executor.set_bridge_from(Some(activation_height));
-        self.vm.set_bridge_from(Some(activation_height));
+    /// Enable Boing ↔ Base bridge txs from `activation_height`. Needs this network's chain id
+    /// (`BOING_CHAIN_ID`, or the signing chain id): it is bound into claim digests and selects the
+    /// one paired Base chain, so the bridge refuses to start without it.
+    pub fn enable_bridge(&mut self, activation_height: u64) -> Result<(), String> {
+        let chain_id = crate::network_preset::configured_chain_id()
+            .or_else(boing_primitives::default_signing_chain_id)
+            .ok_or_else(|| {
+                "the Base bridge needs this network's chain id: set BOING_CHAIN_ID".to_string()
+            })?;
+        self.executor
+            .set_bridge(Some(activation_height), Some(chain_id));
+        self.vm.set_bridge(Some(activation_height), Some(chain_id));
+        Ok(())
     }
 
     pub fn bridge_activation_height(&self) -> Option<u64> {
@@ -2604,7 +2628,10 @@ impl BoingNode {
         vm.set_vm_hardening_from(self.executor.vm().vm_hardening_from());
         vm.set_equivocation_slash_from(self.executor.vm().equivocation_slash_from());
         vm.set_liveness_slash_from(self.executor.vm().liveness_slash_from());
-        vm.set_bridge_from(self.executor.vm().bridge_from());
+        vm.set_bridge(
+            self.executor.vm().bridge_from(),
+            self.executor.vm().bridge_chain_id(),
+        );
         vm.set_vm_jump_strict_from(self.executor.vm().vm_jump_strict_from());
         // Admission keeps the node-local QA policy (by design) but applies the same height gates.
         vm.set_qa_canonical_from(self.executor.vm().qa_canonical_from());

@@ -578,7 +578,7 @@ async fn main() -> anyhow::Result<()> {
                 n.enable_liveness_slash(h);
             }
             if let Some(h) = bridge_from {
-                n.enable_bridge(h);
+                n.enable_bridge(h).map_err(anyhow::Error::msg)?;
             }
             apply_consensus_v2(&mut n)?;
             n.consensus.set_leader_election(leader_election);
@@ -929,7 +929,7 @@ async fn main() -> anyhow::Result<()> {
                 n.enable_liveness_slash(h);
             }
             if let Some(h) = bridge_from {
-                n.enable_bridge(h);
+                n.enable_bridge(h).map_err(anyhow::Error::msg)?;
             }
             apply_consensus_v2(&mut n)?;
             n.consensus.set_leader_election(leader_election);

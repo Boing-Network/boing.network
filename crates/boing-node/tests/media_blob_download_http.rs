@@ -83,8 +83,77 @@ async fn media_blob_download_open_without_tokens() {
             .and_then(|v| v.to_str().ok()),
         Some("text/plain")
     );
+    // Publisher-chosen content type: never sniffed or run on the RPC origin.
+    assert_eq!(
+        res.headers()
+            .get("x-content-type-options")
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff")
+    );
+    assert!(res
+        .headers()
+        .get("content-security-policy")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("sandbox")));
     let body = res.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(&body[..], payload);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn media_blob_download_is_rate_limited() {
+    let dir = tmp_dir("ratelimit");
+    let (node, blob_id) = node_with_blob(&dir, b"rl");
+    let rl = RateLimitConfig {
+        requests_per_sec: 1, // burst 10
+        ..Default::default()
+    };
+    let app = rpc_router(node, &rl, None, None, None);
+    let id_hex = hex::encode(blob_id);
+    let mut limited = false;
+    for _ in 0..20 {
+        let req = Request::builder()
+            .uri(format!("/v1/media/blob?id=0x{id_hex}"))
+            .body(Body::empty())
+            .unwrap();
+        if app.clone().oneshot(req).await.unwrap().status() == StatusCode::TOO_MANY_REQUESTS {
+            limited = true;
+            break;
+        }
+    }
+    assert!(limited, "downloads share the per-IP request budget");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn jsonrpc_batch_calls_each_count_against_the_rate_limit() {
+    let dir = tmp_dir("batchrl");
+    let (node, _) = node_with_blob(&dir, b"b");
+    let rl = RateLimitConfig {
+        requests_per_sec: 1, // burst 10
+        ..Default::default()
+    };
+    let app = rpc_router(node, &rl, None, None, None);
+    let batch = |n: usize| {
+        let calls: Vec<String> = (0..n)
+            .map(|i| {
+                format!(r#"{{"jsonrpc":"2.0","id":{i},"method":"boing_chainHeight","params":[]}}"#)
+            })
+            .collect();
+        Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json")
+            .body(Body::from(format!("[{}]", calls.join(","))))
+            .unwrap()
+    };
+    let ok = app.clone().oneshot(batch(8)).await.unwrap();
+    let body = ok.into_body().collect().await.unwrap().to_bytes();
+    assert!(!String::from_utf8_lossy(&body).contains("-32016"));
+    // 8 of the 10-token burst are spent: another 8-call batch must be refused.
+    let refused = app.oneshot(batch(8)).await.unwrap();
+    let body = refused.into_body().collect().await.unwrap().to_bytes();
+    assert!(String::from_utf8_lossy(&body).contains("-32016"));
     let _ = std::fs::remove_dir_all(dir);
 }
 

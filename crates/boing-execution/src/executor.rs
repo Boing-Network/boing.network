@@ -257,8 +257,8 @@ impl BlockExecutor {
     }
 
     /// Boing ↔ Base bridge (`BridgeLockToBase` / `BridgeClaimFromBase`). `None` = never.
-    pub fn set_bridge_from(&mut self, from: Option<u64>) {
-        self.vm.set_bridge_from(from);
+    pub fn set_bridge(&mut self, from: Option<u64>, boing_chain_id: Option<u64>) {
+        self.vm.set_bridge(from, boing_chain_id);
     }
 
     /// Swap QA registry + pool config without touching fee policy, history or activation heights.

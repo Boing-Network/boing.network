@@ -26,7 +26,7 @@ If `boing_chainHeight` works but newer methods return **`-32601`**, the process 
 
 ## Overview
 
-Boing nodes expose a JSON-RPC HTTP interface for submitting transactions, querying chain state, and simulation. Rate limiting applies per `RateLimitConfig` (see [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md)). When enabled, **one HTTP `POST /` consumes one token** even if the body is a **JSON-RPC batch** (array of requests). Responses use HTTP **429** with header **`Retry-After: 1`** (second) and a JSON-RPC error body (**`-32016`**) so clients can backoff without parsing the body. The same JSON body may include a sibling **`boing_http`** object (**`code`**, **`message`**, **`request_id`**) for log correlation.
+Boing nodes expose a JSON-RPC HTTP interface for submitting transactions, querying chain state, and simulation. Rate limiting applies per `RateLimitConfig` (see [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md)). When enabled, **every call counts**: a **JSON-RPC batch** (array of requests) consumes one token per entry (capped at the bucket's burst size, so any accepted batch can pass with a full bucket), and **`GET /v1/media/blob`** consumes one token per download. IPv6 clients share one bucket per **/64** prefix. Responses use HTTP **429** with header **`Retry-After: 1`** (second) and a JSON-RPC error body (**`-32016`**) so clients can backoff without parsing the body. The same JSON body may include a sibling **`boing_http`** object (**`code`**, **`message`**, **`request_id`**) for log correlation.
 
 ### Diagnosing `-32601` (method not found)
 
@@ -1238,7 +1238,7 @@ L1 media blobs (see [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) for seman
 | `boing_verifyBlsAggregate` | object | Dry-run verification of a BLS aggregate (library/RPC only; not consensus-admitted). |
 | `boing_verifyBlsAggregateResolve` | object | Dry-run of an aggregate-attested slash-appeal resolve (tx 33 is **not** consensus-admitted; committee nets use tx 32). |
 
-**HTTP media download (non-JSON-RPC):** **`GET /v1/media/blob?id={blobId}`** returns raw bytes (`Content-Disposition: attachment`). Auth: operator/download shared secrets (**`X-Boing-Operator`** / **`X-Boing-Blob-Download`** / **`Authorization: Bearer`**) and/or Phase 34 publisher/grantee proof headers (**`X-Boing-Blob-Downloader`**, **`Expires`**, **`Nonce`**, **`Signature`**). **`BOING_BLOB_ACL_ACTIVATION_HEIGHT`** makes download private-by-default. See [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) and [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md).
+**HTTP media download (non-JSON-RPC):** **`GET /v1/media/blob?id={blobId}`** returns raw bytes (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, since the content type is publisher-chosen). The file is read after the node lock is released. Auth: operator/download shared secrets (**`X-Boing-Operator`** / **`X-Boing-Blob-Download`** / **`Authorization: Bearer`**) and/or Phase 34 publisher/grantee proof headers (**`X-Boing-Blob-Downloader`**, **`Expires`**, **`Nonce`**, **`Signature`**). **`BOING_BLOB_ACL_ACTIVATION_HEIGHT`** makes download private-by-default. See [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) and [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md).
 ---
 
 *Boing Network — Quality, enforced by the protocol.*
