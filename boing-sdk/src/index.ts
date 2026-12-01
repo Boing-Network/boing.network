@@ -11,7 +11,7 @@
  */
 
 /** Package semver — keep in sync with `package.json` `version` on each release. */
-export const SDK_VERSION = '0.5.41';
+export const SDK_VERSION = '0.6.0';
 
 export { CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX } from './canonicalTestnet.js';
 export {
@@ -1160,3 +1160,4 @@ export { DEFAULT_INTERFACE_REGISTRY_BYTECODE_HEX } from './defaultInterfaceRegis
 export * from './mediaBlob.js';
 export * from './nativeValue.js';
 export * from './mainnetBeta.js';
+export * from './nativeDexV2.js';

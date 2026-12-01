@@ -119,7 +119,7 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 
 When a second asset exists and the bounty has run clean for a few weeks:
 
-1. From the treasury key, deploy the **v2 pool factory** (`native_dex_pool_factory_v2_bytecode`, CREATE2 salt `NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT`), then the **v2 directory** built for that factory's address (`native_dex_directory_v2_bytecode(factory)`, salt `NATIVE_DEX_DIRECTORY_V2_CREATE2_SALT`). Publish both ids.
+1. Run `cargo run -p boing-execution --example native_dex_v2_deploy -- <treasury account id>` for the bytecodes, salts and ids. From the treasury key, deploy the **v2 pool factory** (`native_dex_pool_factory_v2_bytecode`, CREATE2 salt `NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT`), then the **v2 directory** built for that factory's address (`native_dex_directory_v2_bytecode(factory)`, salt `NATIVE_DEX_DIRECTORY_V2_CREATE2_SALT`). Publish both ids.
 2. For each canonical pair, one batch: approve the predicted pool (`native_dex_v2_pool_address(factory, a, b)`) on both tokens, `create_pool(a, b, directory)` (selector `0xC1`), then the pool's `add_liquidity`. The factory sets the tokens, pins 30 bps, hands the fee admin to the keyless `0x4e4f46454541444d494e…01` and registers the pair. Anyone can call it, and whoever does gets the same canonical pool, so there is nothing to squat.
 3. Set Finance's `REACT_APP_MAINNET_BETA_CAPS_JSON` for exactly those tokens and publish the caps.
 
