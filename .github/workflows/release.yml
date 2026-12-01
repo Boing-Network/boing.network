@@ -1,5 +1,6 @@
 # Build boing and boing-node release binaries for testnet/mainnet distribution.
-# Triggers on version tags (e.g. v0.1.0, testnet-v1). Upload artifacts; optionally create a GitHub Release.
+# Triggers on version tags (e.g. v0.1.0, testnet-v1, mainnet-beta-v0.1.0). Uploads the binaries with a
+# SHA256SUMS file and a signed build-provenance attestation, then creates a GitHub Release.
 name: Release binaries
 
 on:
@@ -7,6 +8,7 @@ on:
     tags:
       - 'v*'
       - 'testnet*'
+      - 'mainnet*'
 
 # Default GITHUB_TOKEN is read-only in some orgs; releases require contents: write
 # (otherwise softprops/action-gh-release gets HTTP 403 after successful builds).
@@ -72,6 +74,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
+    # Build-provenance attestations are free for public repositories. Verify a download with
+    # `gh attestation verify <file> --repo Boing-Network/boing.network`.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -80,13 +88,24 @@ jobs:
           pattern: release-*
           merge-multiple: true
 
+      - name: Write SHA256SUMS
+        run: |
+          cd artifacts
+          sha256sum release-*.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: artifacts/release-*.zip
+
       - name: Create Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v1 = v3.0.4
         with:
           files: artifacts/*
           generate_release_notes: true
           # Draft releases have no public /releases/download/... URLs — breaks the SHA refresh scripts and the node listing downloads.
-          # Publish testnet tags immediately; keep `v*` as draft for manual review before mainnet drops.
+          # Publish testnet tags immediately; keep `v*` and `mainnet*` as drafts for manual review before they go public.
           draft: ${{ !startsWith(github.ref_name, 'testnet') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
