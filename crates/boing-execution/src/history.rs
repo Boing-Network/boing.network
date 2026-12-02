@@ -96,6 +96,9 @@ pub struct ExecutionHistory {
     /// `MultisigApprove`) execute. `None` (every network for now, mainnet beta included) keeps them
     /// out until a release sets a height after its own review.
     pub multisig_from: Option<u64>,
+    /// Staking reward pool (monthly payouts from the genesis staking reserve by validator uptime,
+    /// `boing_tokenomics::reward_pool`). `None` = the block hook never runs.
+    pub reward_pool: Option<boing_tokenomics::RewardPoolRule>,
 }
 
 impl ExecutionHistory {
@@ -146,6 +149,11 @@ impl ExecutionHistory {
 
     pub fn multisig_active(&self, height: u64) -> bool {
         matches!(self.multisig_from, Some(f) if height >= f)
+    }
+
+    /// Pool rule in force at `height`, if the hook runs there.
+    pub fn reward_pool_at(&self, height: u64) -> Option<&boing_tokenomics::RewardPoolRule> {
+        self.reward_pool.as_ref().filter(|r| height >= r.from)
     }
 
     pub fn qa_canonical_active(&self, height: u64) -> bool {

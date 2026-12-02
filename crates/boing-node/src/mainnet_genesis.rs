@@ -113,6 +113,12 @@ fn parse_account(label: &str, raw: &str) -> Result<AccountId, String> {
     Ok(AccountId(arr))
 }
 
+/// Label of the genesis staking reserve allocation.
+pub const STAKING_RESERVE_LABEL: &str = "staking_reserve";
+/// Account value in the genesis file that names the keyless staking reward pool
+/// ([`boing_tokenomics::staking_reward_pool_account`]): no key ceremony, nobody can spend it.
+pub const STAKING_REWARD_POOL_REF: &str = "PROTOCOL:staking_reward_pool";
+
 /// Parse and validate a genesis file. Errors name every unfinished `CEREMONY:` entry.
 pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
     let f: GenesisFile =
@@ -144,6 +150,7 @@ pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
         boing_tokenomics::FEE_BURN_SINK,
         boing_primitives::bridge::bridge_escrow_account(),
         boing_primitives::vesting_escrow_account(),
+        boing_tokenomics::staking_reward_pool_account(),
         crate::faucet::testnet_faucet_account_id(),
     ];
     let mut allocations = Vec::with_capacity(f.allocations.len());
@@ -152,8 +159,19 @@ pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
         if a.boing == 0 {
             return Err(format!("{}: allocation must be > 0", a.label));
         }
-        let account = parse_account(&a.label, &a.account)?;
-        if reserved.contains(&account) {
+        let pool_ref = a.account.trim() == STAKING_REWARD_POOL_REF;
+        if (a.label == STAKING_RESERVE_LABEL) != pool_ref {
+            return Err(format!(
+                "{}: the {STAKING_RESERVE_LABEL} allocation (and only it) must use account \"{STAKING_REWARD_POOL_REF}\" (keyless reward pool)",
+                a.label
+            ));
+        }
+        let account = if pool_ref {
+            boing_tokenomics::staking_reward_pool_account()
+        } else {
+            parse_account(&a.label, &a.account)?
+        };
+        if !pool_ref && reserved.contains(&account) {
             return Err(format!(
                 "{}: account is a keyless protocol / testnet account",
                 a.label
@@ -244,6 +262,13 @@ pub fn mainnet_history() -> ExecutionHistory {
         // Native multisig stays off in the beta: it gets its own review and a release that sets
         // a height (docs/BOING-NATIVE-MULTISIG.md).
         multisig_from: None,
+        // Staking reward pool from genesis: the 500M staking reserve sits in the keyless pool
+        // account and is paid monthly by validator uptime (docs/BOING-STAKING-REWARD-POOL.md).
+        // `mainnet_preset` excludes the team-run genesis validator from payouts.
+        reward_pool: Some(boing_tokenomics::RewardPoolRule {
+            from: 0,
+            excluded: Vec::new(),
+        }),
     }
 }
 
@@ -271,7 +296,13 @@ pub fn mainnet_preset(g: &MainnetGenesis) -> NetworkPreset {
         chain_id: BOING_MAINNET_CHAIN_ID,
         anchors: vec![g.validator],
         genesis: mainnet_genesis_spec(g),
-        history: mainnet_history(),
+        history: {
+            let mut h = mainnet_history();
+            if let Some(r) = h.reward_pool.as_mut() {
+                r.excluded = vec![g.validator];
+            }
+            h
+        },
         // BN-155: 100% of gas to the treasury, micro execution fee (same policy as testnet today).
         fee_policy: Some(NetworkFeePolicy::micro_fee_default()),
         media_blobs_from: None,
@@ -381,7 +412,9 @@ mod tests {
             .iter_mut()
             .enumerate()
         {
-            a["account"] = serde_json::Value::String(acct(0x10 + i as u8));
+            if a["label"] != STAKING_RESERVE_LABEL {
+                a["account"] = serde_json::Value::String(acct(0x10 + i as u8));
+            }
         }
         v.to_string()
     }
@@ -536,7 +569,7 @@ mod tests {
         assert!(parse_mainnet_genesis(&v.to_string()).is_err());
 
         let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
-        v["allocations"][1]["account"] = v["allocations"][0]["account"].clone();
+        v["allocations"][2]["account"] = v["allocations"][1]["account"].clone();
         assert!(parse_mainnet_genesis(&v.to_string())
             .unwrap_err()
             .contains("used twice"));
@@ -549,12 +582,49 @@ mod tests {
             .contains("keyless"));
 
         let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
-        v["allocations"][0]["account"] = v["validator"].clone();
+        v["allocations"][1]["account"] = v["validator"].clone();
         assert!(parse_mainnet_genesis(&v.to_string()).is_err());
 
         let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
         v["surprise"] = serde_json::json!(1);
         assert!(parse_mainnet_genesis(&v.to_string()).is_err());
+    }
+
+    #[test]
+    fn staking_reserve_is_the_keyless_reward_pool() {
+        let g = parse_mainnet_genesis(&finalized_json()).unwrap();
+        let pool = g
+            .allocations
+            .iter()
+            .find(|a| a.label == STAKING_RESERVE_LABEL)
+            .unwrap();
+        assert_eq!(
+            pool.account,
+            boing_tokenomics::staking_reward_pool_account()
+        );
+        let preset = mainnet_preset(&g);
+        let rule = preset.history.reward_pool.as_ref().expect("pool on");
+        assert_eq!(rule.from, 0);
+        assert_eq!(
+            rule.excluded,
+            vec![g.validator],
+            "team validator is not paid"
+        );
+
+        // The pool reference is only valid on the staking reserve, and the reserve must use it.
+        let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
+        v["allocations"][1]["account"] = serde_json::json!(STAKING_REWARD_POOL_REF);
+        assert!(parse_mainnet_genesis(&v.to_string()).is_err());
+        let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
+        v["allocations"][0]["account"] = serde_json::Value::String(acct(0x77));
+        assert!(parse_mainnet_genesis(&v.to_string()).is_err());
+        let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
+        v["allocations"][1]["account"] = serde_json::Value::String(hex::encode(
+            boing_tokenomics::staking_reward_pool_account().0,
+        ));
+        assert!(parse_mainnet_genesis(&v.to_string())
+            .unwrap_err()
+            .contains("keyless"));
     }
 
     #[test]

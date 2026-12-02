@@ -205,6 +205,29 @@ impl BlockExecutor {
         boing_tokenomics::block_emission_validators_in(height, self.denomination_at(height))
     }
 
+    /// Staking reward pool block hook (no-op unless the network's history enables it at `height`).
+    /// Producer and importer must call it identically, after the block's txs and emission.
+    pub fn apply_reward_pool(
+        &self,
+        state: &mut boing_state::StateStore,
+        height: u64,
+        timestamp: u64,
+        proposer: boing_primitives::AccountId,
+        validators: &[boing_primitives::AccountId],
+    ) {
+        let Some(rule) = self.history.as_ref().and_then(|h| h.reward_pool_at(height)) else {
+            return;
+        };
+        boing_tokenomics::apply_reward_pool_block(
+            state,
+            timestamp,
+            proposer,
+            validators,
+            &rule.excluded,
+            self.denomination_at(height),
+        );
+    }
+
     /// Whether contract calls may carry native value at `height` (always, for chains without history).
     pub fn native_value_active(&self, height: u64) -> bool {
         self.vm.native_value_active(height)

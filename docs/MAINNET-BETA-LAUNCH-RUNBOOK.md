@@ -32,8 +32,8 @@ Follow the Project store checklist `docs/mainnet-key-ceremony-checklist.md` (off
 
 | Genesis label | Amount (BOING) | Custody |
 |---------------|---------------:|---------|
-| `validator` | 0 (earns block rewards; publicly labelled staking reserve) | Fly secret on `boing-mainnet-1` + offline backup |
-| `staking_reserve` | 500,000,000 | Offline, two custodians |
+| `validator` | 0 (earns block emission; excluded from the reward pool) | Fly secret on `boing-mainnet-1` + offline backup |
+| `staking_reserve` | 500,000,000 | No key: `PROTOCOL:staking_reward_pool`, the keyless reward pool paid monthly by uptime ([BOING-STAKING-REWARD-POOL.md](BOING-STAKING-REWARD-POOL.md)) |
 | `treasury` | 190,000,000 | Offline, two custodians (pays audits, bounty top-ups and anything the operations account cannot cover) |
 | `operations` | 10,000,000 (1%, carved from the treasury) | Nico; spendable from launch for operating costs (Fly.io and other infra, domains, services). Every spend is listed in `docs/OPERATIONS-SPEND.md` |
 | `community_quests` | 60,000,000 | Offline |
@@ -163,7 +163,7 @@ When a second asset exists and the bounty has run clean for a few weeks:
 ## 9. Disclosures for the launch post
 
 - No external audit yet; an internal review and a bug bounty instead. Limits apply and are published.
-- One validator run by the team. Its block rewards count as staking reserve, not team tokens.
+- One validator run by the team. It earns block emission (newly minted, not team tokens) and is never paid from the staking reward pool.
 - Block rewards are paid per block, and blocks are produced only when there are transactions. Year-1 issuance is therefore below the 8% headline until activity fills blocks.
 - Transfer ACL privacy is best-effort (M9): it is not part of the state commitment.
 - A 1% operations account (10M BOING, carved from the treasury) is held by Nico and spendable from launch for operating costs. It is not vested; every spend is listed publicly in `docs/OPERATIONS-SPEND.md`.

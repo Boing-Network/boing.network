@@ -104,6 +104,15 @@ pub fn validate_and_execute_block(
         }
     }
 
+    // 4a. Staking reward pool (no-op unless active; must match producer).
+    executor.apply_reward_pool(
+        &mut state,
+        block.header.height,
+        block.header.timestamp,
+        block.header.proposer,
+        validator_set,
+    );
+
     // 4b. Phase 11–13: settle FailedServe + prune settle receipts (deterministic; matches producer).
     apply_media_blob_block_housekeeping(&mut state, block.header.height)
         .map_err(|e| BlockValidationError::ExecutionFailed(e.to_string()))?;
