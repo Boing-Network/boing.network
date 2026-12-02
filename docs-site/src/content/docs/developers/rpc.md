@@ -42,6 +42,7 @@ The node implements over 100 `boing_*` methods. [RPC-API-SPEC.md](https://github
 | QA / governance | `boing_qaCheck`, `boing_qaPool*`, `boing_governance*` |
 | Names | `boing_resolveName`, `boing_getNameInfo`, … |
 | Vesting | `boing_getVestingSchedule` |
+| Staking reward pool | `boing_getStakingRewardPool`, `boing_getStakingRewardPoolSettlement` |
 | Operator (auth) | `boing_operatorApplyFeePolicy`, `boing_operatorApplyQaPolicy`, … |
 
 `boing_getNetworkInfo.rpc.not_available` lists capabilities the surface intentionally omits (e.g. `staking_apy`).

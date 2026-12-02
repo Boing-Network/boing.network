@@ -44,7 +44,7 @@ pub const REWARD_POOL_MIN_SHARES: u128 = 10;
 pub const REWARD_POOL_MAX_TRACKED: u64 = 1_024;
 
 /// Fixed-point scale for expected / produced block shares.
-const SHARE_SCALE: u128 = 1_000_000_000_000;
+pub const SHARE_SCALE: u128 = 1_000_000_000_000;
 
 /// Domain of the keyless pool account.
 pub const REWARD_POOL_DOMAIN: &[u8] = b"BOING_STAKING_REWARD_POOL_V1";
@@ -89,6 +89,20 @@ enum Meta {
     LastSettledMonth = 5,
     /// Amount paid at the last settlement.
     LastPaid = 6,
+    /// Number of settlement records kept (see [`reward_pool_settlement`]).
+    SettlementCount = 7,
+}
+
+#[derive(Clone, Copy)]
+enum Hist {
+    /// Month (u64) | settled-at timestamp (u64).
+    MonthAndTime = 1,
+    /// Total paid (u128).
+    Paid = 2,
+    /// Budget for the month (u128).
+    Budget = 3,
+    /// Number of payout entries (u64) | validators tracked that month (u64).
+    Counts = 4,
 }
 
 #[derive(Clone, Copy)]
@@ -118,6 +132,39 @@ fn stat_key(v: &AccountId, s: Stat) -> [u8; 32] {
     h.update(&v.0);
     h.update(&[s as u8]);
     *h.finalize().as_bytes()
+}
+
+fn hist_key(index: u64, f: Hist) -> [u8; 32] {
+    let mut h = hasher();
+    h.update(b"BOING_REWARD_POOL_HIST_V1");
+    h.update(&index.to_le_bytes());
+    h.update(&[f as u8]);
+    *h.finalize().as_bytes()
+}
+
+/// Payout entry `j` of settlement `index`: `kind` 0 = validator id, 1 = amount (u128) | uptime bps (u16).
+fn hist_entry_key(index: u64, j: u64, kind: u8) -> [u8; 32] {
+    let mut h = hasher();
+    h.update(b"BOING_REWARD_POOL_HIST_ENTRY_V1");
+    h.update(&index.to_le_bytes());
+    h.update(&j.to_le_bytes());
+    h.update(&[kind]);
+    *h.finalize().as_bytes()
+}
+
+fn word_u64_pair(a: u64, b: u64) -> [u8; 32] {
+    let mut w = [0u8; 32];
+    w[..8].copy_from_slice(&a.to_le_bytes());
+    w[8..16].copy_from_slice(&b.to_le_bytes());
+    w
+}
+
+fn u64_pair(w: &[u8; 32]) -> (u64, u64) {
+    let mut a = [0u8; 8];
+    a.copy_from_slice(&w[..8]);
+    let mut b = [0u8; 8];
+    b.copy_from_slice(&w[8..16]);
+    (u64::from_le_bytes(a), u64::from_le_bytes(b))
 }
 
 fn word_u128(n: u128) -> [u8; 32] {
@@ -213,6 +260,72 @@ pub fn reward_pool_status(state: &StateStore) -> RewardPoolStatus {
     }
 }
 
+/// One validator's payout in a settled month.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RewardPoolPayout {
+    pub validator: AccountId,
+    pub amount: u128,
+    pub uptime_bps: u16,
+}
+
+/// Record of one monthly settlement (kept forever, in settlement order).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RewardPoolSettlement {
+    /// 0-based settlement index.
+    pub index: u64,
+    /// Pool month that was settled (0 = the month starting at the pool's start time).
+    pub month: u64,
+    /// Timestamp of the block that settled it (the first block of a later month).
+    pub settled_at: u64,
+    /// Budget available for the month (monthly budget, capped by the pool balance).
+    pub budget: u128,
+    pub paid: u128,
+    /// Validators with a record that month (paid or not; excluded validators are never tracked).
+    pub validators_tracked: u64,
+    /// Validators that were paid.
+    pub payouts: Vec<RewardPoolPayout>,
+}
+
+/// Number of settlements recorded so far.
+#[must_use]
+pub fn reward_pool_settlement_count(state: &StateStore) -> u64 {
+    read_meta(state, Meta::SettlementCount) as u64
+}
+
+/// Settlement record `index` (0-based), or `None` if it does not exist yet.
+#[must_use]
+pub fn reward_pool_settlement(state: &StateStore, index: u64) -> Option<RewardPoolSettlement> {
+    if index >= reward_pool_settlement_count(state) {
+        return None;
+    }
+    let pool = staking_reward_pool_account();
+    let (month, settled_at) =
+        u64_pair(&state.get_contract_storage(&pool, &hist_key(index, Hist::MonthAndTime)));
+    let (n, tracked) = u64_pair(&state.get_contract_storage(&pool, &hist_key(index, Hist::Counts)));
+    let payouts = (0..n)
+        .map(|j| {
+            let v = AccountId(state.get_contract_storage(&pool, &hist_entry_key(index, j, 0)));
+            let w = state.get_contract_storage(&pool, &hist_entry_key(index, j, 1));
+            let mut a = [0u8; 16];
+            a.copy_from_slice(&w[..16]);
+            RewardPoolPayout {
+                validator: v,
+                amount: u128::from_le_bytes(a),
+                uptime_bps: u16::from_le_bytes([w[16], w[17]]),
+            }
+        })
+        .collect();
+    Some(RewardPoolSettlement {
+        index,
+        month,
+        settled_at,
+        budget: read_u128(state, &hist_key(index, Hist::Budget)),
+        paid: read_u128(state, &hist_key(index, Hist::Paid)),
+        validators_tracked: tracked,
+        payouts,
+    })
+}
+
 /// Amounts owed for the accumulated month (validator, amount), given the pool balance.
 #[must_use]
 pub fn reward_pool_payouts(
@@ -245,14 +358,17 @@ pub fn reward_pool_payouts(
         .collect()
 }
 
-/// Pay out the accumulated month and clear its records. Returns the total paid.
-fn settle(state: &mut StateStore, month: u64, denom: Denomination) -> u128 {
+/// Pay out the accumulated month, append its settlement record and clear the month's records.
+/// Returns the total paid.
+fn settle(state: &mut StateStore, month: u64, timestamp: u64, denom: Denomination) -> u128 {
     let pool = staking_reward_pool_account();
     let stats = read_tracked(state);
     let total_blocks = read_meta(state, Meta::TotalBlocks);
     let balance = state.get(&pool).map(|s| s.balance).unwrap_or(0);
     let budget = monthly_budget_in(denom).min(balance);
+    let index = reward_pool_settlement_count(state);
     let mut paid: u128 = 0;
+    let mut entries: u64 = 0;
     for (v, amount) in reward_pool_payouts(&stats, total_blocks, budget) {
         // Payouts sum to at most `budget` ≤ balance; the guard keeps the pool from going negative
         // even if that ever stopped holding.
@@ -266,7 +382,30 @@ fn settle(state: &mut StateStore, month: u64, denom: Denomination) -> u128 {
         }
         credit_account(state, v, amount);
         paid += amount;
+        let uptime = stats
+            .iter()
+            .find(|s| s.validator == v)
+            .map(|s| s.uptime_bps() as u16)
+            .unwrap_or(0);
+        let mut w = word_u128(amount);
+        w[16..18].copy_from_slice(&uptime.to_le_bytes());
+        state.merge_contract_storage(pool, hist_entry_key(index, entries, 0), v.0);
+        state.merge_contract_storage(pool, hist_entry_key(index, entries, 1), w);
+        entries += 1;
     }
+    state.merge_contract_storage(
+        pool,
+        hist_key(index, Hist::MonthAndTime),
+        word_u64_pair(month, timestamp),
+    );
+    state.merge_contract_storage(
+        pool,
+        hist_key(index, Hist::Counts),
+        word_u64_pair(entries, stats.len() as u64),
+    );
+    write_u128(state, hist_key(index, Hist::Budget), budget);
+    write_u128(state, hist_key(index, Hist::Paid), paid);
+    write_meta(state, Meta::SettlementCount, u128::from(index) + 1);
     for (i, s) in stats.iter().enumerate() {
         state.merge_contract_storage(pool, list_key(i as u64), [0u8; 32]);
         for f in [Stat::Produced, Stat::Expected, Stat::Present] {
@@ -305,7 +444,7 @@ pub fn apply_reward_pool_block(
     let current = read_meta(state, Meta::Month) as u64;
     if month > current {
         if read_meta(state, Meta::TotalBlocks) > 0 {
-            settle(state, current, denom);
+            settle(state, current, timestamp, denom);
         }
         write_meta(state, Meta::Month, u128::from(month));
     }
@@ -414,6 +553,19 @@ mod tests {
         let st = reward_pool_status(&s);
         assert_eq!(st.last_settled_month, Some(0));
         assert_eq!(st.last_paid, slot * 3);
+        assert_eq!(reward_pool_settlement_count(&s), 1);
+        let rec = reward_pool_settlement(&s, 0).unwrap();
+        assert_eq!(rec.month, 0);
+        assert_eq!(rec.settled_at, 1_000 + M);
+        assert_eq!(rec.budget, budget());
+        assert_eq!(rec.paid, slot * 3);
+        assert_eq!(rec.validators_tracked, 3);
+        assert_eq!(rec.payouts.len(), 3);
+        assert!(rec
+            .payouts
+            .iter()
+            .all(|p| p.amount == slot && p.uptime_bps == 10_000));
+        assert!(reward_pool_settlement(&s, 1).is_none());
         assert_eq!(
             bal(&s, staking_reward_pool_account()),
             500_000_000 * BASE_UNITS_PER_BOING - slot * 3,
@@ -429,6 +581,13 @@ mod tests {
         apply_reward_pool_block(&mut s, 1_000 + M, set[0], &set, &[], D);
         assert_eq!(bal(&s, acct(4)), 0);
         assert!(bal(&s, acct(1)) > 0);
+        let rec = reward_pool_settlement(&s, 0).unwrap();
+        assert_eq!(rec.validators_tracked, 4);
+        assert_eq!(
+            rec.payouts.len(),
+            3,
+            "low-uptime validator has no payout entry"
+        );
     }
 
     #[test]
@@ -498,6 +657,9 @@ mod tests {
         run(&mut s, &set, &[], 1_000 + M + 1, 60, 1_000, None);
         apply_reward_pool_block(&mut s, 1_000 + 2 * M, set[0], &set, &[], D);
         assert_eq!(bal(&s, acct(1)), 100 * BASE_UNITS_PER_BOING);
+        let rec = reward_pool_settlement(&s, 1).unwrap();
+        assert_eq!((rec.month, rec.budget, rec.paid), (1, 0, 0));
+        assert!(rec.payouts.is_empty());
     }
 
     #[test]

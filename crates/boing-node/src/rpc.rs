@@ -899,6 +899,123 @@ fn format_native_at(n: &crate::node::BoingNode, height: u64, amount: u128) -> St
     }
 }
 
+fn hex_account(a: &boing_primitives::AccountId) -> String {
+    format!("0x{}", hex::encode(a.0))
+}
+
+/// Expected / produced block shares (scaled by `SHARE_SCALE`) as a decimal string, 3 decimals.
+fn share_blocks_str(scaled: u128) -> String {
+    let scale = boing_tokenomics::reward_pool::SHARE_SCALE;
+    let milli = scaled.saturating_mul(1_000) / scale;
+    format!("{}.{:03}", milli / 1_000, milli % 1_000)
+}
+
+fn reward_pool_settlement_json(
+    n: &crate::node::BoingNode,
+    head: u64,
+    r: &boing_tokenomics::RewardPoolSettlement,
+) -> serde_json::Value {
+    serde_json::json!({
+        "index": r.index,
+        "month": r.month,
+        "settled_at": r.settled_at,
+        "budget": r.budget.to_string(),
+        "budget_boing": format_native_at(n, head, r.budget),
+        "paid": r.paid.to_string(),
+        "paid_boing": format_native_at(n, head, r.paid),
+        "validators_tracked": r.validators_tracked,
+        "payouts": r.payouts.iter().map(|p| serde_json::json!({
+            "validator": hex_account(&p.validator),
+            "amount": p.amount.to_string(),
+            "amount_boing": format_native_at(n, head, p.amount),
+            "uptime_bps": p.uptime_bps,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// `boing_getStakingRewardPool`: pool balance, rule, the month in progress (per-validator uptime
+/// and an estimate of what each would receive if the month ended now) and the latest settlement.
+fn staking_reward_pool_json(n: &crate::node::BoingNode) -> serde_json::Value {
+    use boing_tokenomics::reward_pool as rp;
+    let head = n.chain.height();
+    let now = n
+        .chain
+        .get_block_by_height(head)
+        .map(|b| b.header.timestamp)
+        .unwrap_or(0);
+    let pool = rp::staking_reward_pool_account();
+    let balance = n.state.get(&pool).map(|s| s.balance).unwrap_or(0);
+    let rule = n
+        .executor
+        .execution_history()
+        .and_then(|h| h.reward_pool.as_ref());
+    let budget_full = rp::monthly_budget_in(n.executor.denomination_at(head));
+    let budget = budget_full.min(balance);
+    let st = rp::reward_pool_status(&n.state);
+    let estimates = rp::reward_pool_payouts(&st.validators, st.total_blocks, budget);
+    let threshold = u128::from(rp::REWARD_POOL_UPTIME_THRESHOLD_BPS);
+    let validators: Vec<serde_json::Value> = st
+        .validators
+        .iter()
+        .map(|v| {
+            let est = estimates
+                .iter()
+                .find(|(a, _)| *a == v.validator)
+                .map(|(_, x)| *x)
+                .unwrap_or(0);
+            serde_json::json!({
+                "validator": hex_account(&v.validator),
+                "produced_blocks": share_blocks_str(v.produced),
+                "expected_blocks": share_blocks_str(v.expected),
+                "present_blocks": v.present.to_string(),
+                "uptime_bps": v.uptime_bps(),
+                "qualifies": v.present > 0 && v.uptime_bps() >= threshold,
+                "estimated_payout": est.to_string(),
+                "estimated_payout_boing": format_native_at(n, head, est),
+            })
+        })
+        .collect();
+    let month_start = st
+        .started
+        .then(|| st.start_time + st.month * rp::REWARD_POOL_MONTH_SECS);
+    let count = rp::reward_pool_settlement_count(&n.state);
+    let latest = count
+        .checked_sub(1)
+        .and_then(|i| rp::reward_pool_settlement(&n.state, i))
+        .map(|r| reward_pool_settlement_json(n, head, &r));
+    serde_json::json!({
+        "pool": hex_account(&pool),
+        "balance": balance.to_string(),
+        "balance_boing": format_native_at(n, head, balance),
+        "active_from_height": rule.map(|r| r.from),
+        "excluded": rule
+            .map(|r| r.excluded.iter().map(hex_account).collect::<Vec<_>>())
+            .unwrap_or_default(),
+        "rules": {
+            "month_secs": rp::REWARD_POOL_MONTH_SECS,
+            "monthly_budget": budget_full.to_string(),
+            "monthly_budget_boing": format_native_at(n, head, budget_full),
+            "uptime_threshold_bps": rp::REWARD_POOL_UPTIME_THRESHOLD_BPS,
+            "min_shares": rp::REWARD_POOL_MIN_SHARES as u64,
+        },
+        "current_month": {
+            "started": st.started,
+            "start_time": st.started.then_some(st.start_time),
+            "month": st.month,
+            "month_start_time": month_start,
+            "settles_after": month_start.map(|t| t + rp::REWARD_POOL_MONTH_SECS),
+            "total_blocks": st.total_blocks.to_string(),
+            "budget": budget.to_string(),
+            "budget_boing": format_native_at(n, head, budget),
+            "validators": validators,
+        },
+        "settlement_count": count,
+        "latest_settlement": latest,
+        "as_of_height": head,
+        "as_of_timestamp": now,
+    })
+}
+
 fn parse_hash32_hex(s: &str) -> Result<Hash, String> {
     let bytes = hex::decode(s.trim_start_matches("0x")).map_err(|e| e.to_string())?;
     if bytes.len() != 32 {
@@ -1002,6 +1119,8 @@ const BOING_RPC_SUPPORTED_METHODS: &[&str] = &[
     "boing_getTransactionReceipt",
     "boing_getValidators",
     "boing_getVestingSchedule",
+    "boing_getStakingRewardPool",
+    "boing_getStakingRewardPoolSettlement",
     "boing_getAccountTransactions",
     "boing_governanceAdvanceCooling",
     "boing_governanceAdvanceExecution",
@@ -4969,6 +5088,42 @@ async fn dispatch_jsonrpc_request(
                     "as_of_height": head,
                     "as_of_timestamp": now,
                     "active_from_height": active_from,
+                }),
+            )
+        }
+        "boing_getStakingRewardPool" => {
+            let n = node.read().await;
+            rpc_ok(id, staking_reward_pool_json(&n))
+        }
+        "boing_getStakingRewardPoolSettlement" => {
+            let index = req.params.as_ref().and_then(|p| match p {
+                serde_json::Value::Array(a) if a.len() == 1 => match &a[0] {
+                    serde_json::Value::Number(n) => n.as_u64(),
+                    serde_json::Value::String(s) => s.trim().parse::<u64>().ok(),
+                    _ => None,
+                },
+                _ => None,
+            });
+            let Some(index) = index else {
+                return (
+                    StatusCode::OK,
+                    rpc_error(
+                        id,
+                        -32602,
+                        "Invalid params: expected [settlement_index] (u64, 0-based)".into(),
+                    ),
+                );
+            };
+            let n = node.read().await;
+            let head = n.chain.height();
+            let settlement = boing_tokenomics::reward_pool_settlement(&n.state, index)
+                .map(|r| reward_pool_settlement_json(&n, head, &r));
+            rpc_ok(
+                id,
+                serde_json::json!({
+                    "settlement": settlement,
+                    "settlement_count": boing_tokenomics::reward_pool_settlement_count(&n.state),
+                    "as_of_height": head,
                 }),
             )
         }

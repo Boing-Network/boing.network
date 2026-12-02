@@ -72,7 +72,7 @@
         "boing_getMediaBlobParams", "boing_getNameInfo", "boing_getNetworkFeePolicy", "boing_getNetworkInfo",
         "boing_getQaRegistry", "boing_governanceGetProposal", "boing_governanceListProposals",
         "boing_getRpcMethodCatalog", "boing_getRpcOpenApi", "boing_getSyncState",
-        "boing_getTokenMetadata", "boing_getTransactionReceipt", "boing_getValidators", "boing_getVestingSchedule", "boing_health", "boing_listBlobSampleOffers",
+        "boing_getTokenMetadata", "boing_getTransactionReceipt", "boing_getValidators", "boing_getVestingSchedule", "boing_getStakingRewardPool", "boing_getStakingRewardPoolSettlement", "boing_health", "boing_listBlobSampleOffers",
         "boing_listBlobSampleServeChallenges", "boing_listBlsDualKeys", "boing_listDexPools", "boing_listDexTokens",
         "boing_listSlashRecords", "boing_listSmtBlobSampleOffers", "boing_namesOwnedBy", "boing_qaPoolConfig",
         "boing_qaPoolList", "boing_resolveName", "boing_reverseName", "boing_rpcSupportedMethods",

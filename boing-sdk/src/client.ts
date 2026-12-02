@@ -669,6 +669,24 @@ export class BoingClient {
     return this.request('boing_getVestingSchedule', [Number(scheduleId)]);
   }
 
+  /**
+   * Staking reward pool (`boing_getStakingRewardPool`): balance, rules, the month in progress with
+   * each validator's uptime and estimated payout, and the latest monthly settlement.
+   */
+  async getStakingRewardPool(): Promise<StakingRewardPoolResult> {
+    return this.request('boing_getStakingRewardPool', []);
+  }
+
+  /**
+   * One monthly reward pool settlement by 0-based index (`boing_getStakingRewardPoolSettlement`).
+   * `settlement` is null for an index not reached yet.
+   */
+  async getStakingRewardPoolSettlement(
+    index: bigint | number
+  ): Promise<StakingRewardPoolSettlementResult> {
+    return this.request('boing_getStakingRewardPoolSettlement', [Number(index)]);
+  }
+
   /** MVP caps / activation for L1 media blobs (`boing_getMediaBlobParams`). */
   async getMediaBlobParams(): Promise<Record<string, unknown>> {
     return this.request('boing_getMediaBlobParams', []);
@@ -1345,6 +1363,80 @@ export interface VestingScheduleResult {
   as_of_timestamp: number;
   /** Height from which vesting txs execute on this node; null = never. */
   active_from_height: number | null;
+}
+
+/** One paid validator in a monthly reward pool settlement. Amounts are base-unit decimal strings. */
+export interface StakingRewardPoolPayout {
+  validator: string;
+  amount: string;
+  amount_boing: string;
+  uptime_bps: number;
+}
+
+/** Monthly reward pool settlement (`boing_getStakingRewardPoolSettlement`). */
+export interface StakingRewardPoolSettlement {
+  index: number;
+  month: number;
+  settled_at: number;
+  budget: string;
+  budget_boing: string;
+  paid: string;
+  paid_boing: string;
+  validators_tracked: number;
+  payouts: StakingRewardPoolPayout[];
+}
+
+export interface StakingRewardPoolSettlementResult {
+  settlement: StakingRewardPoolSettlement | null;
+  settlement_count: number;
+  as_of_height: number;
+}
+
+/** A validator's record for the reward pool month in progress. */
+export interface StakingRewardPoolValidator {
+  validator: string;
+  /** Decimal string, 3 decimals. */
+  produced_blocks: string;
+  /** Decimal string, 3 decimals (each block counts 1/n per validator in the set). */
+  expected_blocks: string;
+  present_blocks: string;
+  uptime_bps: number;
+  qualifies: boolean;
+  /** What it would receive if the month ended at the head block. */
+  estimated_payout: string;
+  estimated_payout_boing: string;
+}
+
+export interface StakingRewardPoolResult {
+  pool: string;
+  balance: string;
+  balance_boing: string;
+  /** Height from which the pool runs on this node; null = off. */
+  active_from_height: number | null;
+  /** Validators never paid from the pool (mainnet beta: the team validator). */
+  excluded: string[];
+  rules: {
+    month_secs: number;
+    monthly_budget: string;
+    monthly_budget_boing: string;
+    uptime_threshold_bps: number;
+    min_shares: number;
+  };
+  current_month: {
+    started: boolean;
+    start_time: number | null;
+    month: number;
+    month_start_time: number | null;
+    settles_after: number | null;
+    total_blocks: string;
+    budget: string;
+    budget_boing: string;
+    validators: StakingRewardPoolValidator[];
+  };
+  settlement_count: number;
+  latest_settlement: StakingRewardPoolSettlement | null;
+  as_of_height: number;
+  as_of_timestamp: number;
 }
 
 export interface BoingAccountTransactionsPage {

@@ -53,8 +53,20 @@ That emission is separate from this pool.
 The pool account is `boing_tokenomics::staking_reward_pool_account()` (BLAKE3 of
 `BOING_STAKING_REWARD_POOL_V1`). Its balance is an ordinary account balance. The current month's
 records (start time, month index, blocks, and each tracked validator's produced, expected and present
-counts) and the last settlement (month and amount paid) live in the pool account's contract storage.
-`boing_tokenomics::reward_pool_status` decodes them. A public RPC method for this is a follow-up.
+counts) and one permanent record per monthly settlement (month, time, budget, total paid, and each
+paid validator's amount and uptime) live in the pool account's contract storage.
+
+Public RPC ([RPC-API-SPEC.md](RPC-API-SPEC.md#staking-reward-pool)):
+
+- `boing_getStakingRewardPool []`: balance, rules, the month in progress with each validator's
+  uptime and what it would receive if the month ended now, and the latest settlement.
+- `boing_getStakingRewardPoolSettlement [index]`: one monthly settlement (0-based, oldest first).
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"boing_getStakingRewardPool","params":[]}
+```
+
+SDK: `BoingClient.getStakingRewardPool()` / `getStakingRewardPoolSettlement(index)`.
 
 ## Limits to know
 

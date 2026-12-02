@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Staking reward pool reads** — `BoingClient.getStakingRewardPool()` and `getStakingRewardPoolSettlement(index)` with types `StakingRewardPoolResult`, `StakingRewardPoolValidator`, `StakingRewardPoolSettlement`, `StakingRewardPoolSettlementResult` and `StakingRewardPoolPayout`. See [BOING-STAKING-REWARD-POOL.md](../docs/BOING-STAKING-REWARD-POOL.md).
 - **LP vault v3** — `boingLpVaultV3.ts`: the pairing (`pool`, `token_a`, `token_b`) is written by the deploy itself and there is no `configure`, which closes the v2 first-writer-wins front-run. `boingLpVaultV3DeployBytecode`, `buildBoingLpVaultV3DeployTransaction` (CREATE2, salt `BOING_LP_VAULT_V3`), `predictBoingLpVaultV3Address`, `isBoingLpVaultV3For`, `getBoingLpVaultV3State`, `BOING_LP_VAULT_V3_TOPIC_CREATED_HEX`, pinned `NATIVE_LP_VAULT_V3_INIT_TAIL_HEX`. Deposit / withdraw / transfer use the existing v2 helpers. See [NATIVE-LP-VAULT-V3.md](../docs/NATIVE-LP-VAULT-V3.md).
 
 ## [0.6.0] - 2026-12-01
