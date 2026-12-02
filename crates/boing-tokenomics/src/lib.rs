@@ -5,6 +5,7 @@
 
 pub mod dapp_incentives;
 pub mod fee_policy;
+pub mod reward_pool;
 
 pub use fee_policy::{
     network_fee_policy_from_json, NetworkFeePolicy, GOVERNANCE_NETWORK_FEE_CONFIG_KEY,
@@ -14,6 +15,10 @@ pub use fee_policy::{
 use boing_primitives::{Account, AccountId, AccountState, TransactionPayload};
 pub use boing_primitives::{Denomination, BASE_UNITS_PER_BOING, BOING_DECIMALS};
 use boing_state::StateStore;
+pub use reward_pool::{
+    apply_reward_pool_block, reward_pool_status, staking_reward_pool_account, RewardPoolRule,
+    RewardPoolStatus,
+};
 
 /// Genesis / initial supply (1 billion BOING).
 ///

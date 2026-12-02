@@ -239,6 +239,15 @@ impl BlockProducer {
             }
         }
 
+        // Staking reward pool: record production, settle a finished month (must match import).
+        executor.apply_reward_pool(
+            state,
+            height,
+            block_timestamp,
+            self.proposer,
+            consensus.validators(),
+        );
+
         // Phase 11–13: settle FailedServe + prune stale settle receipts even without sample txs.
         if let Err(e) = apply_media_blob_block_housekeeping(state, height) {
             boing_telemetry::component_warn(

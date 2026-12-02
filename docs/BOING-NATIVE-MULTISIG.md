@@ -4,7 +4,7 @@
 
 ## Why
 
-At mainnet beta genesis the treasury (190M BOING), the staking reserve and the community pots are each controlled by **one** Ed25519 key held offline by two custodians. Two custodians holding copies of one key protects against losing it, but not against either of them (or anyone who gets one backup) spending alone. A native M-of-N multisig makes the chain itself require several owners to approve every payment, and records who approved what.
+At mainnet beta genesis the treasury (190M BOING) and the community pots are each controlled by **one** Ed25519 key held offline by two custodians. Two custodians holding copies of one key protects against losing it, but not against either of them (or anyone who gets one backup) spending alone. A native M-of-N multisig makes the chain itself require several owners to approve every payment, and records who approved what.
 
 ## How it works
 

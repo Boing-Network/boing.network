@@ -70,6 +70,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 5. Emission floor **1%**
 6. Year-1 **8%** of the 1B base (≈5.07 BOING per block at 2 s, 70% ≈3.55 to the proposer), decay **0.85**/year (the shipped `boing-tokenomics` constants)
 7. Bug-bounty intake: GitHub Security Advisories, paid from the 3% pot; tiers per the internal review, amounts still Nico's
+8. Staking reserve in a keyless reward pool, paid monthly by validator uptime (90% minimum, at most 1/10 of a month each, team validator excluded) ([BOING-STAKING-REWARD-POOL.md](BOING-STAKING-REWARD-POOL.md))
 
 ### Still open
 

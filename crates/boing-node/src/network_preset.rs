@@ -169,6 +169,7 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // Native multisig: off until a release sets a height (`BOING_MULTISIG_ACTIVATION_HEIGHT`
         // for rehearsals).
         multisig_from: None,
+        reward_pool: None,
     }
 }
 

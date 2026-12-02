@@ -28,6 +28,9 @@ fn finalized(validator: AccountId, treasury: AccountId) -> mainnet_genesis::Main
         .iter_mut()
         .enumerate()
     {
+        if a["label"] == mainnet_genesis::STAKING_RESERVE_LABEL {
+            continue; // keyless reward pool, no ceremony key
+        }
         let id = if a["label"] == "treasury" {
             treasury
         } else {
@@ -140,4 +143,18 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
     )
     .expect("v12 admitted");
     assert!(r.success, "v12 pool deploys: {r:?}");
+
+    // The staking reserve is the keyless reward pool. The hook ran in every block above, but the
+    // team-run genesis validator is excluded, so nothing is tracked and nothing is paid.
+    let pool = boing_tokenomics::staking_reward_pool_account();
+    assert_eq!(
+        node.state.get(&pool).unwrap().balance,
+        500_000_000 * BASE_UNITS_PER_BOING
+    );
+    let st = boing_tokenomics::reward_pool_status(&node.state);
+    assert!(st.started && st.total_blocks > 0, "{st:?}");
+    assert!(
+        st.validators.is_empty(),
+        "team validator is excluded: {st:?}"
+    );
 }
