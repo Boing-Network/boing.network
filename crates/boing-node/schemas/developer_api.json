@@ -201,6 +201,18 @@
         "result": {}
       },
       {
+        "name": "boing_getStakingRewardPool",
+        "summary": "Staking reward pool: balance, rules, the month in progress (per-validator produced / expected blocks, uptime, whether it qualifies and the payout if the month ended now) and the latest monthly settlement.",
+        "params": { "type": "array", "maxItems": 0 },
+        "result": { "type": "object" }
+      },
+      {
+        "name": "boing_getStakingRewardPoolSettlement",
+        "summary": "One monthly reward pool settlement by 0-based index: month, settled-at time, budget, total paid and each paid validator's amount and uptime.",
+        "params": { "type": "array", "minItems": 1, "maxItems": 1 },
+        "result": { "type": "object" }
+      },
+      {
         "name": "boing_getVestingSchedule",
         "summary": "Native vesting schedule by id: beneficiary, creator, amount, claimed / unlocked / claimable / locked at the head block time, terms and next unlock time.",
         "params": { "type": "array", "minItems": 1, "maxItems": 1 },

@@ -34,6 +34,8 @@ export const METHOD_CLASS: Readonly<Record<string, MethodClass>> = {
   "boing_getQaRegistry": "read",
   "boing_getRpcMethodCatalog": "read",
   "boing_getRpcOpenApi": "read",
+  "boing_getStakingRewardPool": "read",
+  "boing_getStakingRewardPoolSettlement": "read",
   "boing_getSyncState": "read",
   "boing_getTokenMetadata": "read",
   "boing_getTransactionReceipt": "read",

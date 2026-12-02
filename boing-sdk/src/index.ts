@@ -40,6 +40,11 @@ export type {
   BoingAccountTransactionsPage,
   VestingSchedule,
   VestingScheduleResult,
+  StakingRewardPoolPayout,
+  StakingRewardPoolSettlement,
+  StakingRewardPoolSettlementResult,
+  StakingRewardPoolValidator,
+  StakingRewardPoolResult,
 } from './client.js';
 export {
   BoingRpcError,

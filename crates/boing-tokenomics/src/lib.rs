@@ -16,8 +16,9 @@ use boing_primitives::{Account, AccountId, AccountState, TransactionPayload};
 pub use boing_primitives::{Denomination, BASE_UNITS_PER_BOING, BOING_DECIMALS};
 use boing_state::StateStore;
 pub use reward_pool::{
-    apply_reward_pool_block, reward_pool_status, staking_reward_pool_account, RewardPoolRule,
-    RewardPoolStatus,
+    apply_reward_pool_block, reward_pool_payouts, reward_pool_settlement,
+    reward_pool_settlement_count, reward_pool_status, staking_reward_pool_account,
+    RewardPoolPayout, RewardPoolRule, RewardPoolSettlement, RewardPoolStatus,
 };
 
 /// Genesis / initial supply (1 billion BOING).

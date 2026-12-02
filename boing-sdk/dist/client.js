@@ -504,6 +504,20 @@ export class BoingClient {
     async getVestingSchedule(scheduleId) {
         return this.request('boing_getVestingSchedule', [Number(scheduleId)]);
     }
+    /**
+     * Staking reward pool (`boing_getStakingRewardPool`): balance, rules, the month in progress with
+     * each validator's uptime and estimated payout, and the latest monthly settlement.
+     */
+    async getStakingRewardPool() {
+        return this.request('boing_getStakingRewardPool', []);
+    }
+    /**
+     * One monthly reward pool settlement by 0-based index (`boing_getStakingRewardPoolSettlement`).
+     * `settlement` is null for an index not reached yet.
+     */
+    async getStakingRewardPoolSettlement(index) {
+        return this.request('boing_getStakingRewardPoolSettlement', [Number(index)]);
+    }
     /** MVP caps / activation for L1 media blobs (`boing_getMediaBlobParams`). */
     async getMediaBlobParams() {
         return this.request('boing_getMediaBlobParams', []);
