@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { explainBoingRpcError, type AccountState } from "@boing-network/boing-sdk";
+import { useIsActive, usePolling } from "../../lib/activity";
 import { useChain } from "../../lib/chain";
 import { formatBoingAt } from "../../lib/format";
 import { walletApi, walletErrorText, type WalletStatus } from "../../lib/wallet";
@@ -61,11 +62,9 @@ export function WalletDashboard({ status, onStatus, onLock, onRemoved, onOpenInO
     }
   }, [client, account]);
 
-  useEffect(() => {
-    void loadBalance();
-    const timer = setInterval(() => void loadBalance(), BALANCE_POLL_MS);
-    return () => clearInterval(timer);
-  }, [loadBalance]);
+  const active = useIsActive();
+  const pollBalance = useCallback(() => void loadBalance(), [loadBalance]);
+  usePolling(pollBalance, BALANCE_POLL_MS, active);
 
   if (!account) return <div className="wallet">No accounts.</div>;
 

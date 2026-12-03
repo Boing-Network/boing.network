@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type HubView } from "./config";
+import { ViewActive } from "./lib/activity";
 import {
   STORAGE_KEY_VIEW,
   STORAGE_KEY_LAST_APP,
@@ -305,40 +306,48 @@ function App() {
         {isQaView && <QaOperatorView />}
         {observerMounted && (
           <div className="hub-native-view" hidden={view !== "observer"}>
-            <ObserverView externalRoute={observerRoute} />
+            <ViewActive active={view === "observer"}>
+              <ObserverView externalRoute={observerRoute} />
+            </ViewActive>
           </div>
         )}
         {financeMounted && (
           <div className="hub-native-view" hidden={view !== "finance"}>
-            <FinanceView
-              onOpenWallet={() => setView("express")}
-              onOpenInObserver={(route) => {
-                setObserverRoute({ ...route });
-                setView("observer");
-              }}
-            />
+            <ViewActive active={view === "finance"}>
+              <FinanceView
+                onOpenWallet={() => setView("express")}
+                onOpenInObserver={(route) => {
+                  setObserverRoute({ ...route });
+                  setView("observer");
+                }}
+              />
+            </ViewActive>
           </div>
         )}
         {walletMounted && (
           <div className="hub-native-view" hidden={view !== "express"}>
-            <WalletView
-              onOpenInObserver={(route) => {
-                setObserverRoute({ ...route });
-                setView("observer");
-              }}
-            />
+            <ViewActive active={view === "express"}>
+              <WalletView
+                onOpenInObserver={(route) => {
+                  setObserverRoute({ ...route });
+                  setView("observer");
+                }}
+              />
+            </ViewActive>
           </div>
         )}
         {testnetMounted && (
           <div className="hub-native-view" hidden={view !== "network"}>
-            <TestnetView
-              onOpenWallet={() => setView("express")}
-              onNavigate={setView}
-              onOpenInObserver={(route) => {
-                setObserverRoute({ ...route });
-                setView("observer");
-              }}
-            />
+            <ViewActive active={view === "network"}>
+              <TestnetView
+                onOpenWallet={() => setView("express")}
+                onNavigate={setView}
+                onOpenInObserver={(route) => {
+                  setObserverRoute({ ...route });
+                  setView("observer");
+                }}
+              />
+            </ViewActive>
           </div>
         )}
       </main>

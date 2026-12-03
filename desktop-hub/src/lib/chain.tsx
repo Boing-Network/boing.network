@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BoingClient, type NetworkInfo } from "@boing-network/boing-sdk";
 import { CHAIN_RPC_URL } from "../config";
+import { useDocumentVisible } from "./activity";
 
 /**
  * Public chain access for the built-in apps (Observer, Wallet, Finance).
@@ -24,6 +25,8 @@ export function ChainProvider({ children }: { children: ReactNode }): React.Reac
   const client = useMemo(() => new BoingClient({ baseUrl: CHAIN_RPC_URL }), []);
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [networkError, setNetworkError] = useState<string | null>(null);
+  // No polling while the window is minimized or hidden to the tray.
+  const visible = useDocumentVisible();
 
   useEffect(() => {
     let cancelled = false;
@@ -37,13 +40,14 @@ export function ChainProvider({ children }: { children: ReactNode }): React.Reac
         if (!cancelled) setNetworkError(e instanceof Error ? e.message : String(e));
       }
     };
+    if (!visible) return;
     void load();
     const timer = setInterval(() => void load(), NETWORK_INFO_POLL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [client]);
+  }, [client, visible]);
 
   const value = useMemo(
     () => ({ client, rpcUrl: CHAIN_RPC_URL, networkInfo, networkError }),

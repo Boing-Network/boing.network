@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { explainBoingRpcError, type Block } from "@boing-network/boing-sdk";
+import { useIsActive } from "../../lib/activity";
 import { useChain } from "../../lib/chain";
 import { describePayload, formatBoingAt, humanizeKind, timeAgo } from "../../lib/format";
 import { AccountLink, BlockLink, ErrorNote, Loading, Panel, TxLink } from "./common";
 import type { ObserverNavigate } from "./ObserverView";
 
 const LATEST_BLOCKS = 10;
-const POLL_MS = 5_000;
+/** New blocks every ~2 s; refreshing the list every 10 s is plenty and halves RPC load. */
+const POLL_MS = 10_000;
 
 type RecentTx = {
   id: string;
@@ -46,6 +48,8 @@ export function ObserverOverview({ navigate }: { navigate: ObserverNavigate }): 
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const cache = useRef(new Map<number, Block>());
+  // Stop polling while Observer is hidden behind another screen or the window is in the tray.
+  const active = useIsActive();
 
   useEffect(() => {
     let cancelled = false;
@@ -69,13 +73,14 @@ export function ObserverOverview({ navigate }: { navigate: ObserverNavigate }): 
         if (!cancelled) setNow(Date.now());
       }
     };
+    if (!active) return;
     void tick();
     const timer = setInterval(() => void tick(), POLL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [client]);
+  }, [client, active]);
 
   const txs = recentTxs(blocks);
   const head = blocks[0]?.header.height ?? networkInfo?.head_height;
