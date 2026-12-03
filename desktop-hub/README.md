@@ -3,7 +3,7 @@
 All-in-one **desktop application** for the Boing Network ecosystem, built with **Tauri 2** (Rust + web frontend). It bundles access to:
 
 - **Observer** — Built-in block explorer: latest blocks and transactions, search, block, transaction and account pages (`src/views/observer/`). The full explorer with faucet and QA tools stays at [boing.observer](https://boing.observer).
-- **Wallet** — Built-in wallet (`src/views/wallet/`, `src-tauri/src/wallet.rs`): create or import a recovery phrase or private key, several accounts, send and receive BOING, history. The same recovery phrase opens the same accounts in [Boing Express](https://boing.express).
+- **Wallet** — Built-in wallet (`src/views/wallet/`, `src-tauri/src/wallet.rs`): create or import a recovery phrase or private key, several accounts, send and receive BOING and tokens, a token list with watched tokens, history. The same recovery phrase opens the same accounts in [Boing Express](https://boing.express).
 - **Finance** — Built-in DEX screens (`src/views/finance/`, `src/lib/dex.ts`): swap with the wallet's account (BOING is wrapped automatically), add and remove liquidity (again wrapping BOING automatically), pools with reserves and your LP share, and a portfolio of token balances and LP positions. Pool creation, bridge and token tools stay at [boing.finance](https://boing.finance).
 - **Testnet** — Testnet ecosystem (register, faucet, quests, developers). Later: general network hub for users.
 

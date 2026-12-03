@@ -477,3 +477,63 @@
   word-break: break-word;
   user-select: text;
 }
+
+.wallet__tokens-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.wallet__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.wallet__table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  font-size: 0.78rem;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.wallet__table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.wallet__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet__row-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wallet__row-actions .wallet__btn + .wallet__btn {
+  margin-left: 6px;
+}
+
+.wallet__btn--small {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
+.wallet__watch {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.wallet__watch .wallet__field {
+  flex: 1;
+  margin: 0;
+}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
   boingToLedgerUnits,
+  buildBoingTokenTransferTransaction,
   buildTransferTransaction,
   explainBoingRpcError,
   fetchNextNonce,
@@ -10,7 +11,17 @@ import {
 } from "@boing-network/boing-sdk";
 import { useChain } from "../../lib/chain";
 import { formatBoingAt, shortHex } from "../../lib/format";
-import { prepareTransaction, signAndSubmit, walletErrorText, type PreparedTx, type WalletAccount } from "../../lib/wallet";
+import { formatTokenAmount, parseTokenAmount } from "../../lib/dex";
+import type { TokenHolding } from "../../lib/tokens";
+import {
+  prepareBuiltTransaction,
+  prepareTransaction,
+  signAndSubmit,
+  simulatedFeeText,
+  walletErrorText,
+  type PreparedTx,
+  type WalletAccount,
+} from "../../lib/wallet";
 import type { ObserverRoute } from "../observer/ObserverView";
 
 type Review = {
@@ -18,8 +29,12 @@ type Review = {
   to: string;
   toName: string | null;
   amountText: string;
+  symbol: string;
   feeText: string | null;
 };
+
+/** "native" for BOING, else a token id. */
+export type SendAsset = string;
 
 const HEX32 = /^(0x)?[0-9a-fA-F]{64}$/;
 
@@ -31,15 +46,21 @@ function errorText(e: unknown): string {
 export function SendPanel({
   account,
   accountState,
+  tokens,
+  initialAsset = "native",
   onSent,
   onOpenInObserver,
 }: {
   account: WalletAccount;
   accountState: AccountState | null;
+  tokens: TokenHolding[];
+  initialAsset?: SendAsset;
   onSent: () => void;
   onOpenInObserver: (route: ObserverRoute) => void;
 }): React.ReactElement {
   const { client, networkInfo } = useChain();
+  const [asset, setAsset] = useState<SendAsset>(initialAsset);
+  const token = asset === "native" ? null : (tokens.find((t) => t.id === asset) ?? null);
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,6 +89,32 @@ export function SendPanel({
       }
       if (toHex === account.address.toLowerCase()) throw new Error("That's this account's own address.");
 
+      if (token) {
+        const units = parseTokenAmount(amount, token.decimals);
+        if (units == null) {
+          throw new Error(
+            token.decimals === 0
+              ? `Enter a whole number of ${token.symbol}.`
+              : `Enter an amount like 1.5 (up to ${token.decimals} decimal places).`,
+          );
+        }
+        if (units > token.balance) throw new Error(`Not enough ${token.symbol}.`);
+        const nonce = await fetchNextNonce(client, account.address);
+        const prepared = await prepareBuiltTransaction(
+          client,
+          buildBoingTokenTransferTransaction({ nonce, senderHex: account.address, tokenHex: token.id, toHex, amount: units }),
+        );
+        setReview({
+          prepared,
+          to: toHex,
+          toName,
+          amountText: formatTokenAmount(units, token.decimals, token.decimals),
+          symbol: token.symbol,
+          feeText: simulatedFeeText(prepared.simulation),
+        });
+        return;
+      }
+
       const info = networkInfo ?? (await client.getNetworkInfo());
       const decimals = nativeDecimalsAt(info.native_currency, info.head_height);
       let units: bigint;
@@ -91,7 +138,7 @@ export function SendPanel({
         sim.network_fee != null
           ? `${formatNativeAmount(sim.network_fee, sim.network_fee_decimals ?? decimals, { maxFractionDigits: 8 })} BOING`
           : null;
-      setReview({ prepared, to: toHex, toName, amountText: formatNativeAmount(units, decimals), feeText });
+      setReview({ prepared, to: toHex, toName, amountText: formatNativeAmount(units, decimals), symbol: "BOING", feeText });
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -132,7 +179,9 @@ export function SendPanel({
             <span className="wallet__mono wallet__break">{review.to}</span>
           </dd>
           <dt>Amount</dt>
-          <dd className="wallet__strong">{review.amountText} BOING</dd>
+          <dd className="wallet__strong">
+            {review.amountText} {review.symbol}
+          </dd>
           <dt>Network fee</dt>
           <dd>{review.feeText ?? "Shown by the node after sending"}</dd>
         </dl>
@@ -171,8 +220,27 @@ export function SendPanel({
           spellCheck={false}
         />
       </label>
+      {tokens.length > 0 && (
+        <label className="wallet__field">
+          Asset
+          <select
+            value={asset}
+            onChange={(e) => {
+              setAsset(e.target.value);
+              setError(null);
+            }}
+          >
+            <option value="native">BOING</option>
+            {tokens.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.symbol} ({formatTokenAmount(t.balance, t.decimals)})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="wallet__field">
-        Amount (BOING)
+        Amount ({token?.symbol ?? "BOING"})
         <input
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
@@ -181,7 +249,11 @@ export function SendPanel({
           autoComplete="off"
         />
       </label>
-      {accountState && (
+      {token ? (
+        <p className="wallet__muted wallet__small">
+          Available: {formatTokenAmount(token.balance, token.decimals)} {token.symbol}. The network fee is paid in BOING.
+        </p>
+      ) : accountState && (
         <p className="wallet__muted wallet__small">
           Available:{" "}
           {accountState.balance_boing ??
