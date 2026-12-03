@@ -1,12 +1,13 @@
+import { CANONICAL_BOING_TESTNET_CUSTODY_ROUTER_HEX } from "@boing-network/boing-sdk";
+
 /**
- * Boing Network Hub — URLs for embedded ecosystem apps.
+ * Boing Network Hub — URL for the embedded Testnet site.
  * Point to production by default; override with env for staging/local.
  *
  * - Network: testnet ecosystem for now; later can be a general network hub.
  */
 
 export const HUB_APP_URLS = {
-  finance: import.meta.env.VITE_FINANCE_URL ?? "https://boing.finance",
   /** Testnet ecosystem (for now); later: general network hub for users */
   network: import.meta.env.VITE_NETWORK_URL ?? "https://boing.network/testnet",
 } as const;
@@ -17,6 +18,20 @@ export const HUB_APP_URLS = {
  */
 export const CHAIN_RPC_URL: string =
   (import.meta.env.VITE_CHAIN_RPC_URL as string | undefined) ?? "https://testnet-rpc.boing.network";
+
+/**
+ * Wrapped native BOING used by the DEX (Finance shows it as plain "BOING" and wraps / unwraps
+ * automatically). Same canonical testnet id as boing.finance; override with VITE_WBOING.
+ */
+export const WBOING_HEX: string = (
+  (import.meta.env.VITE_WBOING as string | undefined) ??
+  "0x35555ffee114ba1698dcb6cd5f6d0ce56bf264dc6f386991c00cab22020d9c55"
+).toLowerCase();
+
+/** Custody router for token/token pool swaps (canonical testnet router; override with VITE_CUSTODY_ROUTER). */
+export const CUSTODY_ROUTER_HEX: string = (
+  (import.meta.env.VITE_CUSTODY_ROUTER as string | undefined) ?? CANONICAL_BOING_TESTNET_CUSTODY_ROUTER_HEX
+).toLowerCase();
 
 export type HubView = "home" | "observer" | "express" | "finance" | "network" | "qa";
 
