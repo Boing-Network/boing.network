@@ -167,7 +167,7 @@ export interface DexTokenListRow {
     diagnostics?: DexDiscoveryTokenDiagnostics;
 }
 /** Token implementation recognised from exact deployed code (**`boing_getTokenMetadata`**). */
-export type TokenStandard = 'reference-fungible-v1' | 'reference-fungible-v2' | 'reference-fungible-secured-v1' | 'reference-fungible-secured-v2' | 'wrapped-boing';
+export type TokenStandard = 'reference-fungible-v1' | 'reference-fungible-v2' | 'reference-fungible-v4' | 'reference-fungible-secured-v1' | 'reference-fungible-secured-v2' | 'wrapped-boing';
 /**
  * Result of **`boing_getTokenMetadata`** / one row of **`boing_listTokens`**. Works for any token contract,
  * not only tokens that sit in a DEX pool. Every field except **`id`** can be **`null`**: the node reports

@@ -7,8 +7,13 @@
 import { type NativeTokenSecurityFeaturesInput } from './nativeTokenSecurity.js';
 /** Logical id for the fungible template line item (docs + telemetry). */
 export declare const REFERENCE_FUNGIBLE_TEMPLATE_ARTIFACT_ID: "boing.reference_fungible.v0";
-/** Bump when default pinned hex in this package changes. */
-export declare const REFERENCE_FUNGIBLE_TEMPLATE_VERSION: "1";
+/**
+ * Template version of the pinned default (`resolveReferenceFungibleTemplateBytecodeHex`). Bump when the
+ * default pinned hex in this package changes. `'4'`: reference fungible v4 (v2 layout with approve /
+ * transfer_from; every rejected call fails the transaction). Up to 0.6.0 the default was the retired
+ * v1 template (self-transfer mint bug, audit #61 item 24).
+ */
+export declare const REFERENCE_FUNGIBLE_TEMPLATE_VERSION: "4";
 /** Logical id for the secured fungible template (`0xFD` init + runtime toggles). */
 export declare const REFERENCE_FUNGIBLE_SECURED_TEMPLATE_ARTIFACT_ID: "boing.reference_fungible_secured.v0";
 /** Bump when default pinned secured hex in this package changes. */
@@ -34,7 +39,7 @@ export type ContractDeployMetaTxObject = {
 export declare function ensure0xHex(hex: string): `0x${string}`;
 /**
  * Resolve pinned fungible template bytecode: explicit override → known env keys → embedded default
- * (`DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX`).
+ * (`DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX`, reference fungible v4).
  */
 export declare function resolveReferenceFungibleTemplateBytecodeHex(opts?: {
     explicitHex?: string | undefined;
