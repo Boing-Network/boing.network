@@ -42,7 +42,7 @@ Accounts are **32-byte Ed25519 public keys** (`0x` + 64 hex characters), not 20-
 Install the SDK (ESM, Node 18+ or any modern bundler):
 
 ```bash
-npm install @boing-network/boing-sdk@^0.6.0
+npm install @boing-network/boing-sdk@^0.7.0
 ```
 
 Boing Express (the browser extension) injects `window.boing`. Browsers without the extension, such as mobile, Safari and Firefox, can use the **web wallet** at `boing.express` through a popup. The SDK gives both the same EIP-1193-style `request()` interface:

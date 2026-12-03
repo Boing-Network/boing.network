@@ -10,13 +10,13 @@ description: Install and use @boing-network/boing-sdk against public testnet.
 | | |
 |--|--|
 | npm | **`@boing-network/boing-sdk`** |
-| Recommended (live `client_hints`) | **`^0.6.0`** |
+| Recommended (live `client_hints`) | **`^0.7.0`** |
 | Source | [`boing-sdk/`](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk) |
 
 Install the **scoped** package. Do not depend on an unscoped `boing-sdk` name for external apps.
 
 ```bash
-npm install @boing-network/boing-sdk@^0.6.0
+npm install @boing-network/boing-sdk@^0.7.0
 ```
 
 Working on the SDK itself? Run `npm run build` in `boing-sdk/` after changes so `dist/` matches `src/`.

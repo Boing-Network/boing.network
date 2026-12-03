@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
 ### Changed
 
 - **Fungible deploys default to reference fungible v4.** `BOING_TOKEN_DEFAULT_VERSION` is now `4` (`BoingTokenVersion` gains `4`), so `deployBoingToken`, `buildBoingTokenDeployTransaction` and `boingTokenBytecodeHex()` use v4, byte-identical to `boing token deploy` (new `tokenV4Deploy` vector). v4 keeps v2's selectors, balance and allowance layout, and every rejected call fails the transaction instead of `STOP`ping with nothing moved. Pass `version: 2` for the old behaviour.
