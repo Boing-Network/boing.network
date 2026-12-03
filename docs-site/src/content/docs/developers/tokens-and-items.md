@@ -14,6 +14,7 @@ Every deploy passes the [Quality Gate](/protocol/quality-gate/) with a declared 
 | A fixed-supply coin (tradeable on the [native DEX](/protocol/native-dex/)) | **Reference fungible** | One mint only, at deploy | Fixed forever |
 | Stackable items, or a coin your server keeps minting (gold, iron, potions, badges with a count) | **Reference multi-token** | Admin key, any time, any amount | Open-ended, per item id |
 | Unique things (a house deed, a named sword, a character) | **Reference NFT v4** | Admin key, any time | One owner per token id |
+| Things a player earns but can't sell or give away (achievements, badges, quest rewards, account-bound gear) | **Soulbound items** | Admin key, any time | Open-ended, per item id |
 
 **Games:** the multi-token template is usually the right default. One contract holds every item type (`balance[item_id][player]`). Your server key is the admin and can mint as needed, and players transfer their own items. Minting 1,000 of an item costs the same as minting 1.
 
@@ -73,6 +74,28 @@ CLI equivalents: `boing items mint | mint-batch | transfer | balance | info | se
 Not in v1: burn and operator approvals (`setApprovalForAll`). To "burn", have players transfer items to an address you control.
 
 Spec: [BOING-REFERENCE-MULTI-TOKEN.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-REFERENCE-MULTI-TOKEN.md).
+
+## Soulbound items (non-transferable)
+
+The same contract as the multi-token, except **nobody can transfer an item**, not even the admin. Use it for achievements, badges, quest rewards and gear that must stay with the player who earned it. Many games deploy both: a multi-token for tradeable items and a soulbound contract for everything else.
+
+```bash
+boing items deploy --soulbound --name "My Game Achievements" --symbol ACH
+```
+
+From a wallet, use `buildReferenceSoulboundItemsDeployMetaTx({ name, symbol })` the same way as the multi-token deploy above.
+
+| Call | Who | SDK |
+|------|-----|-----|
+| `mint`, `mint_batch`, `set_item_metadata`, `transfer_admin` | admin | same encoders as the multi-token |
+| `transfer`, `transfer_batch` | nobody | always fail |
+| `burn(from, item_id, amount)` | the holder (discard) or the admin (revoke) | `encodeMultiTokenBurnCalldata` |
+| `soulbound()` → `1` | anyone | `encodeMultiTokenSoulboundCalldata` |
+| balance / supply / metadata reads | anyone | `fetchMultiTokenBalance(s)`, `fetchMultiTokenItemInfo` |
+
+Burns emit the usual transfer log with `to` set to zero (`isBurn: true` from `decodeMultiTokenTransferLog`). Check for the template with `isReferenceSoulboundItemsBytecode((await client.getContractCode(id))?.bytecode ?? "")`. CLI: `boing items burn --contract … --from … --item … --amount …`.
+
+Items are bound to an **address**, not a person. If a player loses their key, mint the items again to their new address and revoke the old ones with `burn`.
 
 ## Reference fungible (fixed-supply coin)
 
@@ -136,9 +159,8 @@ Build calldata for your own selectors with `encodeBoingCallTyped` / `encodeBoing
 
 | Feature | Status |
 |---------|--------|
-| Soulbound (non-transferable) tokens | No template. Needs custom bytecode. |
 | Sponsored / gasless transactions | Not live. Every sender pays its own fee in BOING. |
 | High-level contract language | Not available (see above). |
-| Burn and operator approvals on multi-token | Not in v1. |
+| Burn and operator approvals on the tradeable multi-token | Not in v1. (The soulbound variant has `burn`.) |
 | SDKs other than TypeScript | None yet. Use raw JSON-RPC, plus [Sign without the SDK](/developers/sign-without-sdk/) for writes. |
 | Media blobs on mainnet | Testnet only. Off in the mainnet beta. |

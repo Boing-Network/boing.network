@@ -286,6 +286,23 @@ enum ItemsCommands {
         name: Option<String>,
         #[arg(long)]
         symbol: Option<String>,
+        /// Deploy the soulbound variant: items can't be transferred; holders or the admin can burn
+        #[arg(long)]
+        soulbound: bool,
+        #[command(flatten)]
+        signer: SignerArgs,
+    },
+    /// Soulbound items only: burn `--amount` of `--item` held by `--from` (default: signer).
+    /// The holder can discard; the admin can revoke.
+    Burn {
+        #[arg(long)]
+        contract: String,
+        #[arg(long)]
+        from: Option<String>,
+        #[arg(long)]
+        item: u64,
+        #[arg(long)]
+        amount: u128,
         #[command(flatten)]
         signer: SignerArgs,
     },
@@ -366,6 +383,9 @@ enum ItemsCommands {
     Bytecode {
         #[arg(long)]
         runtime: bool,
+        /// The soulbound items variant
+        #[arg(long)]
+        soulbound: bool,
     },
 }
 #[derive(Subcommand)]
@@ -919,6 +939,7 @@ async fn main() -> anyhow::Result<()> {
                 ItemsCommands::Deploy {
                     name,
                     symbol,
+                    soulbound,
                     signer,
                 } => {
                     items::deploy(
@@ -927,6 +948,31 @@ async fn main() -> anyhow::Result<()> {
                         signer.secret_file,
                         name,
                         symbol,
+                        signer.nonce,
+                        signer.dry_run,
+                        soulbound,
+                    )
+                    .await
+                }
+                ItemsCommands::Burn {
+                    contract,
+                    from,
+                    item,
+                    amount,
+                    signer,
+                } => {
+                    items::call(
+                        rpc_url,
+                        signer.secret_hex,
+                        signer.secret_file,
+                        &contract,
+                        |me| {
+                            let from = match from {
+                                Some(s) => token::parse_account(&s)?,
+                                None => *me,
+                            };
+                            items::burn_calldata(from, item, amount)
+                        },
                         signer.nonce,
                         signer.dry_run,
                     )
@@ -1038,8 +1084,8 @@ async fn main() -> anyhow::Result<()> {
                 ItemsCommands::Info { contract, item } => {
                     items::info(rpc_url, &contract, item).await
                 }
-                ItemsCommands::Bytecode { runtime } => {
-                    items::print_bytecode(runtime);
+                ItemsCommands::Bytecode { runtime, soulbound } => {
+                    items::print_bytecode(runtime, soulbound);
                     Ok(())
                 }
             }

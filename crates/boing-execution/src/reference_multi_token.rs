@@ -38,12 +38,22 @@ pub const SELECTOR_MT_ADMIN: u8 = 0x28;
 /// `transfer_admin(new_admin)` — admin only; `new_admin != 0`. 64-byte calldata.
 pub const SELECTOR_MT_TRANSFER_ADMIN: u8 = 0x29;
 
+/// Soulbound variant only: `burn(from, item_id, amount)` -- the holder (`CALLER == from`) or the admin
+/// destroys `amount` of `from`'s balance and lowers `total_supply`. 128-byte calldata.
+pub const SELECTOR_MT_BURN: u8 = 0x2a;
+/// Soulbound variant only: `soulbound()` → word `1`. The transferable template faults on it (unknown
+/// selector), so a successful call identifies the soulbound runtime. 32-byte calldata.
+pub const SELECTOR_MT_SOULBOUND: u8 = 0x2b;
+
 /// Max entries per `mint_batch` / `transfer_batch`. Each entry emits one transfer log and the VM allows
 /// `MAX_EXECUTION_LOGS_PER_TX = 24` logs per transaction.
 pub const MAX_REFERENCE_MULTI_TOKEN_BATCH: u16 = 16;
 
 /// Pinned template version (artifact id `boing.reference_multi_token.v1`).
 pub const REFERENCE_MULTI_TOKEN_TEMPLATE_VERSION: u32 = 1;
+
+/// Pinned soulbound items version (artifact id `boing.reference_soulbound_items.v1`).
+pub const REFERENCE_SOULBOUND_ITEMS_TEMPLATE_VERSION: u32 = 1;
 
 const fn tag32(s: &[u8]) -> [u8; 32] {
     let mut o = [0u8; 32];
@@ -211,6 +221,18 @@ pub fn encode_mt_item_metadata_calldata(item_id: u64) -> Vec<u8> {
     v
 }
 
+/// `burn(from, item_id, amount)` calldata (128 bytes). Soulbound variant only.
+#[must_use]
+pub fn encode_mt_burn_calldata(from: &AccountId, item_id: u64, amount: u128) -> Vec<u8> {
+    encode_to_item_amount(SELECTOR_MT_BURN, from, item_id, amount)
+}
+
+/// `soulbound()` calldata (32 bytes). Soulbound variant only.
+#[must_use]
+pub fn encode_mt_soulbound_calldata() -> Vec<u8> {
+    selector_word(SELECTOR_MT_SOULBOUND).to_vec()
+}
+
 /// `admin()` calldata (32 bytes).
 #[must_use]
 pub fn encode_mt_admin_calldata() -> Vec<u8> {
@@ -240,6 +262,8 @@ const S_SKEY: u64 = 2304;
 const S_RET: u64 = 2336;
 /// 64-byte log data buffer.
 const S_LOG: u64 = 2368;
+/// Account debited by `burn` (soulbound variant).
+const S_FROM: u64 = 2432;
 
 struct Asm {
     c: Vec<u8>,
@@ -351,6 +375,43 @@ impl Asm {
         self.mload(S_AMT);
         self.op(Opcode::Sub);
         self.mload(S_KEY);
+        self.op(Opcode::SStore);
+    }
+    /// `balance[S_ITEM][mem[S_FROM]] -= mem[S_AMT]`, faulting on insufficient balance.
+    fn debit_from(&mut self) {
+        self.mload(S_FROM);
+        self.balance_key_tail();
+        self.op(Opcode::Dup1);
+        self.mstore(S_KEY);
+        self.op(Opcode::SLoad);
+        self.mstore(S_BAL);
+        self.mload(S_BAL);
+        self.mload(S_AMT);
+        self.op(Opcode::Lt);
+        self.fault_if();
+        self.mload(S_BAL);
+        self.mload(S_AMT);
+        self.op(Opcode::Sub);
+        self.mload(S_KEY);
+        self.op(Opcode::SStore);
+    }
+    /// `total_supply[S_ITEM] -= mem[S_AMT]` (never underflows: a balance is part of the supply).
+    fn supply_sub(&mut self) {
+        self.mload(S_ITEM);
+        self.push(&REF_MT_SUPPLY_XOR);
+        self.op(Opcode::Xor);
+        self.mstore(S_SKEY);
+        self.mload(S_SKEY);
+        self.op(Opcode::SLoad);
+        self.mstore(S_BAL);
+        self.mload(S_BAL);
+        self.mload(S_AMT);
+        self.op(Opcode::Lt);
+        self.fault_if();
+        self.mload(S_BAL);
+        self.mload(S_AMT);
+        self.op(Opcode::Sub);
+        self.mload(S_SKEY);
         self.op(Opcode::SStore);
     }
     /// `balance[S_ITEM][mem[S_TO]] += mem[S_AMT]`, faulting if the result exceeds u128.
@@ -481,6 +542,19 @@ fn emit_batch(a: &mut Asm, is_mint: bool) {
 /// transaction (batches are all-or-nothing). Unknown selectors fault too.
 #[must_use]
 pub fn reference_multi_token_runtime_bytecode() -> Vec<u8> {
+    build_runtime(false)
+}
+
+/// Runtime of the **soulbound items** variant: same storage layout, selectors, logs and admin model as
+/// the multi-token, but `transfer` and `transfer_batch` always fault, so a minted item stays with the
+/// player it was minted to. Adds `burn(from, item_id, amount)` (holder or admin; admin burn is how a
+/// game revokes an item) and `soulbound()` → `1`. Purpose category `nft`.
+#[must_use]
+pub fn reference_soulbound_items_runtime_bytecode() -> Vec<u8> {
+    build_runtime(true)
+}
+
+fn build_runtime(soulbound: bool) -> Vec<u8> {
     let mut a = Asm {
         c: Vec::new(),
         faults: Vec::new(),
@@ -505,6 +579,10 @@ pub fn reference_multi_token_runtime_bytecode() -> Vec<u8> {
         SELECTOR_MT_ADMIN,
         SELECTOR_MT_TRANSFER_ADMIN,
     ];
+    let mut selectors = selectors.to_vec();
+    if soulbound {
+        selectors.extend([SELECTOR_MT_BURN, SELECTOR_MT_SOULBOUND]);
+    }
     let mut fixes = Vec::with_capacity(selectors.len());
     for sel in selectors {
         a.mload(S_SEL);
@@ -521,6 +599,46 @@ pub fn reference_multi_token_runtime_bytecode() -> Vec<u8> {
         let off = a.here();
         a.patch(fix, off);
         match sel {
+            SELECTOR_MT_TRANSFER | SELECTOR_MT_TRANSFER_BATCH if soulbound => {
+                // Soulbound: holders can never move items.
+                a.push_u64(1);
+                a.fault_if();
+            }
+            SELECTOR_MT_BURN => {
+                a.copy(32, S_FROM);
+                a.copy(64, S_ITEM);
+                a.copy(96, S_AMT);
+                a.require_nonzero(S_FROM);
+                a.validate_item_amount();
+                // CALLER == from || CALLER == admin
+                a.op(Opcode::Caller);
+                a.mload(S_FROM);
+                a.op(Opcode::Eq);
+                a.op(Opcode::Caller);
+                a.push(&ref_multi_token_admin_key());
+                a.op(Opcode::SLoad);
+                a.op(Opcode::Eq);
+                a.op(Opcode::Or);
+                a.op(Opcode::IsZero);
+                a.fault_if();
+                a.debit_from();
+                a.supply_sub();
+                // LOG3 [TRANSFER, from, 0], data item || amount (burn = transfer to zero).
+                a.copy(S_ITEM, S_LOG);
+                a.copy(S_AMT, S_LOG + 32);
+                a.push(&REF_MT_TOPIC_TRANSFER);
+                a.mload(S_FROM);
+                a.push(&[0u8; 32]);
+                a.push_u64(64);
+                a.push_u64(S_LOG);
+                a.op(Opcode::Log3);
+                a.op(Opcode::Stop);
+            }
+            SELECTOR_MT_SOULBOUND => {
+                a.push_u64(1);
+                a.mstore(S_RET);
+                a.return_word(S_RET);
+            }
             SELECTOR_MT_BALANCE_OF => {
                 a.copy(64, S_ITEM);
                 a.require_fits(S_ITEM, 64);
@@ -649,6 +767,15 @@ pub fn reference_multi_token_init_bytecode(runtime: &[u8]) -> Vec<u8> {
 #[must_use]
 pub fn reference_multi_token_deploy_bytecode() -> Vec<u8> {
     let rt = reference_multi_token_runtime_bytecode();
+    let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
+    out.extend(reference_multi_token_init_bytecode(&rt));
+    out
+}
+
+/// Pinned deploy payload of the **soulbound items** variant: **`0xFD` || init** (admin = deployer).
+#[must_use]
+pub fn reference_soulbound_items_deploy_bytecode() -> Vec<u8> {
+    let rt = reference_soulbound_items_runtime_bytecode();
     let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
     out.extend(reference_multi_token_init_bytecode(&rt));
     out
@@ -1093,6 +1220,101 @@ mod tests {
         );
     }
 
+    fn deploy_soulbound() -> StateStore {
+        let mut st = StateStore::new();
+        st.insert(Account {
+            id: MT,
+            state: Default::default(),
+        });
+        let deploy = reference_soulbound_items_deploy_bytecode();
+        assert_eq!(deploy[0], CONTRACT_DEPLOY_INIT_CODE_MARKER);
+        let mut it = Interpreter::new(deploy[1..].to_vec(), GAS_PER_CONTRACT_CALL);
+        it.run(ADMIN, MT, &[], &mut st).unwrap();
+        let rt = it.return_data.expect("init returns runtime");
+        assert_eq!(rt, reference_soulbound_items_runtime_bytecode());
+        st.set_contract_code(MT, rt);
+        st
+    }
+
+    #[test]
+    fn soulbound_items_cannot_be_transferred() {
+        let mut st = deploy_soulbound();
+        call(&mut st, ADMIN, &encode_mt_mint_calldata(&ALICE, 1, 5)).unwrap();
+        call(
+            &mut st,
+            ADMIN,
+            &encode_mt_mint_batch_calldata(&ALICE, &[(2, 1), (3, 2)]),
+        )
+        .unwrap();
+        assert_eq!(bal(&mut st, &ALICE, 1), 5);
+        fail(&mut st, ALICE, &encode_mt_transfer_calldata(&BOB, 1, 1));
+        fail(
+            &mut st,
+            ALICE,
+            &encode_mt_transfer_batch_calldata(&BOB, &[(2, 1)]),
+        );
+        // Not even the admin can move a player's item.
+        fail(&mut st, ADMIN, &encode_mt_transfer_calldata(&BOB, 1, 1));
+        assert_eq!(bal(&mut st, &ALICE, 1), 5);
+        assert_eq!(bal(&mut st, &BOB, 1), 0);
+        // Reads, metadata and admin handover behave like the multi-token.
+        let h = [0x42u8; 32];
+        call(&mut st, ADMIN, &encode_mt_set_item_metadata_calldata(1, &h)).unwrap();
+        let it = call(&mut st, BOB, &encode_mt_item_metadata_calldata(1)).unwrap();
+        assert_eq!(it.return_data.as_deref().unwrap(), &h);
+        assert_eq!(supply(&mut st, 3), 2);
+    }
+
+    #[test]
+    fn soulbound_burn_by_holder_or_admin_only() {
+        let mut st = deploy_soulbound();
+        call(&mut st, ADMIN, &encode_mt_mint_calldata(&ALICE, 7, 10)).unwrap();
+        // A stranger cannot burn Alice's items.
+        fail(&mut st, BOB, &encode_mt_burn_calldata(&ALICE, 7, 1));
+        // The holder can discard.
+        let it = call(&mut st, ALICE, &encode_mt_burn_calldata(&ALICE, 7, 3)).unwrap();
+        assert_eq!(it.logs.len(), 1);
+        let log = &it.logs[0];
+        assert_eq!(log.topics[0], REF_MT_TOPIC_TRANSFER);
+        assert_eq!(log.topics[1], ALICE.0);
+        assert_eq!(log.topics[2], [0u8; 32]);
+        assert_eq!(bal(&mut st, &ALICE, 7), 7);
+        assert_eq!(supply(&mut st, 7), 7);
+        // The admin can revoke.
+        call(&mut st, ADMIN, &encode_mt_burn_calldata(&ALICE, 7, 7)).unwrap();
+        assert_eq!(bal(&mut st, &ALICE, 7), 0);
+        assert_eq!(supply(&mut st, 7), 0);
+        // Over-burn, zero amount and zero holder fault.
+        fail(&mut st, ALICE, &encode_mt_burn_calldata(&ALICE, 7, 1));
+        call(&mut st, ADMIN, &encode_mt_mint_calldata(&ALICE, 7, 1)).unwrap();
+        fail(&mut st, ALICE, &encode_mt_burn_calldata(&ALICE, 7, 0));
+        fail(
+            &mut st,
+            ADMIN,
+            &encode_mt_burn_calldata(&AccountId([0; 32]), 7, 1),
+        );
+        // After an admin handover the old admin loses revoke rights.
+        call(&mut st, ADMIN, &encode_mt_transfer_admin_calldata(&BOB)).unwrap();
+        fail(&mut st, ADMIN, &encode_mt_burn_calldata(&ALICE, 7, 1));
+        call(&mut st, BOB, &encode_mt_burn_calldata(&ALICE, 7, 1)).unwrap();
+    }
+
+    #[test]
+    fn soulbound_flag_identifies_the_variant() {
+        let mut st = deploy_soulbound();
+        let it = call(&mut st, BOB, &encode_mt_soulbound_calldata()).unwrap();
+        assert_eq!(u128_of(it.return_data.as_deref().unwrap()), 1);
+        // The transferable template has neither selector.
+        let mut st = deploy();
+        fail(&mut st, BOB, &encode_mt_soulbound_calldata());
+        call(&mut st, ADMIN, &encode_mt_mint_calldata(&ALICE, 1, 1)).unwrap();
+        fail(&mut st, ALICE, &encode_mt_burn_calldata(&ALICE, 1, 1));
+        assert_ne!(
+            reference_soulbound_items_runtime_bytecode(),
+            reference_multi_token_runtime_bytecode()
+        );
+    }
+
     #[test]
     fn deploy_bytecode_passes_protocol_qa() {
         use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
@@ -1100,6 +1322,8 @@ mod tests {
         for code in [
             reference_multi_token_deploy_bytecode(),
             reference_multi_token_runtime_bytecode(),
+            reference_soulbound_items_deploy_bytecode(),
+            reference_soulbound_items_runtime_bytecode(),
         ] {
             let r = check_contract_deploy_full(&code, Some("nft"), None, &registry);
             assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "got {r:?}");
