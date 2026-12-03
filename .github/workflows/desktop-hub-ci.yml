@@ -52,6 +52,9 @@ jobs:
       - name: Tauri npm / crate versions match
         working-directory: desktop-hub
         run: node scripts/check-tauri-versions.mjs
+      - name: Unit tests
+        working-directory: desktop-hub
+        run: npm test
       - name: Typecheck and build
         working-directory: desktop-hub
         run: npm run build

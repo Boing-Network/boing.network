@@ -16,18 +16,20 @@ import { UpdateOverlay } from "./components/UpdateOverlay";
 import { HubFooter } from "./components/HubFooter";
 import { RpcDiagnosticsModal } from "./components/RpcDiagnosticsModal";
 import { HubRpcConfigProvider } from "./lib/hubRpcConfig";
+import { ChainProvider } from "./lib/chain";
 import { useUpdateCheck } from "./hooks/useUpdateCheck";
 import { isTauri } from "./lib/tauri";
 import { HomeView } from "./views/HomeView";
 import { EmbedView } from "./views/EmbedView";
 import { QaOperatorView } from "./views/QaOperatorView";
+import { ObserverView } from "./views/observer/ObserverView";
 import { WelcomeView } from "./views/WelcomeView";
 import { HubEngraveBackground } from "./components/HubEngraveBackground";
 import "./styles.css";
 
 const NAV_ITEMS: { id: HubView; label: string; description: string; operator?: boolean }[] = [
   { id: "home", label: "Home", description: "Boing Network overview" },
-  { id: "observer", label: "Observer", description: "Block explorer" },
+  { id: "observer", label: "Observer", description: "Explore blocks, transactions and accounts" },
   { id: "express", label: "Wallet", description: "Same wallet as the Chrome extension — send, stake, connect dApps" },
   { id: "finance", label: "Finance", description: "DEX & DeFi" },
   { id: "network", label: "Testnet", description: "Testnet ecosystem — register, faucet, quests, developers" },
@@ -50,7 +52,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
-const EMBED_VIEWS = ["observer", "express", "finance", "network"] as const;
+const EMBED_VIEWS = ["express", "finance", "network"] as const;
 type EmbedViewId = (typeof EMBED_VIEWS)[number];
 
 function isEmbedViewId(v: HubView): v is EmbedViewId {
@@ -80,6 +82,8 @@ function App() {
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   /** Embedded apps stay mounted once opened, so switching tabs keeps wallet / DEX state. */
   const [mountedEmbeds, setMountedEmbeds] = useState<EmbedViewId[]>([]);
+  /** Built-in Observer stays mounted once opened, so its navigation history survives tab switches. */
+  const [observerMounted, setObserverMounted] = useState(false);
 
   const [pendingView, setPendingView] = useState<HubView | null>(null);
 
@@ -198,6 +202,7 @@ function App() {
     rpcDiagnosticsOpen || settingsMenuOpen || (updateStatus.phase !== "idle" && updateStatus.phase !== "ready");
 
   useEffect(() => {
+    if (view === "observer") setObserverMounted(true);
     if (!isEmbedViewId(view)) return;
     setMountedEmbeds((prev) => (prev.includes(view) ? prev : [...prev, view]));
   }, [view]);
@@ -228,6 +233,7 @@ function App() {
     <div className="hub">
       <HubEngraveBackground />
       <HubRpcConfigProvider>
+      <ChainProvider>
       <UpdateOverlay
         status={updateStatus}
         onDismissError={dismissUpdateFeedback}
@@ -295,13 +301,18 @@ function App() {
         aria-label={
           view === "home"
             ? "Home"
-            : isEmbedView || isQaView
+            : isEmbedView || isQaView || view === "observer"
               ? (NAV_ITEMS.find((n) => n.id === view)?.label ?? "App")
               : undefined
         }
       >
         {view === "home" && <HomeView onNavigate={setView} lastUsedAppId={lastUsedAppId} />}
         {isQaView && <QaOperatorView />}
+        {observerMounted && (
+          <div className="hub-native-view" hidden={view !== "observer"}>
+            <ObserverView />
+          </div>
+        )}
         {mountedEmbeds.map((id) => (
           <EmbedView
             key={id}
@@ -313,6 +324,7 @@ function App() {
           />
         ))}
       </main>
+      </ChainProvider>
       </HubRpcConfigProvider>
     </div>
   );

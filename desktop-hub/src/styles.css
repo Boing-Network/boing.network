@@ -393,6 +393,23 @@ body,
   transition: opacity var(--transition-view);
 }
 
+/* Built-in app screens (Observer, later Wallet and Finance) */
+.hub-native-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hub-native-view > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.hub-native-view[hidden] {
+  display: none;
+}
+
 /* Desktop app window (embed frame) */
 .app-window[hidden] {
   display: none;
