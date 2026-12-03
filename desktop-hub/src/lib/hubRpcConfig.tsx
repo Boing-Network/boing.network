@@ -10,6 +10,23 @@ import {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./tauri";
+import { CHAIN_RPC_URL } from "../config";
+
+/** RPC for Operator tools and diagnostics until the user picks another (public testnet by default). */
+export const DEFAULT_OPERATOR_RPC_URL = CHAIN_RPC_URL;
+
+/**
+ * A browser "Failed to fetch" means the request never reached a node (nothing listening, wrong
+ * URL, offline). Say that, with the URL, instead of the bare fetch error.
+ */
+export function unreachableRpcHint(e: unknown, url: string): string | null {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (!/failed to fetch|networkerror|load failed|network request failed/i.test(msg)) return null;
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(url.trim());
+  return local
+    ? `Couldn't reach ${url}. No node seems to be running there. Start your local node, or switch to the public testnet RPC (${DEFAULT_OPERATOR_RPC_URL}).`
+    : `Couldn't reach ${url}. Check the address and your connection, or switch to the public testnet RPC (${DEFAULT_OPERATOR_RPC_URL}).`;
+}
 
 /** Shared with QA operator view and Settings → RPC diagnostics. */
 export const HUB_LS_RPC_URL = "boing-hub-qa-rpc-url";
@@ -81,7 +98,7 @@ export type HubRpcConfig = {
 const HubRpcConfigContext = createContext<HubRpcConfig | null>(null);
 
 export function HubRpcConfigProvider({ children }: { children: ReactNode }): React.ReactElement {
-  const [rpcUrl, setRpcUrlState] = useState(() => loadStored(HUB_LS_RPC_URL, "http://127.0.0.1:8545"));
+  const [rpcUrl, setRpcUrlState] = useState(() => loadStored(HUB_LS_RPC_URL, DEFAULT_OPERATOR_RPC_URL));
   const [operatorToken, setOperatorTokenState] = useState("");
   const [operatorTokenReady, setOperatorTokenReady] = useState(false);
 

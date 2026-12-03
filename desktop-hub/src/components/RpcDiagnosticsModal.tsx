@@ -11,7 +11,7 @@ import {
   isBoingRpcPreflightError,
 } from "@boing-network/boing-sdk";
 import { useBoingHubRpcMonitor } from "../hooks/useBoingHubRpcMonitor";
-import { useHubRpcConfig } from "../lib/hubRpcConfig";
+import { DEFAULT_OPERATOR_RPC_URL, unreachableRpcHint, useHubRpcConfig } from "../lib/hubRpcConfig";
 
 const QA_DOCTOR_REQUIRED_METHODS = [
   "boing_qaPoolList",
@@ -20,7 +20,9 @@ const QA_DOCTOR_REQUIRED_METHODS = [
   "boing_operatorApplyQaPolicy",
 ] as const;
 
-function rpcUiMessage(e: unknown, client: BoingClient): string {
+function rpcUiMessage(e: unknown, client: BoingClient, url: string): string {
+  const unreachable = unreachableRpcHint(e, url);
+  if (unreachable) return unreachable;
   if (isBoingRpcPreflightError(e)) {
     return formatSupportHint(e.message, client.getLastXRequestId());
   }
@@ -51,7 +53,7 @@ export function RpcDiagnosticsModal({ open, onClose }: Props): ReactElement | nu
     const extra =
       operatorToken.trim() !== "" ? { "X-Boing-Operator": operatorToken.trim() } : undefined;
     return new BoingClient({
-      baseUrl: rpcUrl.trim() || "http://127.0.0.1:8545",
+      baseUrl: rpcUrl.trim() || DEFAULT_OPERATOR_RPC_URL,
       extraHeaders: extra,
     });
   }, [rpcUrl, operatorToken]);
@@ -83,11 +85,11 @@ export function RpcDiagnosticsModal({ open, onClose }: Props): ReactElement | nu
         setDoctorError("Environment check reported issues — see report below.");
       }
     } catch (e) {
-      setDoctorError(rpcUiMessage(e, client));
+      setDoctorError(rpcUiMessage(e, client, rpcUrl.trim() || DEFAULT_OPERATOR_RPC_URL));
     } finally {
       setDoctorLoading(false);
     }
-  }, [client]);
+  }, [client, rpcUrl]);
 
   if (!open) return null;
 
