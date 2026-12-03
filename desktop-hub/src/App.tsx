@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HUB_APP_URLS, type HubView } from "./config";
 import {
@@ -25,7 +25,7 @@ import { WelcomeView } from "./views/WelcomeView";
 import { HubEngraveBackground } from "./components/HubEngraveBackground";
 import "./styles.css";
 
-const NAV_ITEMS: { id: HubView; label: string; description: string }[] = [
+const NAV_ITEMS: { id: HubView; label: string; description: string; operator?: boolean }[] = [
   { id: "home", label: "Home", description: "Boing Network overview" },
   { id: "observer", label: "Observer", description: "Block explorer" },
   { id: "express", label: "Wallet", description: "Same wallet as the Chrome extension — send, stake, connect dApps" },
@@ -35,6 +35,7 @@ const NAV_ITEMS: { id: HubView; label: string; description: string }[] = [
     id: "qa",
     label: "QA operator",
     description: "Day-to-day governance QA pool — list, vote, and apply policy in the hub (no shell required)",
+    operator: true,
   },
 ];
 
@@ -251,19 +252,25 @@ function App() {
         </div>
         <nav className="hub-nav" aria-label="Main navigation">
           {NAV_ITEMS.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`hub-nav-item ${view === item.id ? "active" : ""}`}
-              onClick={() => setView(item.id)}
-              title={`${item.description} (Alt+${index + 1})`}
-              aria-current={view === item.id ? "page" : undefined}
-            >
-              <span className="hub-nav-icon">
-                <AppIcon appId={item.id} size={18} />
-              </span>
-              <span className="hub-nav-label">{item.label}</span>
-            </button>
+            <Fragment key={item.id}>
+              {item.operator && !NAV_ITEMS[index - 1]?.operator && (
+                <div className="hub-nav-section" role="presentation">
+                  Operator tools
+                </div>
+              )}
+              <button
+                type="button"
+                className={`hub-nav-item ${view === item.id ? "active" : ""}`}
+                onClick={() => setView(item.id)}
+                title={`${item.description} (Alt+${index + 1})`}
+                aria-current={view === item.id ? "page" : undefined}
+              >
+                <span className="hub-nav-icon">
+                  <AppIcon appId={item.id} size={18} />
+                </span>
+                <span className="hub-nav-label">{item.label}</span>
+              </button>
+            </Fragment>
           ))}
         </nav>
         <HubFooter

@@ -136,6 +136,17 @@ body,
   border-radius: 3px;
 }
 
+.hub-nav-section {
+  margin: 14px 12px 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
 .hub-nav-item {
   display: flex;
   align-items: center;
@@ -743,6 +754,39 @@ body,
   max-width: 42em;
   line-height: 1.6;
   text-wrap: balance;
+}
+
+.home-notice {
+  margin: 0 0 18px;
+  padding: 0.85rem 1.1rem;
+  text-align: left;
+  border: 1px solid rgba(0, 217, 255, 0.35);
+  border-radius: 10px;
+  background: rgba(0, 217, 255, 0.06);
+}
+
+.home-notice-title {
+  margin: 0 0 0.3rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--accent-teal);
+}
+
+.home-notice-body {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.home-section-title {
+  margin: 26px 0 10px;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
 }
 
 .home-cards {
