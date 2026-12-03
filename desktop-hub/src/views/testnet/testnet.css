@@ -358,3 +358,13 @@ button.tn__card:hover {
   text-align: right;
   word-break: break-all;
 }
+
+.tn__row select {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}

@@ -5,15 +5,18 @@ import { formatBoingAt, shortHex } from "../../lib/format";
 import { ROLE_LABELS } from "../../lib/portal";
 import type { WalletAccount } from "../../lib/wallet";
 import type { PortalState, TestnetTab } from "./TestnetView";
+import { TIER_LABELS, type PassportProfile } from "../../lib/passport";
 
 export function OverviewPanel({
   account,
   portal,
+  passport,
   onTab,
   onOpenWallet,
 }: {
   account: WalletAccount | null;
   portal: PortalState;
+  passport: PassportProfile | null;
   onTab: (t: TestnetTab) => void;
   onOpenWallet: () => void;
 }): React.ReactElement {
@@ -91,11 +94,15 @@ export function OverviewPanel({
               ) : reg?.registered ? (
                 <>
                   <span className="tn__badge tn__badge--ok">Registered</span>
-                  {reg.tracks.map((t) => (
-                    <span key={t} className="tn__badge">
-                      {ROLE_LABELS[t] ?? t}
-                    </span>
-                  ))}
+                  {reg.tracks.map((t) => {
+                    const tier = passport?.tracks.find((x) => x.track === t)?.tier;
+                    return (
+                      <span key={t} className="tn__badge">
+                        {ROLE_LABELS[t] ?? t}
+                        {tier && tier !== "none" ? ` · ${TIER_LABELS[tier]}` : ""}
+                      </span>
+                    );
+                  })}
                 </>
               ) : reg ? (
                 <span className="tn__badge tn__badge--warn">Not registered yet</span>
@@ -106,6 +113,11 @@ export function OverviewPanel({
               <button type="button" className="tn__btn" onClick={() => onTab("faucet")}>
                 Get testnet BOING
               </button>
+              {reg?.registered && (
+                <button type="button" className="tn__btn" onClick={() => onTab("quests")}>
+                  Quests
+                </button>
+              )}
               <button type="button" className="tn__btn tn__btn--primary" onClick={() => onTab("profile")}>
                 {reg?.registered ? "Edit profile" : "Register"}
               </button>
