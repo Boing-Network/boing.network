@@ -20,7 +20,7 @@ sequenceDiagram
   Wallet->>Node: boing_submitTransaction
 ```
 
-**Starter:** [examples/boing-dapp-starter](../examples/boing-dapp-starter/). **Tutorial:** [examples/native-boing-tutorial](../examples/native-boing-tutorial/).
+**Step-by-step guide (web apps and games):** [docs.boing.network/developers/build-a-game](https://docs.boing.network/developers/build-a-game/). **Starter:** [examples/boing-dapp-starter](../examples/boing-dapp-starter/). **Tutorial:** [examples/native-boing-tutorial](../examples/native-boing-tutorial/).
 
 ---
 
@@ -160,7 +160,8 @@ Optional **builder signal** for a (collection, token) pair — separate registry
 
 ## 6. Auth / “login”
 
-- Use **`boing_signMessage`** (or `personal_sign` alias) with the portal/dApp message format; backend verifies Ed25519 + BLAKE3(message) per portal docs.
+- Use **`boing_signMessage`** with params **`[message, address]`** (or the `personal_sign` alias). Boing Express signs **Ed25519(BLAKE3(message bytes))**: UTF-8 bytes for text, raw bytes for a `0x`-hex string. The result is `0x` + 128 hex. The account id is the Ed25519 public key, so the backend verifies with `ed25519.verify(sig, blake3(utf8(message)), hexToBytes(address))`.
+- Put a single-use, short-lived server nonce in the message and mark it used on success. Reference implementation: `website/functions/api/portal/auth/nonce.js` + `sign-in.js` + `_lib/boingSignature.js`. Walkthrough with client and server code: [docs.boing.network/developers/build-a-game](https://docs.boing.network/developers/build-a-game/#3-sign-in-with-boing-prove-wallet-ownership).
 
 ---
 
