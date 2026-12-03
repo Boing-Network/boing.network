@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
 import { BoingClient, explainBoingRpcError, formatSupportHint, isBoingRpcPreflightError } from "@boing-network/boing-sdk";
-import { useHubRpcConfig } from "../lib/hubRpcConfig";
+import { DEFAULT_OPERATOR_RPC_URL, unreachableRpcHint, useHubRpcConfig } from "../lib/hubRpcConfig";
 
 const LS_VOTER = "boing-hub-qa-voter-hex";
 
-function rpcUiMessage(e: unknown, client: BoingClient): string {
+function rpcUiMessage(e: unknown, client: BoingClient, url: string): string {
+  const unreachable = unreachableRpcHint(e, url);
+  if (unreachable) return unreachable;
   if (isBoingRpcPreflightError(e)) {
     return formatSupportHint(e.message, client.getLastXRequestId());
   }
@@ -43,7 +45,7 @@ export function QaOperatorView() {
     const extra =
       operatorToken.trim() !== "" ? { "X-Boing-Operator": operatorToken.trim() } : undefined;
     return new BoingClient({
-      baseUrl: rpcUrl.trim() || "http://127.0.0.1:8545",
+      baseUrl: rpcUrl.trim() || DEFAULT_OPERATOR_RPC_URL,
       extraHeaders: extra,
     });
   }, [rpcUrl, operatorToken]);
@@ -63,13 +65,13 @@ export function QaOperatorView() {
       setItemsJson(JSON.stringify(list.items, null, 2));
       setStatus(`Loaded pool config and ${list.items.length} pending item(s).`);
     } catch (e) {
-      setError(rpcUiMessage(e, client));
+      setError(rpcUiMessage(e, client, rpcUrl.trim() || DEFAULT_OPERATOR_RPC_URL));
       setConfigJson(null);
       setItemsJson(null);
     } finally {
       setLoading(false);
     }
-  }, [client, persistVoter]);
+  }, [client, persistVoter, rpcUrl]);
 
   const vote = useCallback(
     async (txHash: string, vote: "allow" | "reject" | "abstain") => {
@@ -87,12 +89,12 @@ export function QaOperatorView() {
         setStatus(`Vote ${vote}: ${JSON.stringify(res)}`);
         await refresh();
       } catch (e) {
-        setError(rpcUiMessage(e, client));
+        setError(rpcUiMessage(e, client, rpcUrl.trim() || DEFAULT_OPERATOR_RPC_URL));
       } finally {
         setLoading(false);
       }
     },
-    [client, voterHex, persistVoter, refresh],
+    [client, voterHex, persistVoter, refresh, rpcUrl],
   );
 
   const applyPolicy = useCallback(async () => {
@@ -109,11 +111,11 @@ export function QaOperatorView() {
       setStatus("Applied QA policy on node.");
       await refresh();
     } catch (e) {
-      setError(rpcUiMessage(e, client));
+      setError(rpcUiMessage(e, client, rpcUrl.trim() || DEFAULT_OPERATOR_RPC_URL));
     } finally {
       setLoading(false);
     }
-  }, [client, registryDraft, poolDraft, persistVoter, refresh]);
+  }, [client, registryDraft, poolDraft, persistVoter, refresh, rpcUrl]);
 
   let items: { tx_hash: string; allow_votes: number; reject_votes: number; age_secs: number }[] = [];
   try {
@@ -147,6 +149,15 @@ export function QaOperatorView() {
               autoComplete="off"
               spellCheck={false}
             />
+            {rpcUrl.trim() !== DEFAULT_OPERATOR_RPC_URL && (
+              <button
+                type="button"
+                className="qa-operator__link"
+                onClick={() => setRpcUrl(DEFAULT_OPERATOR_RPC_URL)}
+              >
+                Use the public testnet RPC
+              </button>
+            )}
           </label>
           <label className="qa-operator__field">
             <span>Operator token (optional locally)</span>
