@@ -203,14 +203,13 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
-            setup_tray(&handle).map_err(|e| {
+            setup_tray(&handle).inspect_err(|e| {
                 boing_telemetry::component_error(
                     "boing_network_hub",
                     "hub",
                     "setup_tray_failed",
                     e.to_string(),
                 );
-                e
             })?;
 
             Ok(())
