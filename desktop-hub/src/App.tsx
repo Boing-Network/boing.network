@@ -17,6 +17,7 @@ import { HubFooter } from "./components/HubFooter";
 import { RpcDiagnosticsModal } from "./components/RpcDiagnosticsModal";
 import { HubRpcConfigProvider } from "./lib/hubRpcConfig";
 import { ChainProvider } from "./lib/chain";
+import { WalletProvider } from "./lib/walletContext";
 import { useUpdateCheck } from "./hooks/useUpdateCheck";
 import { isTauri } from "./lib/tauri";
 import { HomeView } from "./views/HomeView";
@@ -24,6 +25,7 @@ import { EmbedView } from "./views/EmbedView";
 import { QaOperatorView } from "./views/QaOperatorView";
 import { ObserverView, type ObserverRoute } from "./views/observer/ObserverView";
 import { WalletView } from "./views/wallet/WalletView";
+import { FinanceView } from "./views/finance/FinanceView";
 import { WelcomeView } from "./views/WelcomeView";
 import { HubEngraveBackground } from "./components/HubEngraveBackground";
 import "./styles.css";
@@ -32,7 +34,7 @@ const NAV_ITEMS: { id: HubView; label: string; description: string; operator?: b
   { id: "home", label: "Home", description: "Boing Network overview" },
   { id: "observer", label: "Observer", description: "Explore blocks, transactions and accounts" },
   { id: "express", label: "Wallet", description: "Send and receive BOING with keys kept in your system keychain" },
-  { id: "finance", label: "Finance", description: "DEX & DeFi" },
+  { id: "finance", label: "Finance", description: "Swap tokens and see pools and your portfolio" },
   { id: "network", label: "Testnet", description: "Testnet ecosystem — register, faucet, quests, developers" },
   {
     id: "qa",
@@ -53,7 +55,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
-const EMBED_VIEWS = ["finance", "network"] as const;
+const EMBED_VIEWS = ["network"] as const;
 type EmbedViewId = (typeof EMBED_VIEWS)[number];
 
 function isEmbedViewId(v: HubView): v is EmbedViewId {
@@ -86,6 +88,7 @@ function App() {
   /** Built-in Observer stays mounted once opened, so its navigation history survives tab switches. */
   const [observerMounted, setObserverMounted] = useState(false);
   const [walletMounted, setWalletMounted] = useState(false);
+  const [financeMounted, setFinanceMounted] = useState(false);
   /** Set by other built-in apps (e.g. Wallet history) to open a page in Observer. */
   const [observerRoute, setObserverRoute] = useState<ObserverRoute | null>(null);
 
@@ -208,6 +211,7 @@ function App() {
   useEffect(() => {
     if (view === "observer") setObserverMounted(true);
     if (view === "express") setWalletMounted(true);
+    if (view === "finance") setFinanceMounted(true);
     if (!isEmbedViewId(view)) return;
     setMountedEmbeds((prev) => (prev.includes(view) ? prev : [...prev, view]));
   }, [view]);
@@ -239,6 +243,7 @@ function App() {
       <HubEngraveBackground />
       <HubRpcConfigProvider>
       <ChainProvider>
+      <WalletProvider>
       <UpdateOverlay
         status={updateStatus}
         onDismissError={dismissUpdateFeedback}
@@ -306,7 +311,7 @@ function App() {
         aria-label={
           view === "home"
             ? "Home"
-            : isEmbedView || isQaView || view === "observer" || view === "express"
+            : isEmbedView || isQaView || view === "observer" || view === "express" || view === "finance"
               ? (NAV_ITEMS.find((n) => n.id === view)?.label ?? "App")
               : undefined
         }
@@ -316,6 +321,17 @@ function App() {
         {observerMounted && (
           <div className="hub-native-view" hidden={view !== "observer"}>
             <ObserverView externalRoute={observerRoute} />
+          </div>
+        )}
+        {financeMounted && (
+          <div className="hub-native-view" hidden={view !== "finance"}>
+            <FinanceView
+              onOpenWallet={() => setView("express")}
+              onOpenInObserver={(route) => {
+                setObserverRoute({ ...route });
+                setView("observer");
+              }}
+            />
           </div>
         )}
         {walletMounted && (
@@ -339,6 +355,7 @@ function App() {
           />
         ))}
       </main>
+      </WalletProvider>
       </ChainProvider>
       </HubRpcConfigProvider>
     </div>

@@ -3,6 +3,7 @@ import {
   bytesToHex,
   configureSigningFromNode,
   encodeSignedTransaction,
+  hexToAccountId,
   hexToBytes,
   mergeAccessListWithSimulation,
   signingHashFor,
@@ -86,6 +87,36 @@ export async function prepareTransaction(
     throw new Error(sim.error ? `The network would reject this: ${sim.error}` : "The network would reject this transaction.");
   }
   throw new Error("Couldn't work out which accounts this transaction touches.");
+}
+
+/**
+ * {@link prepareTransaction} for a transaction an SDK planner already built (swap, approve, batch):
+ * keeps its payload and nonce, and widens its access list from simulation.
+ */
+export function prepareBuiltTransaction(client: BoingClient, tx: TransactionInput): Promise<PreparedTx> {
+  const hex = (b: Uint8Array) => bytesToHex(b).toLowerCase();
+  return prepareTransaction(
+    client,
+    ({ read, write }) => ({
+      ...tx,
+      accessList: { read: read.map((h) => hexToAccountId(h)), write: write.map((h) => hexToAccountId(h)) },
+    }),
+    { read: tx.accessList.read.map(hex), write: tx.accessList.write.map(hex) },
+  );
+}
+
+/** Poll for the receipt of `txId` until it is in a block. Throws if it failed or did not land in time. */
+export async function waitForInclusion(client: BoingClient, txId: string, timeoutMs = 60_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const receipt = await client.getTransactionReceipt(txId).catch(() => null);
+    if (receipt) {
+      if (!receipt.success) throw new Error(receipt.error ? `The transaction failed: ${receipt.error}` : "The transaction failed.");
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error("The transaction hasn't been included yet. Check it in Observer before trying again.");
 }
 
 /** Sign `tx` with the Hub wallet account `index` and submit it. Returns the transaction id. */

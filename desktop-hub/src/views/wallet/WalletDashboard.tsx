@@ -3,6 +3,7 @@ import { explainBoingRpcError, type AccountState } from "@boing-network/boing-sd
 import { useChain } from "../../lib/chain";
 import { formatBoingAt } from "../../lib/format";
 import { walletApi, walletErrorText, type WalletStatus } from "../../lib/wallet";
+import { useWallet } from "../../lib/walletContext";
 import type { ObserverRoute } from "../observer/ObserverView";
 import { CopyButton } from "../observer/common";
 import { SendPanel } from "./SendPanel";
@@ -10,7 +11,6 @@ import { ReceivePanel } from "./ReceivePanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { WalletSettings } from "./WalletSettings";
 
-const LS_SELECTED = "boing-hub-wallet-account";
 const BALANCE_POLL_MS = 15_000;
 
 type Tab = "send" | "receive" | "history" | "settings";
@@ -25,8 +25,8 @@ type Props = {
 
 export function WalletDashboard({ status, onStatus, onLock, onRemoved, onOpenInObserver }: Props): React.ReactElement {
   const { client, networkInfo } = useChain();
-  const [selected, setSelected] = useState<number>(() => Number(localStorage.getItem(LS_SELECTED) ?? 0) || 0);
-  const account = status.accounts.find((a) => a.index === selected) ?? status.accounts[0];
+  const { account: selectedAccount, selectAccount: select } = useWallet();
+  const account = selectedAccount ?? status.accounts[0];
   const [tab, setTab] = useState<Tab>("send");
   const [state, setState] = useState<AccountState | null>(null);
   const [balanceError, setBalanceError] = useState<string | null>(null);
@@ -34,13 +34,8 @@ export function WalletDashboard({ status, onStatus, onLock, onRemoved, onOpenInO
   const [historyNonce, setHistoryNonce] = useState(0);
 
   const selectAccount = (index: number) => {
-    setSelected(index);
+    select(index);
     setState(null);
-    try {
-      localStorage.setItem(LS_SELECTED, String(index));
-    } catch {
-      /* ignore */
-    }
   };
 
   const loadBalance = useCallback(async () => {
