@@ -368,3 +368,18 @@ button.tn__card:hover {
   background: var(--bg-tertiary);
   color: var(--text-primary);
 }
+
+.tn__h4 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.tn__steps .tn__code {
+  margin: 8px 0;
+}
+
+.tn__steps .tn__code {
+  padding-right: 72px;
+  color: var(--text-primary);
+}
