@@ -323,3 +323,59 @@
   text-align: right !important;
   font-variant-numeric: tabular-nums;
 }
+
+.finance__liquidity {
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.finance__liquidity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.finance__liquidity-head .finance__h3 {
+  margin: 0;
+}
+
+.finance__tabs--small {
+  margin-bottom: 0;
+}
+
+.finance__token-label {
+  font-weight: 600;
+  min-width: 64px;
+  text-align: right;
+}
+
+.finance__remove {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.finance__remove-pct {
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+.finance__remove input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent-teal);
+}
+
+.finance__row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.finance__btn--small {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}

@@ -5,18 +5,26 @@ import { formatTokenAmount, isNativePool, type DexMarket } from "../../lib/dex";
 import { shortHex } from "../../lib/format";
 import type { WalletAccount } from "../../lib/wallet";
 import type { ObserverRoute } from "../observer/ObserverView";
+import { LiquidityPanel } from "./LiquidityPanel";
 
 export function PoolsPanel({
   market,
   account,
+  unlocked,
+  onOpenWallet,
   onOpenInObserver,
+  onChanged,
 }: {
   market: DexMarket;
   account: WalletAccount | null;
+  unlocked: boolean;
+  onOpenWallet: () => void;
   onOpenInObserver: (route: ObserverRoute) => void;
+  onChanged: () => void;
 }): React.ReactElement {
   const { client } = useChain();
   const [lp, setLp] = useState<Record<string, bigint>>({});
+  const [open, setOpen] = useState<{ poolHex: string; mode: "add" | "remove" } | null>(null);
   const byId = new Map(market.tokens.map((t) => [t.id, t]));
 
   useEffect(() => {
@@ -35,6 +43,27 @@ export function PoolsPanel({
     };
   }, [client, market.pools, account]);
 
+  const openPool = open ? market.pools.find((p) => p.poolHex === open.poolHex) : undefined;
+  const openA = openPool && byId.get(openPool.tokenAHex.toLowerCase());
+  const openB = openPool && byId.get(openPool.tokenBHex.toLowerCase());
+  if (open && openPool && openA && openB) {
+    return (
+      <LiquidityPanel
+        key={`${openPool.poolHex}-${open.mode}`}
+        pool={openPool}
+        tokenA={openA}
+        tokenB={openB}
+        initialMode={open.mode}
+        account={account}
+        unlocked={unlocked}
+        onOpenWallet={onOpenWallet}
+        onOpenInObserver={onOpenInObserver}
+        onBack={() => setOpen(null)}
+        onChanged={onChanged}
+      />
+    );
+  }
+
   if (market.pools.length === 0) return <p className="finance__muted">No pools found on this network yet.</p>;
 
   return (
@@ -46,6 +75,7 @@ export function PoolsPanel({
           <th className="finance__num">Fee</th>
           {account && <th className="finance__num">Your LP</th>}
           <th>Pool</th>
+          <th />
         </tr>
       </thead>
       <tbody>
@@ -76,6 +106,27 @@ export function PoolsPanel({
                 >
                   {shortHex(p.poolHex)}
                 </button>
+              </td>
+              <td>
+                <div className="finance__row-actions">
+                  <button
+                    type="button"
+                    className="finance__btn finance__btn--small"
+                    disabled={!a || !b}
+                    onClick={() => setOpen({ poolHex: p.poolHex, mode: "add" })}
+                  >
+                    Add
+                  </button>
+                  {lp[p.poolHex] != null && (
+                    <button
+                      type="button"
+                      className="finance__btn finance__btn--small"
+                      onClick={() => setOpen({ poolHex: p.poolHex, mode: "remove" })}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           );

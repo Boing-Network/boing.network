@@ -75,7 +75,14 @@ export function FinanceView({
             onSwapped={() => setNonce((n) => n + 1)}
           />
         ) : tab === "pools" ? (
-          <PoolsPanel market={market.data} account={walletAccount} onOpenInObserver={onOpenInObserver} />
+          <PoolsPanel
+            market={market.data}
+            account={walletAccount}
+            unlocked={Boolean(status?.unlocked)}
+            onOpenWallet={onOpenWallet}
+            onOpenInObserver={onOpenInObserver}
+            onChanged={() => setNonce((n) => n + 1)}
+          />
         ) : (
           <PortfolioPanel market={market.data} account={walletAccount} refreshNonce={nonce} />
         )}
