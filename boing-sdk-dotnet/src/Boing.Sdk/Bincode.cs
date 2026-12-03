@@ -72,6 +72,9 @@ namespace Boing
             return this;
         }
 
+        /// <summary><c>String</c>: u64 UTF-8 byte length + bytes.</summary>
+        public BincodeWriter Str(string s) => Bytes(System.Text.Encoding.UTF8.GetBytes(s));
+
         public byte[] ToArray() => _ms.ToArray();
     }
 }

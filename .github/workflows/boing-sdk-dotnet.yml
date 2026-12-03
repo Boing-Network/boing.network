@@ -6,11 +6,13 @@ on:
     paths:
       - "boing-sdk-dotnet/**"
       - "docs/fixtures/tx-signing-golden-vectors.json"
+      - "docs/artifacts/**"
       - ".github/workflows/boing-sdk-dotnet.yml"
   pull_request:
     paths:
       - "boing-sdk-dotnet/**"
       - "docs/fixtures/tx-signing-golden-vectors.json"
+      - "docs/artifacts/**"
       - ".github/workflows/boing-sdk-dotnet.yml"
 
 permissions:

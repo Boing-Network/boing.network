@@ -141,6 +141,12 @@ namespace Boing
         public static byte[] Transfer(byte[] to, BigInteger amount) =>
             Words.Concat(Words.Selector(SelTransfer), TransferPayload.Check32(to), Words.U128(amount));
 
+        public const byte SelMintFirst = 0x02;
+
+        /// <summary>One-time <c>mint_first(to, amount)</c> right after deploy: the whole fixed supply goes to <paramref name="to"/>.</summary>
+        public static byte[] MintFirst(byte[] to, BigInteger amount) =>
+            Words.Concat(Words.Selector(SelMintFirst), TransferPayload.Check32(to), Words.U128(amount));
+
         public static byte[] BalanceKey(byte[] holder) => Words.Xor(TransferPayload.Check32(holder), BalanceXor);
 
         public static async Task<BigInteger> GetBalanceAsync(BoingRpcClient rpc, string tokenHex, string holderHex, CancellationToken ct = default) =>

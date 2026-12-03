@@ -67,6 +67,8 @@ namespace Boing
 
         public BoingKey Key => _key;
 
+        public BoingRpcClient Rpc => _rpc;
+
         /// <summary>Send native BOING (base units; 1 BOING = 10^18).</summary>
         public Task<SendResult> SendTransferAsync(string toHex, BigInteger amount, object? tag = null, CancellationToken ct = default) =>
             SendAsync(new TransferPayload(Hex.Decode32(toHex), amount), null, tag, ct);

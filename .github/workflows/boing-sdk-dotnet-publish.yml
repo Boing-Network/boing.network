@@ -1,0 +1,80 @@
+# Publish BoingNetwork.Sdk (boing-sdk-dotnet) to nuget.org with trusted publishing (OIDC), so no
+# long-lived NuGet API key is stored in this repository.
+#
+# Trigger: push a tag boing-sdk-dotnet/v<version> matching <Version> in Boing.Sdk.csproj, or run it by
+# hand (workflow_dispatch; dry_run packs and tests without pushing).
+#
+# One-time setup:
+#   - nuget.org → your username → Trusted Publishing → add a policy: owner Boing-Network,
+#     repository boing.network, workflow file boing-sdk-dotnet-publish.yml, no environment.
+#   - Repository variable NUGET_USER = the nuget.org profile name (Settings → Secrets and variables →
+#     Actions → Variables). A secret with the same name also works.
+name: Publish boing-sdk-dotnet
+
+on:
+  push:
+    tags:
+      - "boing-sdk-dotnet/v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build, test and pack only; do not push to nuget.org"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: boing-sdk-dotnet-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC token for nuget.org trusted publishing
+    defaults:
+      run:
+        working-directory: boing-sdk-dotnet
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Check tag matches the package version
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#boing-sdk-dotnet/v}"
+          PKG_VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Boing.Sdk/Boing.Sdk.csproj | head -1)"
+          echo "tag=${TAG_VERSION} csproj=${PKG_VERSION}"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Tag version (${TAG_VERSION}) must match <Version> in Boing.Sdk.csproj (${PKG_VERSION})"
+            exit 1
+          fi
+
+      - name: Build and test
+        run: |
+          dotnet build -c Release
+          dotnet test -c Release --no-build
+
+      - name: Pack
+        run: dotnet pack src/Boing.Sdk -c Release --no-build -o ../artifacts/nuget
+
+      - name: NuGet login (OIDC → short-lived API key)
+        if: github.event_name == 'push' || inputs.dry_run == false
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER || secrets.NUGET_USER }}
+
+      - name: Push to nuget.org
+        if: github.event_name == 'push' || inputs.dry_run == false
+        working-directory: artifacts/nuget
+        run: dotnet nuget push "*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

@@ -162,5 +162,5 @@ Build calldata for your own selectors with `encodeBoingCallTyped` / `encodeBoing
 | Sponsored / gasless transactions | Not live. Every sender pays its own fee in BOING. |
 | High-level contract language | Not available (see above). |
 | Burn and operator approvals on the tradeable multi-token | Not in v1. (The soulbound variant has `burn`.) |
-| SDKs other than TypeScript | A [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet) for Unity, Godot and .NET (signing, RPC, sends, item and token helpers; no deploys yet). For other languages, use raw JSON-RPC plus [Sign without the SDK](/developers/sign-without-sdk/). |
+| SDKs other than TypeScript | A [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet) for Unity, Godot and .NET (NuGet `BoingNetwork.Sdk`: signing, RPC, sends, template deploys, item and token helpers). For other languages, use raw JSON-RPC plus [Sign without the SDK](/developers/sign-without-sdk/). |
 | Media blobs on mainnet | Testnet only. Off in the mainnet beta. |

@@ -12,27 +12,24 @@ A small C# SDK for the Boing Network, for game engines and .NET game servers. Th
   plus `CallAsync` for any other method.
 - **`BoingSender`:** send from one server key safely from many requests at once (ordered nonces, simulation
   first, mempool limits, crash-recovery hook).
-- **Reference contracts:** calldata and balance reads for the multi-token (game items), soulbound items and
-  fungible token templates.
+- **Reference contracts:** deploy the fungible token, multi-token (game items), soulbound items and NFT v4
+  templates, plus calldata and balance reads for them.
 
 Target: `netstandard2.1` (Unity 2021.2+, Godot 4 with C#, .NET 6+). Dependencies: `BouncyCastle.Cryptography`
 (Ed25519 and BLAKE3 in managed code, no native plugins) and `System.Text.Json`.
 
 ## Install
 
-Not on NuGet yet. Either reference the project, or build the DLL:
-
 ```bash
-cd boing-sdk-dotnet
-dotnet build -c Release src/Boing.Sdk
-# -> src/Boing.Sdk/bin/Release/netstandard2.1/Boing.Sdk.dll
+dotnet add package BoingNetwork.Sdk
 ```
 
-- **Godot 4 (C#):** add a `ProjectReference` to `src/Boing.Sdk/Boing.Sdk.csproj` in your game's `.csproj`, or
-  copy the source folder in.
-- **Unity:** copy `Boing.Sdk.dll` into `Assets/Plugins/`, together with `BouncyCastle.Cryptography.dll` and
-  `System.Text.Json.dll` (and its dependencies) from NuGet. [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity)
-  can fetch the two packages for you.
+- **Godot 4 (C#) and .NET servers:** the command above, from the folder with your game's `.csproj`.
+- **Unity:** install [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity), then search for
+  `BoingNetwork.Sdk`. It pulls in `BouncyCastle.Cryptography` and `System.Text.Json` for you.
+- **From source:** `dotnet build -c Release src/Boing.Sdk` in this folder gives `Boing.Sdk.dll`.
+
+The namespace is `Boing`.
 
 ## Read from the chain (client or server)
 
@@ -79,6 +76,21 @@ await sender.SendAsync(new BatchPayload(players.Select(p => (Payload)new Transfe
 Soulbound items (achievements, account-bound gear) use the same `ReferenceItems.Mint`; revoke with
 `ReferenceItems.Burn(player, itemId, amount)`. Transfers of soulbound items always fail.
 
+## Deploy a template (server or tools)
+
+```csharp
+var sender = new BoingSender(rpc, key);
+var (items, _) = await sender.DeployTemplateAsync(Template.MultiToken, "My Game Items", "MGI");
+var (badges, _) = await sender.DeployTemplateAsync(Template.SoulboundItems, "My Game Achievements", "ACH");
+
+// A fixed-supply coin: deploy, then mint the whole supply once.
+var (gold, _) = await sender.DeployTemplateAsync(Template.FungibleV4, "Gold", "GLD");
+await sender.SendContractCallAsync(gold, ReferenceToken.MintFirst(key.Address, 1_000_000));
+```
+
+The deploying key becomes the admin. Templates: `FungibleV4`, `MultiToken`, `SoulboundItems`, `NftV4`. The
+bytecode is the same pinned bytecode the TypeScript SDK and `boing` CLI deploy, so wallets and explorers recognise it.
+
 ## Lower level
 
 ```csharp
@@ -88,12 +100,19 @@ var txId = await rpc.SubmitTransactionAsync(signedHex);
 ```
 
 The byte layout is documented at [Sign without the SDK](https://docs.boing.network/developers/sign-without-sdk/)
-and in [BOING-SIGNED-TRANSACTION-ENCODING.md](../docs/BOING-SIGNED-TRANSACTION-ENCODING.md).
+and in [BOING-SIGNED-TRANSACTION-ENCODING.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-SIGNED-TRANSACTION-ENCODING.md).
 
 ## Not included yet
 
-Contract deploys (use the `boing` CLI or Boing Express), NFT v4 helpers, names registration, media blobs and
-log decoding. `CallAsync` reaches any RPC method in the meantime.
+NFT v4 mint / transfer helpers, `.boing` name registration, media blobs and log decoding. `CallAsync` reaches any
+RPC method in the meantime.
+
+## Releasing (maintainers)
+
+Bump `<Version>` in `src/Boing.Sdk/Boing.Sdk.csproj`, add a CHANGELOG entry, merge, then push a tag
+`boing-sdk-dotnet/v<version>`. The `boing-sdk-dotnet-publish.yml` workflow tests, packs and pushes to nuget.org
+through trusted publishing (no stored API key). It needs the repository variable `NUGET_USER` (the nuget.org
+profile name) and a nuget.org trusted publishing policy for this repository and workflow file.
 
 ## Tests
 
