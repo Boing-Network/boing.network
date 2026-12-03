@@ -194,8 +194,6 @@ export function ValidatorsPanel({
     return () => {
       cancelled = true;
     };
-    // keyBytes is derived from nodeKey
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodeKey]);
 
   const generateKey = () => {
@@ -233,7 +231,6 @@ export function ValidatorsPanel({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodeKey, account, enough, client]);
 
   const register = async () => {
