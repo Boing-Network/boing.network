@@ -20,6 +20,34 @@ From a probe of `boing_getMediaBlobParams`:
 
 Operators must keep **identical** activation / PHASE7 env across validators; partial rolls fork admission. Fly public testnet coordinates admission at height **1200**; PHASE7 cap at **1306**.
 
+## What a blob costs
+
+:::caution[Not in the mainnet beta]
+Media blobs are **off** in the mainnet beta (mid-January 2027). They work on public testnet today. For launch, keep item art and metadata on your own CDN or IPFS and store only the URI or hash on chain.
+:::
+
+Blob gas depends on size and retention:
+
+```text
+gas = (21,000 + 16 × ceil(bytes / 32)) × retention multiplier
+```
+
+| Retention | Multiplier | Meaning |
+|-----------|-----------|---------|
+| Prunable | ×1 | Kept for a TTL you choose, **1 to 1,000,000 blocks** (up to about 23 days at 2 s blocks). Nodes may drop it after that. Extend with `RenewMediaBlobPin` (up to 1,000,000 blocks per renew) |
+| Forever | ×10 | Prepaid, best-effort permanent storage |
+
+At the current micro-fee schedule (gas × 10^12 base units × 1%, so 10^-8 BOING per gas), rough costs are:
+
+| Size | Prunable | Forever |
+|------|----------|---------|
+| 100 KiB | ~0.00072 BOING | ~0.0072 BOING |
+| 1 MiB | ~0.0055 BOING | ~0.055 BOING |
+
+These are estimates. Fee policy can change and operators may add pin fees, so read `boing_getNetworkFeePolicy` and `boing_getMediaBlobParams`, or simulate the transaction, before quoting a price to players. Inline `PutBlob` is preferred up to 1 MiB; above that, use `BlobAnnounce` plus P2P delivery.
+
+From Boing Express, a dApp requests a blob with `boing_sendTransaction` type `put_blob` and `retention: "forever"` or `{ "kind": "prunable", "ttl_blocks": N }`.
+
 ## RPC surface (selection)
 
 | Method | Use |

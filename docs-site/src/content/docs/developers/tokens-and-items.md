@@ -140,5 +140,5 @@ Build calldata for your own selectors with `encodeBoingCallTyped` / `encodeBoing
 | Sponsored / gasless transactions | Not live. Every sender pays its own fee in BOING. |
 | High-level contract language | Not available (see above). |
 | Burn and operator approvals on multi-token | Not in v1. |
-| SDKs other than TypeScript | None. Use raw JSON-RPC, plus the [signing spec](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-SIGNED-TRANSACTION-ENCODING.md) for writes. |
+| SDKs other than TypeScript | None yet. Use raw JSON-RPC, plus [Sign without the SDK](/developers/sign-without-sdk/) for writes. |
 | Media blobs on mainnet | Testnet only. Off in the mainnet beta. |

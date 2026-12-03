@@ -57,6 +57,8 @@ export default defineConfig({
           items: [
             { label: 'Build a game or web app', slug: 'developers/build-a-game' },
             { label: 'Tokens, NFTs & game items', slug: 'developers/tokens-and-items' },
+            { label: '.boing names', slug: 'developers/names' },
+            { label: 'Sign without the SDK', slug: 'developers/sign-without-sdk' },
             { label: 'JSON-RPC', slug: 'developers/rpc' },
             { label: 'SDK', slug: 'developers/sdk' },
             { label: 'Wallet & dApps', slug: 'developers/wallet-dapps' },
