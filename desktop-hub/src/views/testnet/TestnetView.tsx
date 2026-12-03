@@ -6,13 +6,21 @@ import type { ObserverRoute } from "../observer/ObserverView";
 import { OverviewPanel } from "./OverviewPanel";
 import { FaucetPanel } from "./FaucetPanel";
 import { ProfilePanel } from "./ProfilePanel";
+import { QuestsPanel, type HubTarget } from "./QuestsPanel";
+import { PassportPanel } from "./PassportPanel";
+import { ValidatorsPanel } from "./ValidatorsPanel";
+import { getPassportProfile, getPassportRules, type PassportProfile, type PassportRules } from "../../lib/passport";
+import type { HubView } from "../../config";
 import "./testnet.css";
 
-export type TestnetTab = "overview" | "faucet" | "profile";
+export type TestnetTab = "overview" | "faucet" | "quests" | "passport" | "validators" | "profile";
 
 const TABS: { id: TestnetTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "faucet", label: "Faucet" },
+  { id: "quests", label: "Quests" },
+  { id: "passport", label: "Passport" },
+  { id: "validators", label: "Validators" },
   { id: "profile", label: "Profile" },
 ];
 
@@ -27,9 +35,11 @@ export type PortalState = {
 export function TestnetView({
   onOpenWallet,
   onOpenInObserver,
+  onNavigate,
 }: {
   onOpenWallet: () => void;
   onOpenInObserver: (route: ObserverRoute) => void;
+  onNavigate: (view: HubView) => void;
 }): React.ReactElement {
   const { networkInfo } = useChain();
   const { status, account } = useWallet();
@@ -56,6 +66,44 @@ export function TestnetView({
       cancelled = true;
     };
   }, [address, reloadKey]);
+
+  const [rules, setRules] = useState<PassportRules | null>(null);
+  useEffect(() => {
+    getPassportRules()
+      .then(setRules)
+      .catch(() => setRules(null));
+  }, []);
+
+  const [passport, setPassport] = useState<{ address: string | null; profile: PassportProfile | null }>({ address: null, profile: null });
+  const [passportError, setPassportError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!address) return;
+    let cancelled = false;
+    setPassportError(null);
+    getPassportProfile(address)
+      .then((p) => !cancelled && setPassport({ address, profile: p }))
+      .catch((e: unknown) => !cancelled && setPassportError(portalErrorText(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [address, reloadKey]);
+  const passportProfile = passport.address === address ? passport.profile : null;
+
+  const hubTarget = (questId: string): HubTarget | null => {
+    switch (questId) {
+      case "faucet":
+        return { label: "Open the faucet", go: () => setTab("faucet") };
+      case "first_tx":
+      case "express_wallet":
+        return { label: "Open Wallet", go: onOpenWallet };
+      case "finance_swap":
+        return { label: "Open Finance", go: () => onNavigate("finance") };
+      case "observer_lookup":
+        return { label: "Open Observer", go: () => onNavigate("observer") };
+      default:
+        return null;
+    }
+  };
 
   const portalState: PortalState = {
     account: portal.address === address ? portal.account : null,
@@ -93,9 +141,41 @@ export function TestnetView({
 
       <div className="tn__panel">
         {tab === "overview" && (
-          <OverviewPanel account={walletAccount} portal={portalState} onTab={setTab} onOpenWallet={onOpenWallet} />
+          <OverviewPanel
+            account={walletAccount}
+            portal={portalState}
+            passport={passportProfile}
+            onTab={setTab}
+            onOpenWallet={onOpenWallet}
+          />
+        )}
+        {tab === "quests" && (
+          <QuestsPanel
+            rules={rules}
+            profile={passportProfile}
+            account={walletAccount}
+            unlocked={Boolean(status?.unlocked)}
+            portal={portalState}
+            hubTarget={hubTarget}
+            onTab={setTab}
+            onOpenWallet={onOpenWallet}
+            onSubmitted={reload}
+          />
+        )}
+        {tab === "passport" && (
+          <PassportPanel rules={rules} profile={passportProfile} profileError={passportError} account={walletAccount} />
         )}
         {tab === "faucet" && <FaucetPanel account={walletAccount} onOpenWallet={onOpenWallet} onOpenInObserver={onOpenInObserver} />}
+        {tab === "validators" && (
+          <ValidatorsPanel
+            account={walletAccount}
+            unlocked={Boolean(status?.unlocked)}
+            portal={portalState}
+            onOpenWallet={onOpenWallet}
+            onOpenProfile={() => setTab("profile")}
+            onOpenFaucet={() => setTab("faucet")}
+          />
+        )}
         {tab === "profile" && (
           <ProfilePanel
             account={walletAccount}

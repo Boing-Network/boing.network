@@ -333,6 +333,7 @@ function App() {
           <div className="hub-native-view" hidden={view !== "network"}>
             <TestnetView
               onOpenWallet={() => setView("express")}
+              onNavigate={setView}
               onOpenInObserver={(route) => {
                 setObserverRoute({ ...route });
                 setView("observer");
