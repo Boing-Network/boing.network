@@ -22,7 +22,8 @@ import { isTauri } from "./lib/tauri";
 import { HomeView } from "./views/HomeView";
 import { EmbedView } from "./views/EmbedView";
 import { QaOperatorView } from "./views/QaOperatorView";
-import { ObserverView } from "./views/observer/ObserverView";
+import { ObserverView, type ObserverRoute } from "./views/observer/ObserverView";
+import { WalletView } from "./views/wallet/WalletView";
 import { WelcomeView } from "./views/WelcomeView";
 import { HubEngraveBackground } from "./components/HubEngraveBackground";
 import "./styles.css";
@@ -30,7 +31,7 @@ import "./styles.css";
 const NAV_ITEMS: { id: HubView; label: string; description: string; operator?: boolean }[] = [
   { id: "home", label: "Home", description: "Boing Network overview" },
   { id: "observer", label: "Observer", description: "Explore blocks, transactions and accounts" },
-  { id: "express", label: "Wallet", description: "Same wallet as the Chrome extension — send, stake, connect dApps" },
+  { id: "express", label: "Wallet", description: "Send and receive BOING with keys kept in your system keychain" },
   { id: "finance", label: "Finance", description: "DEX & DeFi" },
   { id: "network", label: "Testnet", description: "Testnet ecosystem — register, faucet, quests, developers" },
   {
@@ -52,7 +53,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
-const EMBED_VIEWS = ["express", "finance", "network"] as const;
+const EMBED_VIEWS = ["finance", "network"] as const;
 type EmbedViewId = (typeof EMBED_VIEWS)[number];
 
 function isEmbedViewId(v: HubView): v is EmbedViewId {
@@ -84,6 +85,9 @@ function App() {
   const [mountedEmbeds, setMountedEmbeds] = useState<EmbedViewId[]>([]);
   /** Built-in Observer stays mounted once opened, so its navigation history survives tab switches. */
   const [observerMounted, setObserverMounted] = useState(false);
+  const [walletMounted, setWalletMounted] = useState(false);
+  /** Set by other built-in apps (e.g. Wallet history) to open a page in Observer. */
+  const [observerRoute, setObserverRoute] = useState<ObserverRoute | null>(null);
 
   const [pendingView, setPendingView] = useState<HubView | null>(null);
 
@@ -203,6 +207,7 @@ function App() {
 
   useEffect(() => {
     if (view === "observer") setObserverMounted(true);
+    if (view === "express") setWalletMounted(true);
     if (!isEmbedViewId(view)) return;
     setMountedEmbeds((prev) => (prev.includes(view) ? prev : [...prev, view]));
   }, [view]);
@@ -301,7 +306,7 @@ function App() {
         aria-label={
           view === "home"
             ? "Home"
-            : isEmbedView || isQaView || view === "observer"
+            : isEmbedView || isQaView || view === "observer" || view === "express"
               ? (NAV_ITEMS.find((n) => n.id === view)?.label ?? "App")
               : undefined
         }
@@ -310,7 +315,17 @@ function App() {
         {isQaView && <QaOperatorView />}
         {observerMounted && (
           <div className="hub-native-view" hidden={view !== "observer"}>
-            <ObserverView />
+            <ObserverView externalRoute={observerRoute} />
+          </div>
+        )}
+        {walletMounted && (
+          <div className="hub-native-view" hidden={view !== "express"}>
+            <WalletView
+              onOpenInObserver={(route) => {
+                setObserverRoute({ ...route });
+                setView("observer");
+              }}
+            />
           </div>
         )}
         {mountedEmbeds.map((id) => (

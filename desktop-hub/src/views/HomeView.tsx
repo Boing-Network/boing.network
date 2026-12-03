@@ -9,7 +9,7 @@ const CARDS: { id: HubView; title: string; description: string; operator?: boole
   {
     id: "express",
     title: "Wallet",
-    description: "Same wallet as the Chrome extension — send BOING, faucet, stake, and connect to dApps.",
+    description: "Built-in wallet — create or import accounts, send and receive BOING. Keys stay in your system keychain.",
   },
   {
     id: "finance",

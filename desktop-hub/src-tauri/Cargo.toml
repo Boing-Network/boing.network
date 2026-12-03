@@ -14,6 +14,16 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 boing-telemetry = { path = "../../crates/boing-telemetry" }
+# Built-in wallet (wallet.rs): BIP-39 + SLIP-0010 ed25519 keys, Argon2id + XChaCha20-Poly1305 vault.
+argon2 = "0.5"
+bip39 = { version = "2", default-features = false, features = ["std"] }
+chacha20poly1305 = "0.10"
+ed25519-dalek = "2"
+getrandom = "0.2"
+hex = "0.4"
+hmac = "0.12"
+sha2 = "0.10"
+zeroize = "1"
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 serde_json = "1.0"
 # "unstable" enables Window::add_child (native child webviews for the embedded apps; see embeds.rs).

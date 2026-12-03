@@ -1,0 +1,99 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  bytesToHex,
+  configureSigningFromNode,
+  encodeSignedTransaction,
+  hexToBytes,
+  mergeAccessListWithSimulation,
+  signingHashFor,
+  submittedTxHash,
+  withEstimatedGasLimit,
+  type BoingClient,
+  type SimulateResult,
+  type TransactionInput,
+} from "@boing-network/boing-sdk";
+
+/**
+ * Hub wallet: thin wrappers over the Rust commands in `src-tauri/src/wallet.rs`.
+ * Private keys stay in Rust; this side only ever sees addresses, signatures and (on explicit
+ * request) the recovery phrase.
+ */
+
+export type WalletAccount = { index: number; label: string; address: string };
+export type WalletStatus = {
+  exists: boolean;
+  unlocked: boolean;
+  kind: "phrase" | "key" | null;
+  accounts: WalletAccount[];
+};
+
+export const walletApi = {
+  status: () => invoke<WalletStatus>("wallet_status"),
+  generatePhrase: () => invoke<string>("wallet_generate_phrase"),
+  create: (phrase: string, password: string) => invoke<WalletStatus>("wallet_create", { phrase, password }),
+  importKey: (privateKey: string, password: string) =>
+    invoke<WalletStatus>("wallet_import_key", { privateKey, password }),
+  unlock: (password: string) => invoke<WalletStatus>("wallet_unlock", { password }),
+  lock: () => invoke<void>("wallet_lock"),
+  addAccount: (label: string) => invoke<WalletStatus>("wallet_add_account", { label }),
+  renameAccount: (index: number, label: string) => invoke<WalletStatus>("wallet_rename_account", { index, label }),
+  sign: (index: number, hash: string) =>
+    invoke<{ signature: string; publicKey: string }>("wallet_sign", { index, hash }),
+  reveal: (password: string) => invoke<string>("wallet_reveal", { password }),
+  changePassword: (oldPassword: string, newPassword: string) =>
+    invoke<void>("wallet_change_password", { oldPassword, newPassword }),
+  remove: (password: string) => invoke<void>("wallet_remove", { password }),
+  forget: () => invoke<void>("wallet_forget"),
+};
+
+/** Tauri command errors arrive as plain strings. */
+export function walletErrorText(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
+
+const ZERO_SIG = new Uint8Array(64);
+
+export type PreparedTx = {
+  tx: TransactionInput;
+  simulation: SimulateResult;
+};
+
+/**
+ * Simulate `build(accessList)` (unsigned: the node does not check signatures in simulation),
+ * widening the access list while the node says it doesn't cover the accounts touched, and attach
+ * a gas limit where the network supports one. Throws with the node's reason when the
+ * transaction would fail.
+ */
+export async function prepareTransaction(
+  client: BoingClient,
+  build: (accessList: { read: string[]; write: string[] }) => TransactionInput,
+  initial: { read: string[]; write: string[] },
+  maxAttempts = 6,
+): Promise<PreparedTx> {
+  let { read, write } = initial;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const tx = build({ read, write });
+    const sim = await client.simulateTransaction(bytesToHex(encodeSignedTransaction(tx, ZERO_SIG)));
+    if (sim.success) {
+      return { tx: await withEstimatedGasLimit(client, tx), simulation: sim };
+    }
+    if (sim.access_list_covers_suggestion === false && sim.suggested_access_list) {
+      ({ read, write } = mergeAccessListWithSimulation(read, write, sim));
+      continue;
+    }
+    throw new Error(sim.error ? `The network would reject this: ${sim.error}` : "The network would reject this transaction.");
+  }
+  throw new Error("Couldn't work out which accounts this transaction touches.");
+}
+
+/** Sign `tx` with the Hub wallet account `index` and submit it. Returns the transaction id. */
+export async function signAndSubmit(client: BoingClient, index: number, tx: TransactionInput): Promise<string> {
+  await configureSigningFromNode(client);
+  const hash = bytesToHex(signingHashFor(tx));
+  const { signature } = await walletApi.sign(index, hash);
+  const signed = bytesToHex(encodeSignedTransaction(tx, hexToBytes(signature)));
+  const result = await client.submitTransaction(signed);
+  return submittedTxHash(result, signed);
+}
