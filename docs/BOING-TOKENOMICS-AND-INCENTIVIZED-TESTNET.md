@@ -60,7 +60,7 @@ Hard caps can **starve the long-run security budget** when base fees stay intent
 ## Fees and emissions (high level)
 
 - **Fees:** Everyday actions should stay cheap (Solana-like small base fees; optional tips when the network is busy). Design docs aim for most fee revenue to support validators and treasury over time. On the **current** public testnet, protocol gas mostly goes to the **treasury**; block rewards still go to the block proposer.
-- **Emissions (Proposed):** ~8% Year 1 of the 1B base, decay ≈ 0.85, floor ~1% (or 0% if fees suffice). Shipping code mints ~70% of each block emission to the proposer. Supply after the 1B genesis is **uncapped** — minting is not clamped at 1B. No TGE / mainnet calendar date.
+- **Emissions (Proposed):** ~8% Year 1 of the 1B base, decay ≈ 0.85, floor ~1% (or 0% if fees suffice). Shipping code mints ~70% of each block emission to the proposer. Supply after the 1B genesis is **uncapped** — minting is not clamped at 1B. No TGE date. (The mainnet beta network is planned for mid-January 2027; that is a network date, not a TGE.)
 
 None of this is a promise of APY, price, or listing day.
 

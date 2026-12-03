@@ -36,7 +36,7 @@ Every deploy can declare a **purpose category**. The SDK and CLI set it for you 
 
 Categories are case-insensitive. An unknown category is **rejected**. Leaving the category out is allowed and the deploy is judged on the bytecode alone.
 
-**For a game:** deploy your currency with the reference fungible template (`token`), your items with the NFT or multi-token template (`nft`), and any custom game-logic contract as `dapp` or `entertainment`. Avoid `other`, since an Unsure deploy waits on community votes before it lands.
+**For a game:** deploy your currency with the reference fungible template (`token`), your items with the NFT or multi-token template (`nft`), and any custom game-logic contract as `dapp` or `entertainment`. Avoid `other`, since an Unsure deploy waits on community votes before it lands. On the mainnet beta there is no community review, so an Unsure deploy is **rejected** outright.
 
 Bytecode rules that apply to every deploy: it must not be empty, must stay under the size limit (32 KiB), must contain only valid opcodes with no truncated `PUSH`, and must not match the blocklist. Check before paying fees with `boing_qaCheck`:
 

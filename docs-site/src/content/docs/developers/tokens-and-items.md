@@ -5,7 +5,7 @@ description: Which reference contract to use for a currency, unique NFTs or stac
 
 Boing ships **reference contract templates**: audited, pinned bytecode that the SDK, CLI, wallet and explorer all understand. Most apps and games don't need a custom contract. Pick a template, deploy it once, and call it.
 
-Every deploy passes the [Quality Gate](/protocol/quality-gate/) with a declared purpose (`token` or `nft`). The templates pass it as-is.
+Every deploy passes the [Quality Gate](/protocol/quality-gate/). The templates declare their purpose for you (`token` for fungible tokens, `nft` for NFTs, multi-token and soulbound items) and pass it as-is. Your own contracts can declare any of the eight [purpose categories](/protocol/quality-gate/#purpose-categories): `dapp`, `token`, `nft`, `entertainment`, `community`, `meme`, `tooling` or `other`.
 
 ## Which template?
 
@@ -163,4 +163,5 @@ Build calldata for your own selectors with `encodeBoingCallTyped` / `encodeBoing
 | High-level contract language | Not available (see above). |
 | Burn and operator approvals on the tradeable multi-token | Not in v1. (The soulbound variant has `burn`.) |
 | SDKs other than TypeScript | A [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet) for Unity, Godot and .NET (NuGet `BoingNetwork.Sdk`: signing, RPC, sends, template deploys, item and token helpers). For other languages, use raw JSON-RPC plus [Sign without the SDK](/developers/sign-without-sdk/). |
-| Media blobs on mainnet | Testnet only. Off in the mainnet beta. |
+| Media blobs on mainnet | Testnet only. Off in the mainnet beta; no date yet. |
+| `.boing` names on mainnet | Testnet only. Not configured for the mainnet beta; no date yet. See [names](/developers/names/). |
