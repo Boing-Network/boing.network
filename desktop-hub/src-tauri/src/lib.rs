@@ -10,6 +10,7 @@ mod embeds;
 mod operator_token;
 #[cfg(target_os = "windows")]
 mod single_instance_windows;
+mod wallet;
 
 #[tauri::command]
 async fn close_splash_and_show_main(app: tauri::AppHandle) -> Result<(), String> {
@@ -186,6 +187,7 @@ pub fn run() {
     }
 
     builder
+        .manage(wallet::WalletState::default())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -198,6 +200,19 @@ pub fn run() {
             embeds::embed_show,
             embeds::embed_hide_all,
             embeds::embed_reload,
+            wallet::wallet_status,
+            wallet::wallet_generate_phrase,
+            wallet::wallet_create,
+            wallet::wallet_import_key,
+            wallet::wallet_unlock,
+            wallet::wallet_lock,
+            wallet::wallet_add_account,
+            wallet::wallet_rename_account,
+            wallet::wallet_sign,
+            wallet::wallet_reveal,
+            wallet::wallet_change_password,
+            wallet::wallet_remove,
+            wallet::wallet_forget,
         ])
         .setup(|app| {
             // On Windows, ensure app data dir exists so WebView2 can create EBWebView (see tauri-apps/tauri#12787)

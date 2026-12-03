@@ -80,3 +80,5 @@ jobs:
         run: mkdir -p desktop-hub/dist && echo '<!doctype html>' > desktop-hub/dist/index.html
       - name: cargo clippy (hub)
         run: cargo clippy -p boing-network-hub --locked --all-targets -- -D warnings
+      - name: cargo test (hub, incl. wallet derivation goldens)
+        run: cargo test -p boing-network-hub --locked --lib

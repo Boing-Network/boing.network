@@ -3,11 +3,11 @@
 All-in-one **desktop application** for the Boing Network ecosystem, built with **Tauri 2** (Rust + web frontend). It bundles access to:
 
 - **Observer** — Built-in block explorer: latest blocks and transactions, search, block, transaction and account pages (`src/views/observer/`). The full explorer with faucet and QA tools stays at [boing.observer](https://boing.observer).
-- **Wallet** — Same app as the [boing.express Chrome extension](https://boing.express) (send, stake, dApp connect)
+- **Wallet** — Built-in wallet (`src/views/wallet/`, `src-tauri/src/wallet.rs`): create or import a recovery phrase or private key, several accounts, send and receive BOING, history. The same recovery phrase opens the same accounts in [Boing Express](https://boing.express).
 - **[Finance](https://boing.finance)** — DEX & DeFi (swap, liquidity, bridge, portfolio)
 - **Testnet** — Testnet ecosystem (register, faucet, quests, developers). Later: general network hub for users.
 
-Users get a single window with a sidebar to switch between these apps. Observer is built into the Hub and reads the chain RPC directly through `@boing-network/boing-sdk`. The other apps are loaded from the live site in a native child webview placed inside the hub window (`src-tauri/src/embeds.rs`). The sites forbid iframe embedding (`X-Frame-Options: DENY` / `frame-ancestors 'none'`, clickjacking protection for wallet signing), so the desktop app does not use iframes; `vite dev` in a plain browser still falls back to an iframe. The child webviews get no IPC access, links to other sites open in the system browser, and Boing popups (e.g. Express `/connect` signing) stay in-app.
+Users get a single window with a sidebar to switch between these apps. Observer and Wallet are built into the Hub and read the chain RPC directly through `@boing-network/boing-sdk`. The other apps are loaded from the live site in a native child webview placed inside the hub window (`src-tauri/src/embeds.rs`). The sites forbid iframe embedding (`X-Frame-Options: DENY` / `frame-ancestors 'none'`, clickjacking protection for wallet signing), so the desktop app does not use iframes; `vite dev` in a plain browser still falls back to an iframe. The child webviews get no IPC access, links to other sites open in the system browser, and Boing popups stay in-app.
 
 **Desktop app experience:** On launch, the app shows a short intro animation (optional “Don’t show intro on next launch”), then checks for updates (with progress if an update is downloading). If the user has not yet dismissed the welcome screen, they see **Open wallet**, **Register on testnet**, or **Continue exploring** (navigation helpers — the hub does not authenticate accounts); otherwise they go straight to the home dashboard. In the sidebar footer: **Welcome** reopens that screen; **Settings** offers “Show welcome on next launch”, “Show intro on next launch”, “RPC & diagnostics”, and “Check for updates”. The optional QA operator token is kept in the OS credential store. The process plugin is used to relaunch the app after an update is installed.
 
@@ -56,15 +56,14 @@ The chain RPC and embedded app URLs are set in `src/config.ts` and can be overri
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VITE_CHAIN_RPC_URL` | `https://testnet-rpc.boing.network` | Chain RPC for the built-in Observer |
-| `VITE_EXPRESS_URL` | `https://boing.express` | Wallet (same as Chrome extension web app) |
+| `VITE_CHAIN_RPC_URL` | `https://testnet-rpc.boing.network` | Chain RPC for the built-in Observer and Wallet |
 | `VITE_FINANCE_URL` | `https://boing.finance` | Finance (DEX) |
 | `VITE_NETWORK_URL` | `https://boing.network/testnet` | Testnet ecosystem (later: network hub) |
 
 Example for local/staging:
 
 ```bash
-VITE_CHAIN_RPC_URL=http://127.0.0.1:8545 VITE_EXPRESS_URL=http://localhost:5173 npm run tauri:dev
+VITE_CHAIN_RPC_URL=http://127.0.0.1:8545 VITE_FINANCE_URL=http://localhost:3000 npm run tauri:dev
 ```
 
 ## Project layout
@@ -86,6 +85,13 @@ desktop-hub/
   public/
     favicon.svg        # Used for icon generation and shell branding
 ```
+
+## Wallet security
+
+- **Where the secret lives:** the recovery phrase (or imported private key) is encrypted with a key derived from the wallet password (Argon2id, 64 MiB, 3 passes) using XChaCha20-Poly1305. The encrypted vault is stored in the OS credential store (Windows Credential Manager, macOS Keychain, Secret Service on Linux) under `network.boing.hub` / `wallet-vault`.
+- **Signing:** only the Rust side decrypts the vault. The UI builds each transaction with boing-sdk, simulates it unsigned, and asks the `wallet_sign` command to sign the 32-byte signing hash. Private keys never reach the webview. The phrase is shown only once at creation, or later after the password is typed again.
+- **Locking:** the decrypted secret is dropped after 15 minutes without use, after 10 minutes without any input in the Hub, or when the user locks the wallet.
+- **Derivation:** BIP-39 with an empty passphrase, then SLIP-0010 ed25519 at `m/44'/1112492366'/<account>'/0'/0'`, the same as Boing Express. `cargo test -p boing-network-hub wallet` checks this against Express's golden vectors in `src-tauri/tests/fixtures/`.
 
 ## Auto-updates
 
@@ -112,8 +118,8 @@ npx @tauri-apps/cli@2 signer generate -w .tauri/boing-hub.key -f -p ""
 
 - **Shell**: React 18 + TypeScript + Vite
 - **Desktop**: Tauri 2 (Rust), with `tauri-plugin-shell` (open links), `tauri-plugin-process` (relaunch after update), and `tauri-plugin-updater` (signed updates)
-- **Built-in apps**: `src/views/observer/` (explorer), sharing the public chain client in `src/lib/chain.tsx`. Unit tests: `npm test`
-- **Embedded apps**: Wallet, Finance and Testnet load from production (or configured) URLs in native child webviews; no code from express/finance is bundled into the hub
+- **Built-in apps**: `src/views/observer/` (explorer) and `src/views/wallet/` (wallet), sharing the public chain client in `src/lib/chain.tsx`. Unit tests: `npm test`
+- **Embedded apps**: Finance and Testnet load from production (or configured) URLs in native child webviews; no code from boing.finance is bundled into the hub
 
 ## GitHub Release (CI)
 
