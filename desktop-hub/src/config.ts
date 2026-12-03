@@ -1,19 +1,7 @@
 import { CANONICAL_BOING_TESTNET_CUSTODY_ROUTER_HEX } from "@boing-network/boing-sdk";
 
 /**
- * Boing Network Hub — URL for the embedded Testnet site.
- * Point to production by default; override with env for staging/local.
- *
- * - Network: testnet ecosystem for now; later can be a general network hub.
- */
-
-export const HUB_APP_URLS = {
-  /** Testnet ecosystem (for now); later: general network hub for users */
-  network: import.meta.env.VITE_NETWORK_URL ?? "https://boing.network/testnet",
-} as const;
-
-/**
- * Public chain RPC used by the built-in Observer, Wallet and Finance screens.
+ * Public chain RPC used by the built-in Observer, Wallet, Finance and Testnet screens.
  * Override with VITE_CHAIN_RPC_URL (e.g. a local node at http://127.0.0.1:8545).
  */
 export const CHAIN_RPC_URL: string =

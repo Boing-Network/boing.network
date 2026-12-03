@@ -6,7 +6,6 @@ use tauri::{
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-mod embeds;
 mod operator_token;
 #[cfg(target_os = "windows")]
 mod single_instance_windows;
@@ -197,9 +196,6 @@ pub fn run() {
             operator_token::get_operator_token,
             operator_token::set_operator_token,
             operator_token::clear_operator_token,
-            embeds::embed_show,
-            embeds::embed_hide_all,
-            embeds::embed_reload,
             wallet::wallet_status,
             wallet::wallet_generate_phrase,
             wallet::wallet_create,
@@ -209,6 +205,7 @@ pub fn run() {
             wallet::wallet_add_account,
             wallet::wallet_rename_account,
             wallet::wallet_sign,
+            wallet::wallet_sign_message,
             wallet::wallet_reveal,
             wallet::wallet_change_password,
             wallet::wallet_remove,

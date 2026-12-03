@@ -5,9 +5,9 @@ All-in-one **desktop application** for the Boing Network ecosystem, built with *
 - **Observer** — Built-in block explorer: latest blocks and transactions, search, block, transaction and account pages (`src/views/observer/`). The full explorer with faucet and QA tools stays at [boing.observer](https://boing.observer).
 - **Wallet** — Built-in wallet (`src/views/wallet/`, `src-tauri/src/wallet.rs`): create or import a recovery phrase or private key, several accounts, send and receive BOING and tokens, a token list with watched tokens, history. The same recovery phrase opens the same accounts in [Boing Express](https://boing.express).
 - **Finance** — Built-in DEX screens (`src/views/finance/`, `src/lib/dex.ts`): swap with the wallet's account (BOING is wrapped automatically), add and remove liquidity (again wrapping BOING automatically), pools with reserves and your LP share, and a portfolio of token balances and LP positions. Pool creation, bridge and token tools stay at [boing.finance](https://boing.finance).
-- **Testnet** — Testnet ecosystem (register, faucet, quests, developers). Later: general network hub for users.
+- **Testnet** — Built-in testnet portal (`src/views/testnet/`, `src/lib/portal.ts`): network status, faucet, registration as a community user, validator or developer, signed with the Hub wallet against the boing.network portal API.
 
-Users get a single window with a sidebar to switch between these apps. Observer, Wallet and Finance are built into the Hub and read the chain RPC directly through `@boing-network/boing-sdk`. Testnet is loaded from the live site in a native child webview placed inside the hub window (`src-tauri/src/embeds.rs`). The sites forbid iframe embedding (`X-Frame-Options: DENY` / `frame-ancestors 'none'`, clickjacking protection for wallet signing), so the desktop app does not use iframes; `vite dev` in a plain browser still falls back to an iframe. The child webviews get no IPC access, links to other sites open in the system browser, and Boing popups stay in-app.
+Users get a single window with a sidebar to switch between these apps. Every app is built into the Hub: they read the chain RPC directly through `@boing-network/boing-sdk`, and Testnet also calls the boing.network portal API (which allows CORS from the Hub's origins). No website is embedded; links to the Boing sites open in the system browser.
 
 **Desktop app experience:** On launch, the app shows a short intro animation (optional “Don’t show intro on next launch”), then checks for updates (with progress if an update is downloading). If the user has not yet dismissed the welcome screen, they see **Open wallet**, **Register on testnet**, or **Continue exploring** (navigation helpers — the hub does not authenticate accounts); otherwise they go straight to the home dashboard. In the sidebar footer: **Welcome** reopens that screen; **Settings** offers “Show welcome on next launch”, “Show intro on next launch”, “RPC & diagnostics”, and “Check for updates”. The optional QA operator token is kept in the OS credential store. The process plugin is used to relaunch the app after an update is installed.
 
@@ -52,14 +52,14 @@ Outputs (installers and binaries) are under `src-tauri/target/release/` and `src
 
 ## Configuration
 
-The chain RPC and embedded app URLs are set in `src/config.ts` and can be overridden with env vars at build time:
+The chain RPC and portal URLs are set in `src/config.ts` and `src/lib/portal.ts` and can be overridden with env vars at build time:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VITE_CHAIN_RPC_URL` | `https://testnet-rpc.boing.network` | Chain RPC for the built-in Observer, Wallet and Finance |
+| `VITE_CHAIN_RPC_URL` | `https://testnet-rpc.boing.network` | Chain RPC for the built-in apps |
 | `VITE_WBOING` | canonical testnet wBOING | Wrapped BOING token used by Finance swaps |
 | `VITE_CUSTODY_ROUTER` | canonical testnet custody router | Router for token/token swaps |
-| `VITE_NETWORK_URL` | `https://boing.network/testnet` | Testnet ecosystem (later: network hub) |
+| `VITE_PORTAL_URL` | `https://boing.network` | Testnet portal API (`/api/portal`, `/api/passport`) |
 
 Example for local/staging:
 
@@ -119,8 +119,7 @@ npx @tauri-apps/cli@2 signer generate -w .tauri/boing-hub.key -f -p ""
 
 - **Shell**: React 18 + TypeScript + Vite
 - **Desktop**: Tauri 2 (Rust), with `tauri-plugin-shell` (open links), `tauri-plugin-process` (relaunch after update), and `tauri-plugin-updater` (signed updates)
-- **Built-in apps**: `src/views/observer/` (explorer), `src/views/wallet/` (wallet) and `src/views/finance/` (DEX), sharing the public chain client in `src/lib/chain.tsx`. Unit tests: `npm test`
-- **Embedded app**: Testnet loads from its production (or configured) URL in a native child webview
+- **Built-in apps**: `src/views/observer/` (explorer), `src/views/wallet/` (wallet), `src/views/finance/` (DEX) and `src/views/testnet/` (testnet portal), sharing the public chain client in `src/lib/chain.tsx`. Unit tests: `npm test`
 
 ## GitHub Release (CI)
 

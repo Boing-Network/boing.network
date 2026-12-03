@@ -42,6 +42,9 @@ export const walletApi = {
   renameAccount: (index: number, label: string) => invoke<WalletStatus>("wallet_rename_account", { index, label }),
   sign: (index: number, hash: string) =>
     invoke<{ signature: string; publicKey: string }>("wallet_sign", { index, hash }),
+  /** Ed25519 over BLAKE3(utf8(message)), as Boing Express `boing_signMessage` signs (portal sign-in, proofs). */
+  signMessage: (index: number, message: string) =>
+    invoke<{ signature: string; publicKey: string }>("wallet_sign_message", { index, message }),
   reveal: (password: string) => invoke<string>("wallet_reveal", { password }),
   changePassword: (oldPassword: string, newPassword: string) =>
     invoke<void>("wallet_change_password", { oldPassword, newPassword }),
