@@ -20,6 +20,7 @@ import {
   type TransactionInput,
 } from "@boing-network/boing-sdk";
 import { useChain } from "../../lib/chain";
+import { CodeBlock, CopyText } from "./CodeBlock";
 import { openExternal } from "../../lib/openExternal";
 import { shortHex } from "../../lib/format";
 import { previewFirstStep, runSteps, walletErrorText, type TxStep, type WalletAccount } from "../../lib/wallet";
@@ -28,30 +29,6 @@ import { BOOTNODES, DISCORD_URL, GUIDE, GUIDE_URL, NODE_RELEASE, NODE_RELEASE_UR
 
 /** Rough fee headroom on top of the bond (about 1 BOING per transaction on testnet). */
 const FEE_HEADROOM = 2n * 10n ** 18n;
-
-function CodeBlock({ code }: { code: string }): React.ReactElement {
-  const [copied, setCopied] = useState(false);
-  return (
-    <pre className="tn__code">
-      <button
-        type="button"
-        className="tn__btn tn__copy"
-        onClick={() =>
-          void navigator.clipboard
-            .writeText(code)
-            .then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            })
-            .catch(() => {})
-        }
-      >
-        {copied ? "Copied" : "Copy"}
-      </button>
-      {code}
-    </pre>
-  );
-}
 
 function amount(raw: string | bigint | undefined, decimals: number): string {
   if (raw == null) return "0";
@@ -402,7 +379,7 @@ export function ValidatorsPanel({
               <button type="button" className="tn__link" onClick={generateKey}>
                 Generate a new node key
               </button>
-              {generated && <CopyInline value={nodeKey} />}
+              {generated && <CopyText value={nodeKey} label="Copy key" />}
             </div>
             {generated && (
               <p className="tn__warn tn__small">
@@ -568,23 +545,3 @@ export function ValidatorsPanel({
   );
 }
 
-function CopyInline({ value }: { value: string }): React.ReactElement {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      className="tn__link"
-      onClick={() =>
-        void navigator.clipboard
-          .writeText(value)
-          .then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1200);
-          })
-          .catch(() => {})
-      }
-    >
-      {copied ? "Copied" : "Copy key"}
-    </button>
-  );
-}
