@@ -33,7 +33,7 @@ DEPLOY_REGISTRY_RPC_URL = "https://testnet-rpc.boing.network"
 DEPLOY_REGISTRY_FROM_HEIGHT = "0"
 # Max blocks processed per cron tick (keep small for Worker CPU limits).
 DEPLOY_REGISTRY_MAX_BLOCKS_PER_TICK = "12"
-# Concurrent `boing_getBlockByHeight` JSON-RPC calls per tick (1–16).
-DEPLOY_REGISTRY_PARALLEL_FETCHES = "6"
+# `boing_getBlockByHeight` calls per JSON-RPC batch (1–16). 12 = one gateway request per tick.
+DEPLOY_REGISTRY_PARALLEL_FETCHES = "12"
 # Soft per-isolate cap on concurrent GET /v1/deployments/stream SSE clients (issue #61 item 72).
 # DEPLOY_REGISTRY_MAX_SSE = "32"

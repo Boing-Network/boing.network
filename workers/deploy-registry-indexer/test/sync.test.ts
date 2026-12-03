@@ -44,6 +44,9 @@ function fakeD1() {
 const OVER = 'Upstream RPC response exceeded gateway limit (6291456 bytes).';
 type Behavior = 'ok' | 'over' | 'http503' | 'timeout';
 
+/** Sizes of the JSON-RPC batch requests the last installed gateway received. */
+let gatewayBatches: number[] = [];
+
 function installGateway(
   tip: number,
   behave: (h: number) => Behavior,
@@ -51,20 +54,33 @@ function installGateway(
   parentOf?: (h: number) => string,
 ) {
   const calls: number[] = [];
+  const batches: number[] = [];
+  gatewayBatches = batches;
+  type Call = { id: number; method: string; params: unknown[] };
+  type Answer = { kind: 'json'; value: object } | { kind: 'http503' } | { kind: 'timeout' };
+  const answer = (body: Call): Answer => {
+    const rpc = (extra: object): Answer => ({ kind: 'json', value: { jsonrpc: '2.0', id: body.id, ...extra } });
+    if (body.method === 'boing_chainHeight') return rpc({ result: tip });
+    const h = body.params[0] as number;
+    calls.push(h);
+    const b = behave(h);
+    if (b === 'over') return rpc({ error: { code: -32000, message: OVER } });
+    if (b === 'http503') return { kind: 'http503' };
+    if (b === 'timeout') return { kind: 'timeout' };
+    const header = parentOf ? { height: h, parent_hash: parentOf(h) } : { height: h };
+    return rpc({ result: { hash: hashOf(h), header, transactions: [] } });
+  };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: unknown, init: { body: string }) => {
-      const body = JSON.parse(init.body) as { id: number; method: string; params: unknown[] };
-      const rpc = (extra: object) => new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...extra }), { status: 200 });
-      if (body.method === 'boing_chainHeight') return rpc({ result: tip });
-      const h = body.params[0] as number;
-      calls.push(h);
-      const b = behave(h);
-      if (b === 'over') return rpc({ error: { code: -32000, message: OVER } });
-      if (b === 'http503') return new Response('error code: 1102', { status: 503 });
-      if (b === 'timeout') throw new Error('fetch failed');
-      const header = parentOf ? { height: h, parent_hash: parentOf(h) } : { height: h };
-      return rpc({ result: { hash: hashOf(h), header, transactions: [] } });
+      const parsed = JSON.parse(init.body) as Call | Call[];
+      const answers = (Array.isArray(parsed) ? parsed : [parsed]).map(answer);
+      // Like a real gateway, any transport failure fails the whole HTTP request.
+      if (answers.some((a) => a.kind === 'timeout')) throw new Error('fetch failed');
+      if (answers.some((a) => a.kind === 'http503')) return new Response('error code: 1102', { status: 503 });
+      const values = answers.map((a) => (a as { value: object }).value);
+      batches.push(Array.isArray(parsed) ? parsed.length : 0);
+      return new Response(JSON.stringify(Array.isArray(parsed) ? values : values[0]), { status: 200 });
     }),
   );
   return calls;
@@ -85,6 +101,15 @@ describe('syncDeployRegistry', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('fetches each chunk of blocks in one batch request', async () => {
+    const d = fakeD1();
+    d.state.set('next_height', '100');
+    installGateway(200, () => 'ok');
+    const out = await syncDeployRegistry({ ...mkEnv(d.db), DEPLOY_REGISTRY_MAX_BLOCKS_PER_TICK: '12', DEPLOY_REGISTRY_PARALLEL_FETCHES: '12' });
+    expect(out.indexedBlocks).toBe(12);
+    expect(gatewayBatches.filter((n) => n > 0)).toEqual([12]); // plus the single chainHeight call
   });
 
   it('advances past oversize blocks (1311..1316 shape) and records them', async () => {
