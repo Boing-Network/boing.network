@@ -3,7 +3,13 @@ import { AppIcon } from "../components/AppIcons";
 import { BoingLoaderDots } from "../components/BoingLoaderDots";
 import { openExternal } from "../lib/openExternal";
 
-type Props = { url: string; title: string; appId: string };
+type Props = {
+  url: string;
+  title: string;
+  appId: string;
+  /** Inactive embeds stay mounted (hidden) so the app keeps its state between tab switches. */
+  active?: boolean;
+};
 
 function LoadingSpinner() {
   return (
@@ -39,7 +45,7 @@ function ErrorFallback({
   );
 }
 
-export function EmbedView({ url, title, appId }: Props) {
+export function EmbedView({ url, title, appId, active = true }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
@@ -80,7 +86,7 @@ export function EmbedView({ url, title, appId }: Props) {
   }, [iframeUrl]);
 
   return (
-    <div className="app-window">
+    <div className="app-window" hidden={!active} aria-hidden={!active}>
       <header className="app-title-bar" aria-label={`${title} window`}>
         <span className="app-title-bar-icon">
           <AppIcon appId={appId} size={18} />
