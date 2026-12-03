@@ -20,7 +20,7 @@
         "img-src": "'self' asset: http://asset.localhost https://asset.localhost data: blob: https:",
         "style-src": "'self' 'unsafe-inline'",
         "script-src": "'self'",
-        "frame-src": "'self' https://boing.observer https://boing.express https://boing.finance https://boing.network https://*.boing.network http://localhost:* http://127.0.0.1:*",
+        "frame-src": "'self' https://boing.network https://*.boing.network http://localhost:* http://127.0.0.1:*",
         "object-src": "'none'",
         "base-uri": "'self'",
         "form-action": "'self'"
@@ -72,7 +72,7 @@
         "installerHooks": "./windows/installer-hooks.nsh"
       }
     },
-    "longDescription": "All-in-one desktop hub for the Boing Network ecosystem: Observer (block explorer), Express (wallet), and Finance (DEX).",
+    "longDescription": "All-in-one desktop hub for the Boing Network ecosystem: built-in Observer (block explorer), Wallet and Finance (DEX), plus the Testnet site.",
     "shortDescription": "Boing Network desktop hub",
     "category": "Finance",
     "copyright": "",
