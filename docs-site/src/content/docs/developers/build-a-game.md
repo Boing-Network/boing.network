@@ -33,7 +33,7 @@ Accounts are **32-byte Ed25519 public keys** (`0x` + 64 hex characters), not 20-
 | **Sign-in** | Browser signs, your server verifies | Proves the player owns an address | `boing_signMessage` + Ed25519 verify |
 | **Server-signed actions** (payouts, minting items) | Your backend, never the game client | Your server holds a key and signs transactions | SDK in Node 18+ (`submit*WithSimulationRetry`) |
 
-**Engines without JavaScript (Godot, Unity, Unreal):** reads are plain JSON-RPC, so call the RPC directly from the engine. For server signing there are two options. You can run a small Node service next to your game server that uses the SDK. Or you can sign natively by following [Sign without the SDK](/developers/sign-without-sdk/), which gives the byte layout, the signing digest and a test vector. The SDK is TypeScript only. Rust crates exist (`boing-primitives`) and other languages have none yet.
+**Engines without JavaScript (Godot, Unity, Unreal):** for **Unity, Godot (C#) and .NET servers**, use the [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet). It covers reads, wallet sign-in verification, signing, a serialized sender for payouts, and item and token helpers. For other engines, reads are plain JSON-RPC, and you can either run a small Node service with the TypeScript SDK next to your game server or sign natively by following [Sign without the SDK](/developers/sign-without-sdk/). Rust crates also exist (`boing-primitives`).
 
 **Never ship a signing key in a game client.** Anything in the client can be extracted. Keep keys on the server and expose narrow endpoints such as `POST /payout`, with your own limits.
 

@@ -3,9 +3,11 @@ title: Sign without the SDK
 description: Build and sign Boing transactions from Godot, Unity, Unreal, Python or any language without JavaScript. Byte layout, signing digest and a test vector.
 ---
 
-The [SDK](/developers/sdk/) is TypeScript only. If your game server or engine is not JavaScript, you have two options:
+**Using C# (Unity, Godot, .NET)?** Use the [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet) instead of this page; it implements everything below and is tested against the same vectors.
 
-1. **Run a small Node service** next to your game server that uses the SDK, and call it over HTTP. This is the least work.
+For other languages, you have two options:
+
+1. **Run a small Node service** next to your game server that uses the [TypeScript SDK](/developers/sdk/), and call it over HTTP. This is the least work.
 2. **Sign natively** with any Ed25519 and BLAKE3 library, following this page. Reads are plain JSON-RPC in every language.
 
 You need three things: **bincode** encoding (simple little-endian layout, below), **BLAKE3**, and **Ed25519**. Libraries exist for all common engines and languages.
