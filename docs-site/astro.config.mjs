@@ -28,7 +28,8 @@ export default defineConfig({
         },
       ],
       editLink: {
-        baseUrl: 'https://github.com/Boing-Network/boing.network/edit/main/docs-site/src/content/docs/',
+        // Starlight appends the page's path from the project root (src/content/docs/...), so stop at docs-site/.
+        baseUrl: 'https://github.com/Boing-Network/boing.network/edit/main/docs-site/',
       },
       customCss: ['./src/styles/custom.css'],
       head: [
@@ -54,6 +55,8 @@ export default defineConfig({
         {
           label: 'Build apps',
           items: [
+            { label: 'Build a game or web app', slug: 'developers/build-a-game' },
+            { label: 'Tokens, NFTs & game items', slug: 'developers/tokens-and-items' },
             { label: 'JSON-RPC', slug: 'developers/rpc' },
             { label: 'SDK', slug: 'developers/sdk' },
             { label: 'Wallet & dApps', slug: 'developers/wallet-dapps' },

@@ -69,4 +69,4 @@ See `boing-sdk/src/index.ts` for the authoritative export surface.
 
 ## dApp integration
 
-For the full connect, simulate, and submit flow, see [Wallet & dApps](/developers/wallet-dapps/) and [BOING-DAPP-INTEGRATION.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-DAPP-INTEGRATION.md).
+For a step-by-step walkthrough (wallet connect, sign-in, balances, player and server transactions), see [Build a game or web app](/developers/build-a-game/). For tokens, NFTs and items, see [Tokens, NFTs & game items](/developers/tokens-and-items/). Reference: [Wallet & dApps](/developers/wallet-dapps/) and [BOING-DAPP-INTEGRATION.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-DAPP-INTEGRATION.md).

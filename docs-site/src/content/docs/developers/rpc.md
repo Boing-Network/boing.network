@@ -13,6 +13,14 @@ description: The public Boing JSON-RPC endpoint, how to discover methods, and th
 | Batching | Supported (`jsonrpc_batch_max` reported on network info; commonly **32**) |
 | WebSocket | `/ws` with `newHeads` subscribe handshake (see `developer.websocket`) |
 
+### Public RPC rate limits
+
+Per client IP: **600 reads / min**, **30 heavy reads / min** (`boing_getLogs`, `boing_simulateTransaction`, `boing_simulateContractCall`, `boing_getBlob`, `boing_listTokens`, `boing_qaCheck`), **30 submits / min** (`boing_submitTransaction`), **3 faucet requests / min**. Each call in a batch counts. Over a limit you get HTTP 429 or JSON-RPC `-32016` with a retry hint, so set `maxRetries: 2–3` in the SDK client. Operator and governance methods aren't served on the public hostname. For more throughput, [run your own node](/nodes/run-a-node/).
+
+### Finality
+
+Blocks are about **2 s** apart (`target_block_time_secs`). A block is final as soon as it is committed (BFT commit certificate), and the RPC only exposes committed blocks, so once `boing_getTransactionReceipt` returns a receipt, that transaction won't be rolled back. `finalized_height` in `boing_getSyncState` equals `head_height`.
+
 Browser apps that call the RPC directly depend on the gateway's CORS settings. If a browser blocks your requests, route them through a same-origin proxy on your own site.
 
 ## Discover what the node implements
