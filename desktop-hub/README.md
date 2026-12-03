@@ -2,12 +2,12 @@
 
 All-in-one **desktop application** for the Boing Network ecosystem, built with **Tauri 2** (Rust + web frontend). It bundles access to:
 
-- **[Observer](https://boing.observer)** — Block explorer (blocks, accounts, faucet, QA check)
+- **Observer** — Built-in block explorer: latest blocks and transactions, search, block, transaction and account pages (`src/views/observer/`). The full explorer with faucet and QA tools stays at [boing.observer](https://boing.observer).
 - **Wallet** — Same app as the [boing.express Chrome extension](https://boing.express) (send, stake, dApp connect)
 - **[Finance](https://boing.finance)** — DEX & DeFi (swap, liquidity, bridge, portfolio)
 - **Testnet** — Testnet ecosystem (register, faucet, quests, developers). Later: general network hub for users.
 
-Users get a single window with a sidebar to switch between these apps, each loaded from the live site in a native child webview placed inside the hub window (`src-tauri/src/embeds.rs`). The sites forbid iframe embedding (`X-Frame-Options: DENY` / `frame-ancestors 'none'`, clickjacking protection for wallet signing), so the desktop app does not use iframes; `vite dev` in a plain browser still falls back to an iframe. The child webviews get no IPC access, links to other sites open in the system browser, and Boing popups (e.g. Express `/connect` signing) stay in-app.
+Users get a single window with a sidebar to switch between these apps. Observer is built into the Hub and reads the chain RPC directly through `@boing-network/boing-sdk`. The other apps are loaded from the live site in a native child webview placed inside the hub window (`src-tauri/src/embeds.rs`). The sites forbid iframe embedding (`X-Frame-Options: DENY` / `frame-ancestors 'none'`, clickjacking protection for wallet signing), so the desktop app does not use iframes; `vite dev` in a plain browser still falls back to an iframe. The child webviews get no IPC access, links to other sites open in the system browser, and Boing popups (e.g. Express `/connect` signing) stay in-app.
 
 **Desktop app experience:** On launch, the app shows a short intro animation (optional “Don’t show intro on next launch”), then checks for updates (with progress if an update is downloading). If the user has not yet dismissed the welcome screen, they see **Open wallet**, **Register on testnet**, or **Continue exploring** (navigation helpers — the hub does not authenticate accounts); otherwise they go straight to the home dashboard. In the sidebar footer: **Welcome** reopens that screen; **Settings** offers “Show welcome on next launch”, “Show intro on next launch”, “RPC & diagnostics”, and “Check for updates”. The optional QA operator token is kept in the OS credential store. The process plugin is used to relaunch the app after an update is installed.
 
@@ -52,11 +52,11 @@ Outputs (installers and binaries) are under `src-tauri/target/release/` and `src
 
 ## Configuration
 
-Embedded app URLs are set in `src/config.ts` and can be overridden with env vars at build time:
+The chain RPC and embedded app URLs are set in `src/config.ts` and can be overridden with env vars at build time:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `VITE_OBSERVER_URL` | `https://boing.observer` | Observer (block explorer) |
+| `VITE_CHAIN_RPC_URL` | `https://testnet-rpc.boing.network` | Chain RPC for the built-in Observer |
 | `VITE_EXPRESS_URL` | `https://boing.express` | Wallet (same as Chrome extension web app) |
 | `VITE_FINANCE_URL` | `https://boing.finance` | Finance (DEX) |
 | `VITE_NETWORK_URL` | `https://boing.network/testnet` | Testnet ecosystem (later: network hub) |
@@ -64,7 +64,7 @@ Embedded app URLs are set in `src/config.ts` and can be overridden with env vars
 Example for local/staging:
 
 ```bash
-VITE_OBSERVER_URL=http://localhost:3000 VITE_EXPRESS_URL=http://localhost:5173 npm run tauri:dev
+VITE_CHAIN_RPC_URL=http://127.0.0.1:8545 VITE_EXPRESS_URL=http://localhost:5173 npm run tauri:dev
 ```
 
 ## Project layout
@@ -112,7 +112,8 @@ npx @tauri-apps/cli@2 signer generate -w .tauri/boing-hub.key -f -p ""
 
 - **Shell**: React 18 + TypeScript + Vite
 - **Desktop**: Tauri 2 (Rust), with `tauri-plugin-shell` (open links), `tauri-plugin-process` (relaunch after update), and `tauri-plugin-updater` (signed updates)
-- **Embedded apps**: Loaded via iframe from production (or configured) URLs; no code from observer/express/finance is bundled into the hub
+- **Built-in apps**: `src/views/observer/` (explorer), sharing the public chain client in `src/lib/chain.tsx`. Unit tests: `npm test`
+- **Embedded apps**: Wallet, Finance and Testnet load from production (or configured) URLs in native child webviews; no code from express/finance is bundled into the hub
 
 ## GitHub Release (CI)
 
