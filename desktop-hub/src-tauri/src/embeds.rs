@@ -1,10 +1,9 @@
-//! Native child webviews for the ecosystem apps (Observer, Wallet, Finance, Testnet).
+//! Native child webview for the Testnet site (boing.network/testnet).
 //!
-//! boing.observer, boing.express and boing.finance send `X-Frame-Options: DENY` /
-//! `frame-ancestors 'none'` (clickjacking protection for wallet signing), so they cannot be
-//! shown in an `<iframe>`. Instead each app gets its own top-level webview, placed over the
-//! hub's content area. The webviews load remote origins and get no IPC: capabilities only
-//! grant the bundled app origin.
+//! Observer, Wallet and Finance are built into the Hub UI. The Boing sites send
+//! `X-Frame-Options: DENY` / `frame-ancestors 'none'`, so the one remaining embedded site gets its
+//! own top-level webview, placed over the hub's content area, instead of an `<iframe>`. The
+//! webview loads a remote origin and gets no IPC: capabilities only grant the bundled app origin.
 
 use tauri::{
     webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder},
@@ -13,7 +12,7 @@ use tauri::{
 
 const LABEL_PREFIX: &str = "embed-";
 
-/// Hosts an embedded app may navigate to or open popups on (e.g. Finance → Express /connect).
+/// Hosts the embedded site may navigate to or open popups on (e.g. Testnet → Express /connect).
 fn is_boing_host(url: &Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
@@ -36,7 +35,7 @@ fn is_boing_host(url: &Url) -> bool {
 }
 
 fn is_embed_id(id: &str) -> bool {
-    matches!(id, "observer" | "express" | "finance" | "network")
+    id == "network"
 }
 
 fn label(id: &str) -> String {
@@ -159,6 +158,14 @@ pub fn embed_reload(app: tauri::AppHandle, id: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_testnet_is_embedded() {
+        assert!(is_embed_id("network"));
+        for id in ["observer", "express", "finance", "qa", ""] {
+            assert!(!is_embed_id(id), "{id}");
+        }
+    }
 
     #[test]
     fn boing_hosts() {
