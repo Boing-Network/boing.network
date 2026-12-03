@@ -86,12 +86,12 @@ The deploy and the one-time `mint_first` are sent back to back from the same key
 
 | Selector | Call |
 |----------|------|
-| `0x01` | `transfer(to, amount)` |
-| `0x02` | `mint_first(to, amount)`: once only |
+| `0x01` | `transfer(to, amount)`: returns `1` (v4) |
+| `0x02` | `mint_first(to, amount)`: once only, returns `1` (v4) |
 | `0x08` / `0x09` / `0x0a` | `approve`, `transfer_from`, `allowance` |
 
-:::caution[Check balances, not just receipts]
-The v2 template that the CLI and SDK deploy *stops* on a rejected call (such as not enough balance) instead of failing, so the receipt says `success: true` with nothing moved. After a transfer, confirm the balance changed with `getBoingTokenBalance`, or use `assertCallEffect`. The multi-token and NFT v4 templates don't have this problem.
+:::note[v4 by default]
+The CLI and SDK deploy template **v4**, where every rejected call (not enough balance, a second mint, a self-transfer) **fails the transaction**, so a successful receipt means the tokens moved. Older v1/v2 tokens, including tokens deployed with SDK 0.6.0 or earlier, *stop* on a rejected call and report `success: true` with nothing moved. For those, confirm the balance changed with `getBoingTokenBalance`, or use `assertCallEffect`. `boing_getTokenMetadata` reports which template a token runs (`standard`).
 :::
 
 Spec: [BOING-REFERENCE-TOKEN.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-REFERENCE-TOKEN.md).

@@ -18,6 +18,7 @@ import {
   BOING_TOKEN_DEFAULT_VERSION,
 } from '../src/boingToken.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX } from '../src/defaultReferenceFungibleTemplateV2BytecodeHex.js';
+import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from '../src/defaultNativeDexV2BytecodeHex.js';
 import { hexToBytes } from '../src/hex.js';
 import { encodeReferenceMintFirstCalldata, encodeReferenceTransferCalldata, isReferenceSelfTransferCalldata } from '../src/referenceToken.js';
 import type { BoingClient } from '../src/client.js';
@@ -136,10 +137,17 @@ describe('boing token SDK helpers: behaviour', () => {
 const P = JSON.parse(readFileSync(new URL('./fixtures/pool-cli-vectors.json', import.meta.url), 'utf8'));
 
 describe('boing token v2 (approve / allowance): byte-identical to the Rust CLI', () => {
-  it('defaults to v2 like `boing token deploy` and matches the CLI v2 deploy', async () => {
-    expect(BOING_TOKEN_DEFAULT_VERSION).toBe(2);
-    expect(boingTokenBytecodeHex()).toBe(DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX);
-    const r = await deployBoingToken(null, SEED, { nonce: 0n, name: 'Boing V2', symbol: 'BV2', dryRun: true });
+  it('defaults to v4 like `boing token deploy` and matches the CLI v4 deploy', async () => {
+    expect(BOING_TOKEN_DEFAULT_VERSION).toBe(4);
+    expect(boingTokenBytecodeHex()).toBe(DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX);
+    const r = await deployBoingToken(null, SEED, { nonce: 0n, name: 'Boing V4', symbol: 'BV4', dryRun: true });
+    expect(r.deployTx.signedHex).toBe(P.v8.tokenV4Deploy.signedHex);
+    expect(r.deployTx.txId).toBe(P.v8.tokenV4Deploy.txId);
+  });
+
+  it('explicit version 2 still matches the CLI v2 deploy', async () => {
+    expect(boingTokenBytecodeHex(2)).toBe(DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX);
+    const r = await deployBoingToken(null, SEED, { nonce: 0n, name: 'Boing V2', symbol: 'BV2', dryRun: true, version: 2 });
     expect(r.deployTx.signedHex).toBe(P.v8.tokenV2Deploy.signedHex);
     expect(r.deployTx.txId).toBe(P.v8.tokenV2Deploy.txId);
   });

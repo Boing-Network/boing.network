@@ -182,6 +182,7 @@ export interface DexTokenListRow {
 export type TokenStandard =
   | 'reference-fungible-v1'
   | 'reference-fungible-v2'
+  | 'reference-fungible-v4'
   | 'reference-fungible-secured-v1'
   | 'reference-fungible-secured-v2'
   | 'wrapped-boing';

@@ -12,9 +12,9 @@ Boing Network is an **independent Layer 1**: its own accounts, VM, consensus, an
 | Network | Chain id | Status |
 |---------|----------|--------|
 | Public testnet | **6913** (`0x1b01`) | **Live** |
-| Mainnet | **6914** (`0x1b02`) | **Planned — not live** |
+| Mainnet | **6914** (`0x1b02`) | **Planned for mid-January 2027 (beta), not live yet** |
 
-Testnet assets are for experimentation. Do not treat them as mainnet claims or transferable real-world value.
+Testnet assets are for experimentation. The testnet **may be reset** (chain state wiped and restarted), so balances, tokens and contracts on it can disappear. Nothing on testnet carries over to mainnet. Do not treat them as mainnet claims or transferable real-world value.
 
 ## Product map
 

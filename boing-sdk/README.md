@@ -175,7 +175,7 @@ await transferBoingToken(client, seed, { tokenHex, toHex: '0x…', amount: 250_0
 console.log(await getBoingTokenBalance(client, tokenHex, deployerHex));
 ```
 
-Pass `dryRun: true` (and `nonce`) to get `{ txId, signedHex }` without submitting. Unsigned builders (`buildBoingTokenDeployTransaction`, `buildBoingTokenMintTransaction`, `buildBoingTokenTransferTransaction`) work with `signTransactionInputWithSigner` or a wallet.
+New deploys use reference fungible **v4** (pass `version: 2` for v2): a rejected `transfer` or second `mint_first` fails the transaction instead of reporting success with nothing moved. Pass `dryRun: true` (and `nonce`) to get `{ txId, signedHex }` without submitting. Unsigned builders (`buildBoingTokenDeployTransaction`, `buildBoingTokenMintTransaction`, `buildBoingTokenTransferTransaction`) work with `signTransactionInputWithSigner` or a wallet.
 ## Native AMM pools (mirrors `boing pool`)
 
 Create, fund, swap with slippage protection, and read native constant-product pools (templates v1..v7). Byte-identical to the Rust CLI; see [NATIVE-AMM-CLI.md](../docs/NATIVE-AMM-CLI.md), including the **custody caveat** (deposits and swap inputs are ledger-only in v1..v7).

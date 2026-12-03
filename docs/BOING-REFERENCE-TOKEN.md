@@ -90,13 +90,13 @@ Allowance slot: `(owner[0..16] ‖ spender[0..16]) ^ REF_FUNGIBLE_ALLOWANCE_XOR`
 
 | Command | What it does |
 |---------|--------------|
-| `boing token deploy --symbol TKN [--name ...] [--initial-supply N] [--mint-to <id>] [--version v2]` | Signs `ContractDeployWithPurposeAndMetadata` (purpose **`token`**) with the reference template (**v2 only** for new deploys; v1 retired); prints the nonce-derived token address; optionally sends `mint_first` at nonce+1 (fixed supply). |
+| `boing token deploy --symbol TKN [--name ...] [--initial-supply N] [--mint-to <id>] [--version v4]` | Signs `ContractDeployWithPurposeAndMetadata` (purpose **`token`**) with the reference template (**v4 by default**; `--version v2` or `v3` on request; v1 retired); prints the nonce-derived token address; optionally sends `mint_first` at nonce+1 (fixed supply). |
 | `boing token mint --token <id> --amount N [--to <id>]` | One-time `mint_first` (admin = first caller). |
 | `boing token transfer --token <id> --to <id> --amount N` | Reference `transfer`. |
 | `boing token balance --token <id> --holder <id>` | Reads `boing_getContractStorage` at `holder ^ REF_FUNGIBLE_BALANCE_XOR` and prints the `u128` balance. |
-| `boing token approve --token <id> --spender <id> --amount N` | v2 `approve` (overwrites). |
-| `boing token allowance --token <id> --owner <id> --spender <id> [--version v3]` | Reads the allowance slot (v2 XOR key by default; `--version v3` uses the Blake3 key). |
-| `boing token bytecode [--version v2\|v1]` | Prints the template hex. |
+| `boing token approve --token <id> --spender <id> --amount N` | v2 / v4 `approve` (overwrites). |
+| `boing token allowance --token <id> --owner <id> --spender <id> [--version v3]` | Reads the allowance slot (v2 / v4 XOR key by default; `--version v3` uses the Blake3 key). |
+| `boing token bytecode [--version v4\|v2\|v3\|v1]` | Prints the template hex (default v4). |
 
 Signer is a 32-byte Ed25519 seed from `--secret-hex` or `BOING_SECRET_HEX`. `--nonce` overrides the `boing_getAccount` lookup; `--dry-run` prints signed tx hex instead of calling `boing_submitTransaction`. Global `--rpc-url` selects the node.
 
@@ -112,9 +112,9 @@ Signer is a 32-byte Ed25519 seed from `--secret-hex` or `BOING_SECRET_HEX`. `--n
 | `boing token balance` | `getBoingTokenBalance(client, tokenHex, holderHex)` returns `bigint` |
 | `boing token approve` | `approveBoingToken(client, secretKey32, { tokenHex, spenderHex, amount, nonce?, dryRun? })` |
 | `boing token allowance` | `getBoingTokenAllowance(client, tokenHex, ownerHex, spenderHex, version?)` |
-| `boing token bytecode` | `boingTokenBytecodeHex(version = 2)` |
+| `boing token bytecode` | `boingTokenBytecodeHex(version = 4)` |
 
-`deployBoingToken` / `buildBoingTokenDeployTransaction` take `version` (default **2**, like the CLI). The original `token-cli-vectors.json` vectors are v1 (`version: 1`); v2 deploy/approve vectors and the allowance key come from the CLI's Rust test (`pool-cli-vectors.json`, `v8` block).
+`deployBoingToken` / `buildBoingTokenDeployTransaction` take `version` (default **4**, like the CLI; `2` and `3` on request). The original `token-cli-vectors.json` vectors are v1 (`version: 1`); v2 and v4 deploy vectors, approve vectors and the allowance key come from the CLI's Rust test (`pool-cli-vectors.json`, `v8` block). The wallet deploy helpers (`resolveReferenceFungibleTemplateBytecodeHex`, `buildReferenceFungibleDeployMetaTx`) also default to v4 (`REFERENCE_FUNGIBLE_TEMPLATE_VERSION = '4'`); up to SDK 0.6.0 they returned the retired v1 template.
 
 Lower level: `buildBoingTokenDeployTransaction`, `buildBoingTokenMintTransaction`, `buildBoingTokenTransferTransaction` (unsigned `TransactionInput` for `signTransactionInput` or a wallet signer), `boingTokenBalanceStorageKeyHex`, `decodeBoingTokenBalanceWord`, `validateBoingTokenMetadata`, `BOING_TOKEN_PURPOSE`. Each tx result is `{ txId, signedHex, submitted }`; with `dryRun` nothing is submitted, and `client` may be `null` if `nonce` is given.
 ## Smoke contract

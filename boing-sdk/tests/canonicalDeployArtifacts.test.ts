@@ -1,3 +1,5 @@
+import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX } from '../src/defaultReferenceFungibleTemplateBytecodeHex.js';
+import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from '../src/defaultNativeDexV2BytecodeHex.js';
 import { describe, expect, it } from 'vitest';
 import {
   buildContractDeployMetaTx,
@@ -41,13 +43,14 @@ describe('canonicalDeployArtifacts', () => {
   });
 
   it('REFERENCE_FUNGIBLE_TEMPLATE_VERSION matches pinned default bytecode', () => {
-    expect(REFERENCE_FUNGIBLE_TEMPLATE_VERSION).toBe('1');
+    expect(REFERENCE_FUNGIBLE_TEMPLATE_VERSION).toBe('4');
   });
 
-  it('resolveReferenceFungibleTemplateBytecodeHex returns embedded default without env', () => {
+  it('resolveReferenceFungibleTemplateBytecodeHex returns embedded v4 default without env', () => {
     const h = resolveReferenceFungibleTemplateBytecodeHex();
-    expect(h.startsWith('0x')).toBe(true);
-    expect(h.length).toBeGreaterThan(200);
+    expect(h).toBe(DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX);
+    // Never the retired v1 template (self-transfer mint bug).
+    expect(h).not.toBe(DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX);
   });
 
   it('resolveReferenceFungibleSecuredTemplateBytecodeHex uses explicitHex', () => {

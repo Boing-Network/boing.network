@@ -207,13 +207,14 @@ fn parse_token_decimals_map(raw: &str) -> HashMap<String, u8> {
 }
 
 /// Deployed code of the reference fungible templates. None of them has a decimals slot: balances are
-/// whole units, so a token running one of these has **0** decimals (v2 is what boing.finance deploys
+/// whole units, so a token running one of these has **0** decimals (v4 is the CLI / SDK default, v2 is what boing.finance deploys
 /// and what the v8 / v9 custody pools hold). Name and symbol live in the deploy metadata, not in storage.
 pub(crate) fn whole_unit_token_codes() -> &'static [Vec<u8>] {
     static CODES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     CODES.get_or_init(|| {
         vec![
             reference_fungible_template_v2_bytecode(),
+            boing_execution::reference_fungible_template_v4_bytecode(),
             reference_fungible_template_bytecode(),
             reference_fungible_secured_runtime_bytecode_v2(),
             reference_fungible_secured_runtime_bytecode(),
