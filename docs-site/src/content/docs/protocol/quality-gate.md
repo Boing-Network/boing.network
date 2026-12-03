@@ -19,6 +19,33 @@ From height **`qa_canonical_activation_height`** (**1700** on public testnet 691
 
 Probe the node for `source: "canonical"` vs `"local"` on pool config after that height.
 
+## Purpose categories
+
+Every deploy can declare a **purpose category**. The SDK and CLI set it for you on the reference templates: `token` for fungible tokens, `nft` for NFT and multi-token (game item) contracts, and `dapp` for pools.
+
+| Category | Use it for |
+|----------|-----------|
+| `dapp` | General application contracts: game logic, marketplaces, escrow, pools |
+| `token` | Fungible tokens (in-game currency) |
+| `nft` | NFTs and multi-token item contracts |
+| `entertainment` | Games and fun contracts that are not tokens or NFTs |
+| `community` | Community, DAO or social contracts |
+| `meme` | Meme tokens and novelty contracts |
+| `tooling` | Developer tools and utilities |
+| `other` | Anything else. **Must** include a `description_hash` of at least 4 bytes, or the deploy goes to the **Unsure** pool for community review |
+
+Categories are case-insensitive. An unknown category is **rejected**. Leaving the category out is allowed and the deploy is judged on the bytecode alone.
+
+**For a game:** deploy your currency with the reference fungible template (`token`), your items with the NFT or multi-token template (`nft`), and any custom game-logic contract as `dapp` or `entertainment`. Avoid `other`, since an Unsure deploy waits on community votes before it lands.
+
+Bytecode rules that apply to every deploy: it must not be empty, must stay under the size limit (32 KiB), must contain only valid opcodes with no truncated `PUSH`, and must not match the blocklist. Check before paying fees with `boing_qaCheck`:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"boing_qaCheck","params":["0x<bytecode hex>","dapp"]}
+```
+
+The result is `allow`, `reject` (with `rule_id` and `message`) or `unsure`.
+
 ## Builder workflow
 
 1. Prefer reference fungible / NFT templates and canonical deploy artifacts from the SDK.

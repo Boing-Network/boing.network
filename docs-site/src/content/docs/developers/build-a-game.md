@@ -33,7 +33,7 @@ Accounts are **32-byte Ed25519 public keys** (`0x` + 64 hex characters), not 20-
 | **Sign-in** | Browser signs, your server verifies | Proves the player owns an address | `boing_signMessage` + Ed25519 verify |
 | **Server-signed actions** (payouts, minting items) | Your backend, never the game client | Your server holds a key and signs transactions | SDK in Node 18+ (`submit*WithSimulationRetry`) |
 
-**Engines without JavaScript (Godot, Unity, Unreal):** reads are plain JSON-RPC, so call the RPC directly from the engine. For server signing there are two options. You can run a small Node service next to your game server that uses the SDK. Or you can sign natively by following [BOING-SIGNED-TRANSACTION-ENCODING.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-SIGNED-TRANSACTION-ENCODING.md), which describes bincode plus Ed25519 and comes with test vectors. The SDK is TypeScript only. Rust crates exist (`boing-primitives`) and other languages have none yet.
+**Engines without JavaScript (Godot, Unity, Unreal):** reads are plain JSON-RPC, so call the RPC directly from the engine. For server signing there are two options. You can run a small Node service next to your game server that uses the SDK. Or you can sign natively by following [Sign without the SDK](/developers/sign-without-sdk/), which gives the byte layout, the signing digest and a test vector. The SDK is TypeScript only. Rust crates exist (`boing-primitives`) and other languages have none yet.
 
 **Never ship a signing key in a game client.** Anything in the client can be extracted. Keep keys on the server and expose narrow endpoints such as `POST /payout`, with your own limits.
 
@@ -152,7 +152,7 @@ curl -s https://testnet-rpc.boing.network/ -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_getBalance","params":["0x<64-hex address>"]}'
 ```
 
-Other reads you'll want: `boing_getTransactionReceipt`, `boing_getLogs` (events, at most 128 blocks per query), `boing_getContractStorage`, `boing_resolveName` / `boing_reverseName` (`.boing` names), and `boing_getNetworkInfo` (chain id, block time, limits). See [JSON-RPC](/developers/rpc/).
+Other reads you'll want: `boing_getTransactionReceipt`, `boing_getLogs` (events, at most 128 blocks per query), `boing_getContractStorage`, `boing_resolveName` / `boing_reverseName` ([`.boing` names](/developers/names/)), and `boing_getNetworkInfo` (chain id, block time, limits). See [JSON-RPC](/developers/rpc/).
 
 ## 5. Let the player send a transaction
 

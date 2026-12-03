@@ -22,6 +22,8 @@ Mainnet **6914** is listed in [chain-metadata.json](https://github.com/Boing-Net
 
 From the same method: `head_height`, `finalized_height`, `latest_block_hash`, plus `chain_native` aggregates (`account_count`, `total_balance`, `total_stake`, …). Use these for dashboards — do not invent circulating-supply definitions from them (`rpc.not_available` currently includes `staking_apy`).
 
+**Finality:** a block is final as soon as it is committed with a BFT commit certificate, so today `finalized_height` always equals `head_height` and there is no extra confirmation depth to wait for. Treat a transaction as final once its receipt appears (about one 2 s block). Keep reading `finalized_height` rather than assuming the two are equal, in case that changes.
+
 ## Gated heights (testnet 6913)
 
 Reported by the public node at probe time:
