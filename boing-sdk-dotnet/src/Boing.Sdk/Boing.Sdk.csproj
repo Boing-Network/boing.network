@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- netstandard2.1 loads in Unity 2021.2+ and Godot 4 (.NET 6/8). -->
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Boing</RootNamespace>
+    <AssemblyName>Boing.Sdk</AssemblyName>
+    <PackageId>Boing.Sdk</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Boing Network SDK for C# (Unity, Godot, .NET servers): keys, transaction encoding and signing, JSON-RPC client, serialized sends, reference item and token calldata.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Ed25519 + BLAKE3 in pure managed code (no native plugins). -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+
+</Project>

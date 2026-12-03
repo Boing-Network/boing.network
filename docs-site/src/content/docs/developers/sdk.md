@@ -3,6 +3,8 @@ title: SDK
 description: Install and use @boing-network/boing-sdk against public testnet.
 ---
 
+**Using C#?** Unity, Godot and .NET game servers can use the [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet): keys and wallet sign-in verification, transaction signing, a JSON-RPC client, a serialized sender for payouts, and item and token helpers. This page covers the TypeScript SDK, which is the most complete.
+
 ## Package
 
 | | |
