@@ -173,17 +173,17 @@ import Layout from '../layouts/Layout.astro';
   <!-- Tokenomics -->
   <section class="section section-alt" id="tokenomics">
     <h2 data-reveal>Tokenomics</h2>
-    <p class="section-lead" data-reveal><strong>1 billion BOING</strong> at genesis, then <strong>uncapped</strong> ongoing emissions. <strong>18 decimals</strong>. Genesis pie below is <strong>Proposed</strong>, not final. <a href="/pdfs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf" target="_blank" rel="noopener">Plain-language PDF</a></p>
+    <p class="section-lead" data-reveal><strong>1 billion BOING</strong> at genesis, then <strong>uncapped</strong> ongoing emissions. <strong>18 decimals</strong>. Genesis split, fees and emissions below were locked on <strong>30 Nov 2026</strong> (BN-155). <a href="/pdfs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf" target="_blank" rel="noopener">Plain-language PDF</a></p>
     <div class="stats-row" data-reveal-stagger="scale">
       <div><span class="stat-value">Uncapped</span><span class="stat-label">After genesis</span></div>
       <div><span class="stat-value">1B</span><span class="stat-label">Genesis supply</span></div>
       <div><span class="stat-value" data-count-to="18">18</span><span class="stat-label">Decimals</span></div>
     </div>
     <div class="tokenomics-block" data-reveal>
-      <h3>Initial supply allocation <span class="chart-badge">Proposed</span></h3>
-      <p class="chart-intro">How the <strong>1B genesis</strong> would split at mainnet. Exact buckets remain <strong>Undecided</strong>.</p>
+      <h3>Initial supply allocation <span class="chart-badge">Locked</span></h3>
+      <p class="chart-intro">How the <strong>1B genesis</strong> splits at mainnet.</p>
       <div class="chart-wrapper chart-supply">
-        <svg viewBox="0 0 100 100" class="supply-pie-svg fx-draw" role="img" aria-label="Proposed genesis allocation: Staking 50 percent, Treasury and operations 20 percent, Community 15 percent, Team 15 percent">
+        <svg viewBox="0 0 100 100" class="supply-pie-svg fx-draw" role="img" aria-label="Locked genesis allocation: Staking 50 percent, Treasury 19 percent plus operations 1 percent, Community 15 percent, Team 15 percent">
           <circle cx="50" cy="50" r="40" fill="none" class="stroke-teal" stroke-width="40" stroke-dasharray="125.7 125.7" stroke-dashoffset="0" transform="rotate(-90 50 50)" stroke-linecap="butt" />
           <circle cx="50" cy="50" r="40" fill="none" class="stroke-gold" stroke-width="40" stroke-dasharray="50.3 201.0" stroke-dashoffset="-125.7" transform="rotate(-90 50 50)" stroke-linecap="butt" />
           <circle cx="50" cy="50" r="40" fill="none" class="stroke-success" stroke-width="40" stroke-dasharray="37.7 213.6" stroke-dashoffset="-176.0" transform="rotate(-90 50 50)" stroke-linecap="butt" />
@@ -193,27 +193,26 @@ import Layout from '../layouts/Layout.astro';
       <ul class="legend">
         <li><span class="dot dot-teal"></span> Staking 50%</li>
         <li><span class="dot dot-gold"></span> Treasury 19% + operations 1%</li>
-        <li><span class="dot dot-success"></span> Community 15%</li>
+        <li><span class="dot dot-success"></span> Community 15% (quests 6%, bug bounty 3%, grants 6%)</li>
         <li><span class="dot dot-soft"></span> Team 15%</li>
       </ul>
-      <p class="chart-note"><strong>Locked:</strong> 1B at genesis, uncapped after, 18 decimals. Team tokens: 12-month cliff, then 36 monthly unlocks, locked on chain with native vesting right after launch. No TGE date.</p>
+      <p class="chart-note">1B at genesis, uncapped after, 18 decimals. Staking reserve pays validators monthly by uptime. Operations (1%) is spendable at launch with a public spend log. Team tokens: 12-month cliff, then 36 monthly unlocks, locked on chain with native vesting right after launch. No TGE date.</p>
     </div>
     <div class="charts-row" data-reveal-stagger>
       <div class="tokenomics-block">
-        <h3>Fee allocation <span class="chart-badge">Proposed</span></h3>
+        <h3>Fee allocation <span class="chart-badge">Locked</span></h3>
         <div class="chart-wrapper chart-doughnut">
           <svg viewBox="0 0 100 100" class="doughnut-svg fx-draw" aria-hidden="true">
-            <circle cx="50" cy="50" r="40" fill="none" class="stroke-teal" stroke-width="20" stroke-dasharray="201 50.3" stroke-dashoffset="0" transform="rotate(-90 50 50)" />
-            <circle cx="50" cy="50" r="40" fill="none" class="stroke-gold" stroke-width="20" stroke-dasharray="50.3 201" stroke-dashoffset="-201" transform="rotate(-90 50 50)" />
+            <circle cx="50" cy="50" r="40" fill="none" class="stroke-gold" stroke-width="20" stroke-dasharray="251.3 0" stroke-dashoffset="0" transform="rotate(-90 50 50)" />
           </svg>
         </div>
         <ul class="legend">
-          <li><span class="dot dot-teal"></span> Validators 80%</li>
-          <li><span class="dot dot-gold"></span> Treasury 20%</li>
+          <li><span class="dot dot-gold"></span> Treasury 100% at launch</li>
         </ul>
+        <p class="chart-note">All gas fees go to the treasury on day one. An 80% validators / 20% treasury split will be revisited once there is more than one validator.</p>
       </div>
       <div class="tokenomics-block">
-        <h3>Emission schedule <span class="chart-badge">Proposed</span></h3>
+        <h3>Emission schedule <span class="chart-badge">Locked</span></h3>
         <div class="chart-wrapper chart-line">
           <svg viewBox="0 0 200 120" class="line-svg fx-draw" aria-hidden="true" preserveAspectRatio="none">
             <defs>
@@ -226,7 +225,7 @@ import Layout from '../layouts/Layout.astro';
             <polyline pathLength="1" points="0,24 33,48 67,66 100,79 133,90 200,108" fill="none" class="stroke-teal" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </div>
-        <p class="chart-note">~8% Y1 of the 1B base, decay ≈ 0.85, floor 1%. No TGE date.</p>
+        <p class="chart-note">~8% Y1 of the 1B base, decay ≈ 0.85, floor 1%; ~70% of each block emission goes to the proposer. No TGE date.</p>
       </div>
     </div>
     <div class="tokenomics-faq" data-reveal>
