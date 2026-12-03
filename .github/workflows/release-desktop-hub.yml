@@ -224,6 +224,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - name: Download latest.json from this hub release
         env:
@@ -259,3 +260,12 @@ jobs:
           git commit -m "chore(hub): sync updater manifest from ${TAG_NAME}"
           git pull --rebase origin main
           git push origin main
+
+      # Pushes made with GITHUB_TOKEN do not trigger other workflows, so the sync commit
+      # above never deploys on its own. Without this, boing.network keeps serving the old
+      # latest.json (the updater's primary endpoint) and a /downloads page built before
+      # this release was published.
+      - name: Redeploy boing.network
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy-pages.yml -R "${{ github.repository }}" --ref main
