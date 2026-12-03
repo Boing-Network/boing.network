@@ -739,6 +739,7 @@ version = "0.1.28"
 dependencies = [
  "boing-telemetry",
  "keyring",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
