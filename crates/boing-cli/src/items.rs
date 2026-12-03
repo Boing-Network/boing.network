@@ -6,11 +6,12 @@
 //! `boing_getContractStorage` at the documented balance key. Signer handling matches `boing token`.
 
 use boing_execution::{
-    encode_mt_mint_batch_calldata, encode_mt_mint_calldata, encode_mt_set_item_metadata_calldata,
-    encode_mt_transfer_admin_calldata, encode_mt_transfer_calldata,
-    multi_token_balance_storage_key, multi_token_metadata_storage_key,
+    encode_mt_burn_calldata, encode_mt_mint_batch_calldata, encode_mt_mint_calldata,
+    encode_mt_set_item_metadata_calldata, encode_mt_transfer_admin_calldata,
+    encode_mt_transfer_calldata, multi_token_balance_storage_key, multi_token_metadata_storage_key,
     multi_token_supply_storage_key, ref_multi_token_admin_key,
     reference_multi_token_deploy_bytecode, reference_multi_token_runtime_bytecode,
+    reference_soulbound_items_deploy_bytecode, reference_soulbound_items_runtime_bytecode,
     MAX_REFERENCE_MULTI_TOKEN_BATCH,
 };
 use boing_primitives::{
@@ -28,18 +29,28 @@ use crate::token::{
 /// QA purpose category for multi-token deploys (existing `nft` category).
 pub const ITEMS_PURPOSE: &str = "nft";
 
-/// Signed deploy tx for the pinned multi-token template.
+/// Pinned deploy payload: the multi-token, or with `soulbound` the soulbound items variant.
+pub fn deploy_bytecode(soulbound: bool) -> Vec<u8> {
+    if soulbound {
+        reference_soulbound_items_deploy_bytecode()
+    } else {
+        reference_multi_token_deploy_bytecode()
+    }
+}
+
+/// Signed deploy tx for the pinned multi-token (or soulbound items) template.
 pub fn build_deploy_tx(
     key: &SigningKey,
     nonce: u64,
     name: Option<String>,
     symbol: Option<String>,
+    soulbound: bool,
 ) -> SignedTransaction {
     let mut tx = Transaction {
         nonce,
         sender: account_of(key),
         payload: TransactionPayload::ContractDeployWithPurposeAndMetadata {
-            bytecode: reference_multi_token_deploy_bytecode(),
+            bytecode: deploy_bytecode(soulbound),
             purpose_category: ITEMS_PURPOSE.to_string(),
             description_hash: None,
             asset_name: name,
@@ -89,6 +100,7 @@ pub fn parse_hash32(s: &str) -> anyhow::Result<[u8; 32]> {
         .map_err(|_| anyhow::anyhow!("hash must be 32 bytes (64 hex chars)"))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn deploy(
     rpc_url: &str,
     secret: Option<String>,
@@ -97,16 +109,26 @@ pub async fn deploy(
     symbol: Option<String>,
     nonce: Option<u64>,
     dry_run: bool,
+    soulbound: bool,
 ) -> anyhow::Result<()> {
     validate_metadata(&name, &symbol)?;
     let key = resolve_signing_key(secret, secret_file)?;
     let me = account_of(&key);
     let n = nonce_for(rpc_url, &key, nonce).await?;
     let contract = nonce_derived_contract_address(&me, n);
-    println!("Deploying Boing reference multi-token (template v1, purpose nft)");
+    if soulbound {
+        println!("Deploying Boing soulbound items (template v1, purpose nft; items cannot be transferred)");
+    } else {
+        println!("Deploying Boing reference multi-token (template v1, purpose nft)");
+    }
     println!("  admin    {}", hex_account(&me));
     println!("  contract {}", hex_account(&contract));
-    submit(rpc_url, &build_deploy_tx(&key, n, name, symbol), dry_run).await
+    submit(
+        rpc_url,
+        &build_deploy_tx(&key, n, name, symbol, soulbound),
+        dry_run,
+    )
+    .await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -138,6 +160,14 @@ pub fn transfer_calldata(to: AccountId, item: u64, amount: u128) -> anyhow::Resu
         anyhow::bail!("amount must be > 0");
     }
     Ok(encode_mt_transfer_calldata(&to, item, amount))
+}
+
+/// Soulbound items only: holder discards, or admin revokes, `amount` of `item` held by `from`.
+pub fn burn_calldata(from: AccountId, item: u64, amount: u128) -> anyhow::Result<Vec<u8>> {
+    if amount == 0 {
+        anyhow::bail!("amount must be > 0");
+    }
+    Ok(encode_mt_burn_calldata(&from, item, amount))
 }
 
 pub fn mint_batch_calldata(to: AccountId, entries: &str) -> anyhow::Result<Vec<u8>> {
@@ -202,11 +232,11 @@ pub async fn info(rpc_url: &str, contract: &str, item: Option<u64>) -> anyhow::R
     Ok(())
 }
 
-pub fn print_bytecode(runtime: bool) {
-    let code = if runtime {
-        reference_multi_token_runtime_bytecode()
-    } else {
-        reference_multi_token_deploy_bytecode()
+pub fn print_bytecode(runtime: bool, soulbound: bool) {
+    let code = match (runtime, soulbound) {
+        (true, false) => reference_multi_token_runtime_bytecode(),
+        (true, true) => reference_soulbound_items_runtime_bytecode(),
+        (false, s) => deploy_bytecode(s),
     };
     println!("0x{}", hex::encode(code));
 }
@@ -228,7 +258,7 @@ mod tests {
     #[test]
     fn deploy_tx_uses_pinned_payload_and_nft_purpose() {
         let key = SigningKey::from_bytes(&[7u8; 32]);
-        let stx = build_deploy_tx(&key, 0, Some("Items".into()), Some("ITM".into()));
+        let stx = build_deploy_tx(&key, 0, Some("Items".into()), Some("ITM".into()), false);
         match &stx.tx.payload {
             TransactionPayload::ContractDeployWithPurposeAndMetadata {
                 bytecode,
@@ -240,5 +270,24 @@ mod tests {
             }
             other => panic!("unexpected payload {other:?}"),
         }
+    }
+
+    #[test]
+    fn soulbound_deploy_uses_the_soulbound_payload() {
+        let key = SigningKey::from_bytes(&[7u8; 32]);
+        let stx = build_deploy_tx(&key, 0, None, None, true);
+        match &stx.tx.payload {
+            TransactionPayload::ContractDeployWithPurposeAndMetadata {
+                bytecode,
+                purpose_category,
+                ..
+            } => {
+                assert_eq!(bytecode, &reference_soulbound_items_deploy_bytecode());
+                assert_eq!(purpose_category, "nft");
+            }
+            other => panic!("unexpected payload {other:?}"),
+        }
+        assert!(burn_calldata(account_of(&key), 1, 0).is_err());
+        assert_eq!(burn_calldata(account_of(&key), 1, 2).unwrap().len(), 128);
     }
 }

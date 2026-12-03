@@ -14,6 +14,10 @@ import {
   DEFAULT_REFERENCE_MULTI_TOKEN_DEPLOY_BYTECODE_HEX,
   DEFAULT_REFERENCE_MULTI_TOKEN_RUNTIME_BYTECODE_HEX,
 } from './defaultReferenceMultiTokenBytecodeHex.js';
+import {
+  DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX,
+  DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX,
+} from './defaultReferenceSoulboundItemsBytecodeHex.js';
 
 export const SELECTOR_MT_BALANCE_OF = 0x20;
 export const SELECTOR_MT_TRANSFER = 0x21;
@@ -25,6 +29,10 @@ export const SELECTOR_MT_TOTAL_SUPPLY = 0x26;
 export const SELECTOR_MT_ITEM_METADATA = 0x27;
 export const SELECTOR_MT_ADMIN = 0x28;
 export const SELECTOR_MT_TRANSFER_ADMIN = 0x29;
+/** Soulbound items only: `burn(from, itemId, amount)` by the holder or the admin (revoke). */
+export const SELECTOR_MT_BURN = 0x2a;
+/** Soulbound items only: `soulbound()` returns word `1` (the transferable template faults). */
+export const SELECTOR_MT_SOULBOUND = 0x2b;
 
 /** Max entries per `mint_batch` / `transfer_batch` (one log per entry; VM cap 24 logs per tx). */
 export const MAX_REFERENCE_MULTI_TOKEN_BATCH = 16;
@@ -32,6 +40,14 @@ export const MAX_REFERENCE_MULTI_TOKEN_BATCH = 16;
 /** Logical artifact id + pinned template version. */
 export const REFERENCE_MULTI_TOKEN_ARTIFACT_ID = 'boing.reference_multi_token.v1' as const;
 export const REFERENCE_MULTI_TOKEN_TEMPLATE_VERSION = '1' as const;
+
+/**
+ * Soulbound items: same storage, logs, reads and admin model as the multi-token, but `transfer` and
+ * `transfer_batch` always fail, so an item stays with the player it was minted to. Adds `burn` (holder
+ * discards, admin revokes) and `soulbound()`. Every multi-token read helper works on it unchanged.
+ */
+export const REFERENCE_SOULBOUND_ITEMS_ARTIFACT_ID = 'boing.reference_soulbound_items.v1' as const;
+export const REFERENCE_SOULBOUND_ITEMS_TEMPLATE_VERSION = '1' as const;
 
 function tag32(ascii: string): string {
   const out = new Uint8Array(32);
@@ -164,6 +180,20 @@ export function encodeMultiTokenMintCalldata(
   return concat([sel(SELECTOR_MT_MINT), calldataAccountIdWord(toHex32), itemW(itemId), amtW(amount)]);
 }
 
+/** 128-byte `burn(from, itemId, amount)` — soulbound items only; caller must be `from` or the admin. */
+export function encodeMultiTokenBurnCalldata(
+  fromHex32: string,
+  itemId: bigint | number,
+  amount: bigint | number | string,
+): Uint8Array {
+  return concat([sel(SELECTOR_MT_BURN), calldataAccountIdWord(fromHex32), itemW(itemId), amtW(amount)]);
+}
+
+/** 32-byte `soulbound()` — soulbound items only (returns word `1`). */
+export function encodeMultiTokenSoulboundCalldata(): Uint8Array {
+  return sel(SELECTOR_MT_SOULBOUND);
+}
+
 /** 96-byte `set_item_metadata(itemId, hash)` (admin only). */
 export function encodeMultiTokenSetItemMetadataCalldata(itemId: bigint | number, hashHex32: string): Uint8Array {
   return concat([sel(SELECTOR_MT_SET_ITEM_METADATA), itemW(itemId), calldataFixedWord32(hashHex32)]);
@@ -227,7 +257,9 @@ export type DecodedMultiTokenCall =
   | { selector: typeof SELECTOR_MT_TOTAL_SUPPLY; kind: 'total_supply'; itemId: bigint }
   | { selector: typeof SELECTOR_MT_ITEM_METADATA; kind: 'item_metadata'; itemId: bigint }
   | { selector: typeof SELECTOR_MT_ADMIN; kind: 'admin' }
-  | { selector: typeof SELECTOR_MT_TRANSFER_ADMIN; kind: 'transfer_admin'; newAdmin: string };
+  | { selector: typeof SELECTOR_MT_TRANSFER_ADMIN; kind: 'transfer_admin'; newAdmin: string }
+  | { selector: typeof SELECTOR_MT_BURN; kind: 'burn'; from: string; itemId: bigint; amount: bigint }
+  | { selector: typeof SELECTOR_MT_SOULBOUND; kind: 'soulbound' };
 
 function toBytes(calldata: string | Uint8Array): Uint8Array | null {
   if (calldata instanceof Uint8Array) return calldata;
@@ -319,13 +351,30 @@ export function decodeMultiTokenCalldata(calldata: string | Uint8Array): Decoded
       return { selector: s, kind: 'admin' };
     case SELECTOR_MT_TRANSFER_ADMIN:
       return b.length >= 64 ? { selector: s, kind: 'transfer_admin', newAdmin: wordHexAt(b, 32) } : null;
+    case SELECTOR_MT_BURN: {
+      if (b.length < 128) return null;
+      const itemId = u64At(b, 64);
+      const amount = u128At(b, 96);
+      if (itemId == null || amount == null) return null;
+      return { selector: s, kind: 'burn', from: wordHexAt(b, 32), itemId, amount };
+    }
+    case SELECTOR_MT_SOULBOUND:
+      return { selector: s, kind: 'soulbound' };
     default:
       return null;
   }
 }
 
 /** One decoded balance move from a receipt log (mint when `from` is the zero account). */
-export type MultiTokenTransferLog = { from: string; to: string; itemId: bigint; amount: bigint; isMint: boolean };
+export type MultiTokenTransferLog = {
+  from: string;
+  to: string;
+  itemId: bigint;
+  amount: bigint;
+  isMint: boolean;
+  /** `to` is the zero account (soulbound items `burn`). */
+  isBurn: boolean;
+};
 
 const ZERO32 = '0x' + '00'.repeat(32);
 
@@ -342,7 +391,8 @@ export function decodeMultiTokenTransferLog(log: {
   const amount = u128At(data, 32);
   if (itemId == null || amount == null) return null;
   const from = validateHex32(log.topics[1]!).toLowerCase();
-  return { from, to: validateHex32(log.topics[2]!).toLowerCase(), itemId, amount, isMint: from === ZERO32 };
+  const to = validateHex32(log.topics[2]!).toLowerCase();
+  return { from, to, itemId, amount, isMint: from === ZERO32, isBurn: to === ZERO32 };
 }
 
 /** Parse a `boing_getContractStorage` result (`{ value }` or bare hex) as a u128 amount. */
@@ -431,3 +481,30 @@ export function buildReferenceMultiTokenDeployMetaTx(
 }
 
 export { DEFAULT_REFERENCE_MULTI_TOKEN_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_MULTI_TOKEN_RUNTIME_BYTECODE_HEX };
+
+/** True when `codeHex` is the pinned soulbound items runtime (or deploy payload). */
+export function isReferenceSoulboundItemsBytecode(codeHex: string): boolean {
+  const c = norm(codeHex);
+  return (
+    c === norm(DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX) ||
+    c === norm(DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX)
+  );
+}
+
+/**
+ * Express `contract_deploy_meta` tx for the pinned **soulbound items** contract (`0xFD` init; admin =
+ * deployer; purpose `nft`). Use it for achievements, badges, account-bound gear and quest rewards.
+ */
+export function buildReferenceSoulboundItemsDeployMetaTx(
+  input: BuildReferenceMultiTokenDeployMetaTxInput,
+): ContractDeployMetaTxObject {
+  return buildContractDeployMetaTx({
+    bytecodeHex: DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX,
+    assetName: input.name,
+    assetSymbol: input.symbol,
+    purposeCategory: 'nft',
+    descriptionHashHex: input.descriptionHashHex,
+  });
+}
+
+export { DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX };

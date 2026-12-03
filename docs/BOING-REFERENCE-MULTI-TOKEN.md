@@ -94,6 +94,28 @@ Topic tags: `"BOING_REFMT_TRANSFER_V1"`, `"BOING_REFMT_METADATA_V1"`, `"BOING_RE
 
 All far below `GAS_PER_CONTRACT_CALL = 40_000_000`. Runtime is ≈ 2.1 KB, deploy payload ≈ 2.3 KB (uses minimal-width `PUSHn`).
 
+## Soulbound items variant
+
+**Artifact id** `boing.reference_soulbound_items.v1`. Pinned hex: [`artifacts/reference-soulbound-items-v1-deploy.hex`](artifacts/reference-soulbound-items-v1-deploy.hex) / [`artifacts/reference-soulbound-items-v1-runtime.hex`](artifacts/reference-soulbound-items-v1-runtime.hex) (+ `.sha256`). Code: `reference_soulbound_items_runtime_bytecode` / `reference_soulbound_items_deploy_bytecode` in the same Rust module.
+
+For achievements, badges, quest rewards, account-bound gear and anything a player must not sell. It is the multi-token with three differences:
+
+| | Multi-token | Soulbound items |
+|---|---|---|
+| `transfer` (`0x21`), `transfer_batch` (`0x25`) | holder moves own balance | **always fault**, for everyone including the admin |
+| `0x2a` `burn(from, item_id, amount)` (128 bytes) | unknown selector (faults) | the holder (`CALLER == from`) discards, or the **admin revokes**; lowers `total_supply`; logs `TRANSFER [from, 0]` |
+| `0x2b` `soulbound()` → word `1` (32 bytes) | unknown selector (faults) | identifies the variant on chain |
+
+Storage layout, the other selectors, logs, the `0xFD` admin-at-deploy init and purpose `nft` are identical, so every multi-token read helper (`fetchMultiTokenBalance`, `fetchMultiTokenItemInfo`, `decodeMultiTokenTransferLog`) works unchanged. A burn log has `to = 0` (`isBurn` in the SDK decoder).
+
+```bash
+boing items deploy --soulbound --name "My Game Achievements" --symbol ACH
+boing items mint --contract 0x<id> --to 0x<player> --item 1 --amount 1
+boing items burn --contract 0x<id> --from 0x<player> --item 1 --amount 1   # admin revoke
+```
+
+SDK: `buildReferenceSoulboundItemsDeployMetaTx({ name, symbol })`, `encodeMultiTokenBurnCalldata`, `encodeMultiTokenSoulboundCalldata`, `isReferenceSoulboundItemsBytecode`. Soulbound binds an item to an **account**, not a person: a player who hands over their key hands over the items. If players must keep items across a lost key, mint them again to the new address and revoke the old ones.
+
 ## Security notes
 
 - Admin can mint any amount of any item id and set metadata; hand admin to a game server key with `transfer_admin` and keep the deployer key offline if you like. There is no burn and no operator-approval (`setApprovalForAll`) in v1; players move only their own balances.

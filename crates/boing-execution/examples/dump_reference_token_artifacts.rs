@@ -72,4 +72,12 @@ fn main() {
         "reference_nft_v4_runtime_bytecode (installed runtime; identity for indexers/explorers)",
         &boing_execution::reference_nft_v4_runtime_bytecode(),
     );
+    print_hex(
+        "reference_soulbound_items_deploy_bytecode v1 (QA: purpose nft; multi-token layout, no transfers)",
+        &boing_execution::reference_soulbound_items_deploy_bytecode(),
+    );
+    print_hex(
+        "reference_soulbound_items_runtime_bytecode v1 (installed runtime; identity for wallets/explorers)",
+        &boing_execution::reference_soulbound_items_runtime_bytecode(),
+    );
 }

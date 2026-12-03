@@ -96,6 +96,7 @@ describe('reference multi-token', () => {
       itemId: 7n,
       amount: 100n,
       isMint: true,
+      isBurn: false,
     });
     expect(decodeMultiTokenTransferLog({ topics: [ALICE], data: '0x' })).toBeNull();
   });
@@ -136,5 +137,55 @@ describe('reference multi-token', () => {
     expect(tx.type).toBe('contract_deploy_meta');
     expect(tx.purpose_category).toBe('nft');
     expect(tx.bytecode).toBe(DEFAULT_REFERENCE_MULTI_TOKEN_DEPLOY_BYTECODE_HEX);
+  });
+});
+
+import {
+  REFERENCE_SOULBOUND_ITEMS_TEMPLATE_VERSION,
+  SELECTOR_MT_BURN,
+  SELECTOR_MT_SOULBOUND,
+  DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX,
+  DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX,
+  buildReferenceSoulboundItemsDeployMetaTx,
+  encodeMultiTokenBurnCalldata,
+  encodeMultiTokenSoulboundCalldata,
+  isReferenceSoulboundItemsBytecode,
+} from '../src/referenceMultiToken.js';
+
+describe('reference soulbound items', () => {
+  it('pins bytecode to the docs artifacts and builds a deploy meta tx', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'artifacts');
+    expect(readFileSync(join(root, 'reference-soulbound-items-v1-deploy.hex'), 'utf8').trim()).toBe(
+      DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX,
+    );
+    expect(readFileSync(join(root, 'reference-soulbound-items-v1-runtime.hex'), 'utf8').trim()).toBe(
+      DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX,
+    );
+    expect(REFERENCE_SOULBOUND_ITEMS_TEMPLATE_VERSION).toBe('1');
+    expect(isReferenceSoulboundItemsBytecode(DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX)).toBe(true);
+    expect(isReferenceSoulboundItemsBytecode(DEFAULT_REFERENCE_MULTI_TOKEN_RUNTIME_BYTECODE_HEX)).toBe(false);
+    expect(isReferenceMultiTokenBytecode(DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX)).toBe(false);
+    const tx = buildReferenceSoulboundItemsDeployMetaTx({ name: 'Achievements', symbol: 'ACH' });
+    expect(tx.purpose_category).toBe('nft');
+    expect(tx.bytecode).toBe(DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX);
+  });
+
+  it('encodes and decodes burn and soulbound()', () => {
+    const cd = encodeMultiTokenBurnCalldata(ALICE, 7, 3n);
+    expect(cd.length).toBe(128);
+    expect(cd[31]).toBe(SELECTOR_MT_BURN);
+    expect(bytesToHex(cd.subarray(32, 64))).toBe(ALICE);
+    expect(decodeMultiTokenCalldata(cd)).toEqual({ selector: SELECTOR_MT_BURN, kind: 'burn', from: ALICE, itemId: 7n, amount: 3n });
+    const sb = encodeMultiTokenSoulboundCalldata();
+    expect(sb.length).toBe(32);
+    expect(decodeMultiTokenCalldata(sb)).toEqual({ selector: SELECTOR_MT_SOULBOUND, kind: 'soulbound' });
+  });
+
+  it('flags burns in transfer logs', () => {
+    const log = decodeMultiTokenTransferLog({
+      topics: [REF_MT_TOPIC_TRANSFER_HEX, ALICE, '0x' + '00'.repeat(32)],
+      data: multiTokenItemIdWord(7) + multiTokenAmountWord(3n).slice(2),
+    });
+    expect(log).toMatchObject({ from: ALICE, isMint: false, isBurn: true, itemId: 7n, amount: 3n });
   });
 });

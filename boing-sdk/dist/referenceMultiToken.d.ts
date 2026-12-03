@@ -8,6 +8,7 @@
  */
 import { type ContractDeployMetaTxObject } from './canonicalDeployArtifacts.js';
 import { DEFAULT_REFERENCE_MULTI_TOKEN_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_MULTI_TOKEN_RUNTIME_BYTECODE_HEX } from './defaultReferenceMultiTokenBytecodeHex.js';
+import { DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX } from './defaultReferenceSoulboundItemsBytecodeHex.js';
 export declare const SELECTOR_MT_BALANCE_OF = 32;
 export declare const SELECTOR_MT_TRANSFER = 33;
 export declare const SELECTOR_MT_MINT = 34;
@@ -18,11 +19,22 @@ export declare const SELECTOR_MT_TOTAL_SUPPLY = 38;
 export declare const SELECTOR_MT_ITEM_METADATA = 39;
 export declare const SELECTOR_MT_ADMIN = 40;
 export declare const SELECTOR_MT_TRANSFER_ADMIN = 41;
+/** Soulbound items only: `burn(from, itemId, amount)` by the holder or the admin (revoke). */
+export declare const SELECTOR_MT_BURN = 42;
+/** Soulbound items only: `soulbound()` returns word `1` (the transferable template faults). */
+export declare const SELECTOR_MT_SOULBOUND = 43;
 /** Max entries per `mint_batch` / `transfer_batch` (one log per entry; VM cap 24 logs per tx). */
 export declare const MAX_REFERENCE_MULTI_TOKEN_BATCH = 16;
 /** Logical artifact id + pinned template version. */
 export declare const REFERENCE_MULTI_TOKEN_ARTIFACT_ID: "boing.reference_multi_token.v1";
 export declare const REFERENCE_MULTI_TOKEN_TEMPLATE_VERSION: "1";
+/**
+ * Soulbound items: same storage, logs, reads and admin model as the multi-token, but `transfer` and
+ * `transfer_batch` always fail, so an item stays with the player it was minted to. Adds `burn` (holder
+ * discards, admin revokes) and `soulbound()`. Every multi-token read helper works on it unchanged.
+ */
+export declare const REFERENCE_SOULBOUND_ITEMS_ARTIFACT_ID: "boing.reference_soulbound_items.v1";
+export declare const REFERENCE_SOULBOUND_ITEMS_TEMPLATE_VERSION: "1";
 /** Balance slot XOR tag (`BOING_REFMT_BAL_V1`). */
 export declare const REF_MT_BALANCE_XOR_HEX: string;
 /** Total-supply slot XOR tag (`BOING_REFMT_SUPPLY_V1`). */
@@ -53,6 +65,10 @@ export declare function encodeMultiTokenBalanceOfCalldata(accountHex32: string, 
 export declare function encodeMultiTokenTransferCalldata(toHex32: string, itemId: bigint | number, amount: bigint | number | string): Uint8Array;
 /** 128-byte `mint(to, itemId, amount)` (admin only). */
 export declare function encodeMultiTokenMintCalldata(toHex32: string, itemId: bigint | number, amount: bigint | number | string): Uint8Array;
+/** 128-byte `burn(from, itemId, amount)` — soulbound items only; caller must be `from` or the admin. */
+export declare function encodeMultiTokenBurnCalldata(fromHex32: string, itemId: bigint | number, amount: bigint | number | string): Uint8Array;
+/** 32-byte `soulbound()` — soulbound items only (returns word `1`). */
+export declare function encodeMultiTokenSoulboundCalldata(): Uint8Array;
 /** 96-byte `set_item_metadata(itemId, hash)` (admin only). */
 export declare function encodeMultiTokenSetItemMetadataCalldata(itemId: bigint | number, hashHex32: string): Uint8Array;
 export type MultiTokenBatchEntry = {
@@ -114,6 +130,15 @@ export type DecodedMultiTokenCall = {
     selector: typeof SELECTOR_MT_TRANSFER_ADMIN;
     kind: 'transfer_admin';
     newAdmin: string;
+} | {
+    selector: typeof SELECTOR_MT_BURN;
+    kind: 'burn';
+    from: string;
+    itemId: bigint;
+    amount: bigint;
+} | {
+    selector: typeof SELECTOR_MT_SOULBOUND;
+    kind: 'soulbound';
 };
 /**
  * Best-effort decode of reference multi-token calldata (wallet approval copy, explorers). Returns null when the
@@ -127,6 +152,8 @@ export type MultiTokenTransferLog = {
     itemId: bigint;
     amount: bigint;
     isMint: boolean;
+    /** `to` is the zero account (soulbound items `burn`). */
+    isBurn: boolean;
 };
 /** Decode a `{ topics, data }` receipt log emitted by the template; null for other logs. */
 export declare function decodeMultiTokenTransferLog(log: {
@@ -161,4 +188,12 @@ export type BuildReferenceMultiTokenDeployMetaTxInput = {
 /** Express `contract_deploy_meta` tx for the pinned multi-token (`0xFD` init; admin = deployer; purpose `nft`). */
 export declare function buildReferenceMultiTokenDeployMetaTx(input: BuildReferenceMultiTokenDeployMetaTxInput): ContractDeployMetaTxObject;
 export { DEFAULT_REFERENCE_MULTI_TOKEN_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_MULTI_TOKEN_RUNTIME_BYTECODE_HEX };
+/** True when `codeHex` is the pinned soulbound items runtime (or deploy payload). */
+export declare function isReferenceSoulboundItemsBytecode(codeHex: string): boolean;
+/**
+ * Express `contract_deploy_meta` tx for the pinned **soulbound items** contract (`0xFD` init; admin =
+ * deployer; purpose `nft`). Use it for achievements, badges, account-bound gear and quest rewards.
+ */
+export declare function buildReferenceSoulboundItemsDeployMetaTx(input: BuildReferenceMultiTokenDeployMetaTxInput): ContractDeployMetaTxObject;
+export { DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_SOULBOUND_ITEMS_RUNTIME_BYTECODE_HEX };
 //# sourceMappingURL=referenceMultiToken.d.ts.map
