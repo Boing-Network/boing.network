@@ -150,3 +150,29 @@ export async function signIn(account: WalletAccount): Promise<PortalProfile> {
   const { signature } = await walletApi.signMessage(account.index, message);
   return post<PortalProfile>("/api/portal/auth/sign-in", { account_id_hex: account.address.toLowerCase(), message, signature });
 }
+
+export type CommunityDapp = PortalDapp & { owner_account_hex: string | null };
+
+/** Every dApp registered on the testnet portal, newest first. */
+export async function listDapps(): Promise<CommunityDapp[]> {
+  const r = await api<{ dapps?: CommunityDapp[] }>("/api/portal/dapps");
+  return r.dapps ?? [];
+}
+
+/**
+ * Register (or rename) a contract as the account's testnet dApp. The portal requires the
+ * account's current role to be Developer and a `dapp_register` ownership proof.
+ */
+export async function registerDapp(
+  account: WalletAccount,
+  contractHex: string,
+  name: string,
+): Promise<{ updated?: boolean }> {
+  const proof = await authorize(account, "dapp_register");
+  return post("/api/portal/dapps", {
+    contract_hex: contractHex.trim().toLowerCase(),
+    owner_account_hex: account.address.toLowerCase(),
+    name: name.trim() || null,
+    ...proof,
+  });
+}

@@ -379,7 +379,24 @@ button.tn__card:hover {
   margin: 8px 0;
 }
 
-.tn__steps .tn__code {
+.tn__code {
   padding-right: 72px;
+}
+
+.tn__steps .tn__code {
   color: var(--text-primary);
+}
+
+.tn__resource {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.tn__resource:hover {
+  border-color: var(--accent, #3cc8f0);
 }

@@ -9,11 +9,12 @@ import { ProfilePanel } from "./ProfilePanel";
 import { QuestsPanel, type HubTarget } from "./QuestsPanel";
 import { PassportPanel } from "./PassportPanel";
 import { ValidatorsPanel } from "./ValidatorsPanel";
+import { DevelopersPanel } from "./DevelopersPanel";
 import { getPassportProfile, getPassportRules, type PassportProfile, type PassportRules } from "../../lib/passport";
 import type { HubView } from "../../config";
 import "./testnet.css";
 
-export type TestnetTab = "overview" | "faucet" | "quests" | "passport" | "validators" | "profile";
+export type TestnetTab = "overview" | "faucet" | "quests" | "passport" | "validators" | "developers" | "profile";
 
 const TABS: { id: TestnetTab; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -21,6 +22,7 @@ const TABS: { id: TestnetTab; label: string }[] = [
   { id: "quests", label: "Quests" },
   { id: "passport", label: "Passport" },
   { id: "validators", label: "Validators" },
+  { id: "developers", label: "Developers" },
   { id: "profile", label: "Profile" },
 ];
 
@@ -174,6 +176,17 @@ export function TestnetView({
             onOpenWallet={onOpenWallet}
             onOpenProfile={() => setTab("profile")}
             onOpenFaucet={() => setTab("faucet")}
+          />
+        )}
+        {tab === "developers" && (
+          <DevelopersPanel
+            account={walletAccount}
+            unlocked={Boolean(status?.unlocked)}
+            portal={portalState}
+            onOpenWallet={onOpenWallet}
+            onOpenProfile={() => setTab("profile")}
+            onOpenFaucet={() => setTab("faucet")}
+            onOpenInObserver={onOpenInObserver}
           />
         )}
         {tab === "profile" && (
