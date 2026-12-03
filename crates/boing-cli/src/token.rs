@@ -13,7 +13,8 @@ use boing_execution::{
     encode_approve_calldata, encode_mint_first_calldata, encode_transfer_calldata,
     ref_fungible_allowance_key, ref_fungible_allowance_key_v3,
     reference_fungible_template_bytecode, reference_fungible_template_v2_bytecode,
-    reference_fungible_template_v3_bytecode, REF_FUNGIBLE_BALANCE_XOR,
+    reference_fungible_template_v3_bytecode, reference_fungible_template_v4_bytecode,
+    REF_FUNGIBLE_BALANCE_XOR,
 };
 use boing_primitives::{
     nonce_derived_contract_address, AccessList, AccountId, SignedTransaction, Transaction,
@@ -25,10 +26,12 @@ use serde_json::{json, Value};
 /// QA purpose category for fungible deploys (`QUALITY-ASSURANCE-NETWORK.md`).
 pub const TOKEN_PURPOSE: &str = "token";
 
-/// Reference fungible template version: `v2` (default), `v3` (Blake3 keys), or `v1` (retired).
+/// Reference fungible template version: `v4` (default), `v2`, `v3` (Blake3 keys), or `v1` (retired).
 ///
-/// **New deploys:** v2 always; v3 only after `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT`.
-/// v1 remains parseable for forensics (audit #61 item 24).
+/// **New deploys:** v4 (v2 that faults on every rejected call, security review M3), so a
+/// successful receipt means the transfer or mint happened. v2 stays available for tooling that
+/// expects it; v3 only after `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT`. v1 remains parseable for
+/// forensics (audit #61 item 24). v4 shares v2's selectors, balance and allowance layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TokenVersion(pub u8);
 
@@ -39,18 +42,23 @@ impl std::str::FromStr for TokenVersion {
             "1" => Ok(TokenVersion(1)),
             "2" => Ok(TokenVersion(2)),
             "3" => Ok(TokenVersion(3)),
+            "4" => Ok(TokenVersion(4)),
             _ => Err(format!(
-                "invalid token version `{s}` (expected v1, v2, or v3)"
+                "invalid token version `{s}` (expected v1, v2, v3, or v4)"
             )),
         }
     }
 }
 
 impl TokenVersion {
+    /// Template for new deploys.
+    pub const DEFAULT: TokenVersion = TokenVersion(4);
+
     pub fn bytecode(self) -> Vec<u8> {
         match self.0 {
             1 => reference_fungible_template_bytecode(),
             3 => reference_fungible_template_v3_bytecode(),
+            4 => reference_fungible_template_v4_bytecode(),
             _ => reference_fungible_template_v2_bytecode(),
         }
     }
@@ -59,7 +67,7 @@ impl TokenVersion {
     pub fn assert_deployable(self) -> anyhow::Result<()> {
         if self.0 == 1 {
             anyhow::bail!(
-                "token template v1 is retired (known self-transfer mint bug); deploy with --version v2 or v3"
+                "token template v1 is retired (known self-transfer mint bug); deploy with --version v4 (default), v2 or v3"
             );
         }
         Ok(())
@@ -147,7 +155,7 @@ fn with_access_list(mut tx: Transaction) -> Transaction {
     tx
 }
 
-/// Signed `ContractDeployWithPurposeAndMetadata` for the reference fungible **v2** template.
+/// Signed `ContractDeployWithPurposeAndMetadata` for the default reference fungible template (**v4**).
 #[allow(dead_code)] // tests / back-compat helper
 pub fn build_deploy_tx(
     key: &SigningKey,
@@ -155,7 +163,7 @@ pub fn build_deploy_tx(
     name: Option<String>,
     symbol: Option<String>,
 ) -> SignedTransaction {
-    build_deploy_tx_versioned(key, nonce, name, symbol, TokenVersion(2))
+    build_deploy_tx_versioned(key, nonce, name, symbol, TokenVersion::DEFAULT)
 }
 
 /// Deploy tx for the chosen template version.
@@ -219,7 +227,7 @@ pub fn build_transfer_tx(
 
 /// Refuse `transfer` to the signer itself: reference fungible **v1**, the secured template v1 and LP share v1
 /// credit the recipient without debiting when `to == caller` (balance doubling). On v2 it is a
-/// no-op, so refusing is always safe.
+/// no-op, and on v4 it fails the transaction, so refusing is always safe.
 pub fn check_not_self_transfer(sender: &AccountId, to: &AccountId) -> anyhow::Result<()> {
     if sender == to {
         anyhow::bail!(
@@ -229,7 +237,7 @@ pub fn check_not_self_transfer(sender: &AccountId, to: &AccountId) -> anyhow::Re
     Ok(())
 }
 
-/// v2 `approve(spender, amount)` (overwrites the allowance).
+/// v2 / v4 `approve(spender, amount)` (overwrites the allowance).
 pub fn build_approve_tx(
     key: &SigningKey,
     nonce: u64,
@@ -451,7 +459,7 @@ pub async fn balance(rpc_url: &str, token: &str, holder: &str) -> anyhow::Result
     Ok(())
 }
 
-/// `boing token approve` (template v2 only).
+/// `boing token approve` (templates v2, v3, v4).
 pub async fn approve(
     rpc_url: &str,
     signer: TokenActionSigner,
@@ -499,7 +507,7 @@ pub async fn allowance(
 pub fn print_bytecode(version: TokenVersion) {
     if version.0 == 1 {
         eprintln!(
-            "warning: token template v1 is retired for new deploys (self-transfer mint bug); use v2"
+            "warning: token template v1 is retired for new deploys (self-transfer mint bug); use v4"
         );
     }
     println!("0x{}", hex::encode(version.bytecode()));
@@ -556,13 +564,19 @@ mod tests {
         SigningKey::from_bytes(&[b; 32])
     }
 
-    fn run(state: &mut StateStore, stx: &SignedTransaction) {
+    fn try_run(state: &mut StateStore, stx: &SignedTransaction) -> Result<(), String> {
         let TransactionPayload::ContractCall { contract, calldata } = &stx.tx.payload else {
             panic!("expected call");
         };
         let code = state.get_contract_code(contract).expect("code").clone();
         let mut it = Interpreter::new(code, 5_000_000);
-        it.run(stx.tx.sender, *contract, calldata, state).unwrap();
+        it.run(stx.tx.sender, *contract, calldata, state)
+            .map(|_| ())
+            .map_err(|e| format!("{e:?}"))
+    }
+
+    fn run(state: &mut StateStore, stx: &SignedTransaction) {
+        try_run(state, stx).unwrap();
     }
 
     fn bal(state: &StateStore, token: &AccountId, who: &AccountId) -> u128 {
@@ -584,7 +598,7 @@ mod tests {
                 create2_salt,
                 ..
             } => {
-                assert_eq!(bytecode, &reference_fungible_template_v2_bytecode());
+                assert_eq!(bytecode, &reference_fungible_template_v4_bytecode());
                 assert_eq!(purpose_category, "token");
                 assert_eq!(asset_symbol.as_deref(), Some("BTST"));
                 assert!(create2_salt.is_none());
@@ -593,6 +607,7 @@ mod tests {
         }
         assert!(TokenVersion(1).assert_deployable().is_err());
         assert!(TokenVersion(2).assert_deployable().is_ok());
+        assert!(TokenVersion(4).assert_deployable().is_ok());
         assert!(stx.tx.access_list_covers_parallel_suggestion());
         let hex_tx = encode_signed(&stx).unwrap();
         let back = SignedTransaction::from_bincode(&hex::decode(&hex_tx[2..]).unwrap()).unwrap();
@@ -639,6 +654,45 @@ mod tests {
         // v2 fixes v1's self-transfer double credit.
         run(&mut st, &build_transfer_tx(&k, 4, token, me, 100));
         assert_eq!(bal(&st, &token, &me), 500);
+    }
+
+    /// v4 is the default: same selectors and storage as v2, but a rejected call fails the
+    /// transaction instead of reporting success with nothing moved (security review M3).
+    #[test]
+    fn v4_is_default_and_rejections_fail() {
+        assert_eq!("v4".parse::<TokenVersion>().unwrap(), TokenVersion(4));
+        assert_eq!(TokenVersion::DEFAULT, TokenVersion(4));
+        assert_eq!(
+            TokenVersion(4).bytecode(),
+            reference_fungible_template_v4_bytecode()
+        );
+        assert_eq!(
+            TokenVersion(4).allowance_key(&AccountId([1; 32]), &AccountId([2; 32])),
+            ref_fungible_allowance_key(&AccountId([1; 32]), &AccountId([2; 32]))
+        );
+        let (k, bob) = (key(3), AccountId([0x0b; 32]));
+        let me = account_of(&k);
+        let mut st = StateStore::new();
+        let stx = build_deploy_tx(&k, 0, None, Some("V4".into()));
+        let token = nonce_derived_contract_address(&me, 0);
+        st.insert(Account {
+            id: token,
+            state: Default::default(),
+        });
+        let TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } =
+            &stx.tx.payload
+        else {
+            panic!("deploy");
+        };
+        st.set_contract_code(token, bytecode.clone());
+        run(&mut st, &build_mint_tx(&k, 1, token, me, 100));
+        run(&mut st, &build_transfer_tx(&k, 2, token, bob, 40));
+        assert_eq!(bal(&st, &token, &me), 60);
+        assert_eq!(bal(&st, &token, &bob), 40);
+        // Overdraw and a second mint fault instead of silently succeeding.
+        assert!(try_run(&mut st, &build_transfer_tx(&k, 3, token, bob, 1_000)).is_err());
+        assert!(try_run(&mut st, &build_mint_tx(&k, 4, token, me, 1)).is_err());
+        assert_eq!(bal(&st, &token, &me), 60);
     }
 
     #[test]
@@ -698,7 +752,9 @@ mod tests {
             id: token,
             state: Default::default(),
         });
-        let deploy = build_deploy_tx(&deployer, 0, None, Some("TKN".into()));
+        // v2 semantics on purpose: rejected calls are silent no-ops (v4 faults; see v4 test).
+        let deploy =
+            build_deploy_tx_versioned(&deployer, 0, None, Some("TKN".into()), TokenVersion(2));
         if let TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } =
             &deploy.tx.payload
         {

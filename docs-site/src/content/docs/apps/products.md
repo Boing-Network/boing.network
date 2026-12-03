@@ -28,6 +28,6 @@ description: How the three product surfaces map onto public testnet RPC and each
 
 | Rule | Detail |
 |------|--------|
-| Testnet only for production apps today | Mainnet 6914 not live |
+| Testnet only for production apps today | Mainnet 6914 not live (beta planned for mid-January 2027); testnet may be reset |
 | One RPC snapshot | Align DEX UI to `boing_getNetworkInfo` + factory-scoped list methods |
 | Long specs | [PDF library](/resources/pdfs/) and [specifications](/resources/specialist-specs/) |

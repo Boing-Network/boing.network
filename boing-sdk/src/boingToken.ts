@@ -6,7 +6,8 @@
  * address, access list = Rust `Transaction::suggested_parallel_access_list()`.
  *
  * See `docs/BOING-REFERENCE-TOKEN.md`. The template allows exactly one `mint_first` (fixed supply);
- * the first caller becomes admin.
+ * the first caller becomes admin. New deploys use template **v4** (v2 layout; every rejected call fails
+ * the transaction instead of reporting success with nothing moved).
  */
 
 import type { BoingClient } from './client.js';
@@ -16,6 +17,7 @@ import { predictNonceDerivedContractAddress } from './create2.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX } from './defaultReferenceFungibleTemplateBytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX } from './defaultReferenceFungibleTemplateV2BytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V3_BYTECODE_HEX } from './defaultReferenceFungibleTemplateV3BytecodeHex.js';
+import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from './defaultNativeDexV2BytecodeHex.js';
 import { blake3 } from '@noble/hashes/blake3';
 import { bytesToHex, hexToAccountId, hexToBytes, validateHex32 } from './hex.js';
 import {
@@ -46,17 +48,19 @@ export const REFERENCE_FUNGIBLE_BALANCE_XOR: Uint8Array = (() => {
 })();
 
 /**
- * Template version: `2` (default / only deployable) or `1` (retired: self-transfer mint bug).
+ * Template version: `4` (default: v2 that faults on every rejected call, security review M3), `2`,
+ * `3` (Blake3 allowance keys; needs the Blake3 opcode) or `1` (retired: self-transfer mint bug).
+ * v4 shares v2's selectors, balance and allowance layout, so reads work the same for both.
  * `bytecode` helpers still accept `1` for forensics; deploy builders refuse it (audit #61 item 24).
  */
-export type BoingTokenVersion = 1 | 2 | 3;
-export const BOING_TOKEN_DEFAULT_VERSION: BoingTokenVersion = 2;
+export type BoingTokenVersion = 1 | 2 | 3 | 4;
+export const BOING_TOKEN_DEFAULT_VERSION: BoingTokenVersion = 4;
 
 /** Refuse known-broken v1 for new deploys. */
 export function assertBoingTokenDeployable(version: BoingTokenVersion = BOING_TOKEN_DEFAULT_VERSION): void {
   if (version === 1) {
     throw new Error(
-      'token template v1 is retired (known self-transfer mint bug); deploy with version 2 or 3',
+      'token template v1 is retired (known self-transfer mint bug); deploy with version 4 (default), 2 or 3',
     );
   }
 }
@@ -104,7 +108,9 @@ export function boingTokenBytecodeHex(version: BoingTokenVersion = BOING_TOKEN_D
       ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX
       : version === 3
         ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V3_BYTECODE_HEX
-        : DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX;
+        : version === 4
+          ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX
+          : DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX;
   const h = src.trim().toLowerCase();
   return (h.startsWith('0x') ? h : `0x${h}`) as `0x${string}`;
 }

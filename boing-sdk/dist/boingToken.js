@@ -6,13 +6,15 @@
  * address, access list = Rust `Transaction::suggested_parallel_access_list()`.
  *
  * See `docs/BOING-REFERENCE-TOKEN.md`. The template allows exactly one `mint_first` (fixed supply);
- * the first caller becomes admin.
+ * the first caller becomes admin. New deploys use template **v4** (v2 layout; every rejected call fails
+ * the transaction instead of reporting success with nothing moved).
  */
 import { transactionIdFromSignedTransactionHex } from './bincode.js';
 import { predictNonceDerivedContractAddress } from './create2.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX } from './defaultReferenceFungibleTemplateBytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX } from './defaultReferenceFungibleTemplateV2BytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V3_BYTECODE_HEX } from './defaultReferenceFungibleTemplateV3BytecodeHex.js';
+import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from './defaultNativeDexV2BytecodeHex.js';
 import { blake3 } from '@noble/hashes/blake3';
 import { bytesToHex, hexToAccountId, hexToBytes, validateHex32 } from './hex.js';
 import { encodeReferenceApproveCalldata, encodeReferenceMintFirstCalldata, encodeReferenceTransferCalldata, } from './referenceToken.js';
@@ -30,11 +32,11 @@ export const REFERENCE_FUNGIBLE_BALANCE_XOR = (() => {
     out.set(new TextEncoder().encode('BOING_REFFUNGIBLE_BAL1'));
     return out;
 })();
-export const BOING_TOKEN_DEFAULT_VERSION = 2;
+export const BOING_TOKEN_DEFAULT_VERSION = 4;
 /** Refuse known-broken v1 for new deploys. */
 export function assertBoingTokenDeployable(version = BOING_TOKEN_DEFAULT_VERSION) {
     if (version === 1) {
-        throw new Error('token template v1 is retired (known self-transfer mint bug); deploy with version 2 or 3');
+        throw new Error('token template v1 is retired (known self-transfer mint bug); deploy with version 4 (default), 2 or 3');
     }
 }
 /** `REF_FUNGIBLE_ALLOWANCE_XOR`: ASCII `BOING_REFFUNGIBLE_ALW2` zero-padded to 32 bytes. */
@@ -76,7 +78,9 @@ export function boingTokenBytecodeHex(version = BOING_TOKEN_DEFAULT_VERSION) {
         ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX
         : version === 3
             ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V3_BYTECODE_HEX
-            : DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX;
+            : version === 4
+                ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX
+                : DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX;
     const h = src.trim().toLowerCase();
     return (h.startsWith('0x') ? h : `0x${h}`);
 }

@@ -16,6 +16,10 @@ This page takes you from nothing to a working integration on the public testnet 
 
 For tokens, NFTs and in-game items, see [Tokens, NFTs & game items](/developers/tokens-and-items/).
 
+:::caution[Testnet today, mainnet in mid-January 2027]
+Everything here runs on the public testnet. The testnet **may be reset**, which wipes balances, tokens and contracts, and nothing on it carries over to mainnet. Keep your deploy steps scripted so you can redeploy, and store contract addresses in config rather than code. The mainnet beta (chain id **6914**) is planned for mid-January 2027. Its RPC URL is not published yet, and some features (for example [media blobs](/protocol/media-blobs/)) are off in the beta.
+:::
+
 :::note[Boing is not EVM]
 Accounts are **32-byte Ed25519 public keys** (`0x` + 64 hex characters), not 20-byte addresses. Contracts run on the Boing VM, and calldata is Boing-native, not Solidity ABI. MetaMask, ethers and viem signers don't work with Boing accounts. Use Boing Express and `@boing-network/boing-sdk`.
 :::

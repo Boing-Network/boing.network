@@ -5,7 +5,7 @@
  * pinned default in this package (`DEFAULT_REFERENCE_*`); env vars still override when set.
  */
 
-import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX } from './defaultReferenceFungibleTemplateBytecodeHex.js';
+import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from './defaultNativeDexV2BytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_SECURED_TEMPLATE_BYTECODE_HEX } from './defaultReferenceFungibleSecuredTemplateBytecodeHex.js';
 import { DEFAULT_REFERENCE_NFT_COLLECTION_TEMPLATE_BYTECODE_HEX } from './defaultReferenceNftCollectionTemplateBytecodeHex.js';
 import {
@@ -17,8 +17,13 @@ import { buildReferenceFungibleSecuredDeployBytecodeHexFromNativeTokenSecurity }
 /** Logical id for the fungible template line item (docs + telemetry). */
 export const REFERENCE_FUNGIBLE_TEMPLATE_ARTIFACT_ID = 'boing.reference_fungible.v0' as const;
 
-/** Bump when default pinned hex in this package changes. */
-export const REFERENCE_FUNGIBLE_TEMPLATE_VERSION = '1' as const;
+/**
+ * Template version of the pinned default (`resolveReferenceFungibleTemplateBytecodeHex`). Bump when the
+ * default pinned hex in this package changes. `'4'`: reference fungible v4 (v2 layout with approve /
+ * transfer_from; every rejected call fails the transaction). Up to 0.6.0 the default was the retired
+ * v1 template (self-transfer mint bug, audit #61 item 24).
+ */
+export const REFERENCE_FUNGIBLE_TEMPLATE_VERSION = '4' as const;
 
 /** Logical id for the secured fungible template (`0xFD` init + runtime toggles). */
 export const REFERENCE_FUNGIBLE_SECURED_TEMPLATE_ARTIFACT_ID = 'boing.reference_fungible_secured.v0' as const;
@@ -91,7 +96,7 @@ export function ensure0xHex(hex: string): `0x${string}` {
 
 /**
  * Resolve pinned fungible template bytecode: explicit override → known env keys → embedded default
- * (`DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX`).
+ * (`DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX`, reference fungible v4).
  */
 export function resolveReferenceFungibleTemplateBytecodeHex(opts?: {
   explicitHex?: string | undefined;
@@ -111,7 +116,7 @@ export function resolveReferenceFungibleTemplateBytecodeHex(opts?: {
       if (v) return ensure0xHex(v);
     }
   }
-  return ensure0xHex(DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX);
+  return ensure0xHex(DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX);
 }
 
 /**

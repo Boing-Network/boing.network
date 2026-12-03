@@ -768,7 +768,7 @@ pub fn print_bytecode(version: PoolVersion) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::token::{balance_storage_key, build_deploy_tx, build_mint_tx, build_transfer_tx};
+    use crate::token::{balance_storage_key, build_mint_tx, build_transfer_tx};
     use boing_execution::{decode_add_liquidity_return_lp_minted, Interpreter};
     use boing_primitives::Account;
     use boing_state::StateStore;
@@ -1100,11 +1100,23 @@ mod tests {
         let mut st = StateStore::new();
         let ta = deploy(
             &mut st,
-            &build_deploy_tx(&admin, 0, None, Some("TA".into())),
+            &crate::token::build_deploy_tx_versioned(
+                &admin,
+                0,
+                None,
+                Some("TA".into()),
+                crate::token::TokenVersion(2),
+            ),
         );
         let tb = deploy(
             &mut st,
-            &build_deploy_tx(&admin, 1, None, Some("TB".into())),
+            &crate::token::build_deploy_tx_versioned(
+                &admin,
+                1,
+                None,
+                Some("TB".into()),
+                crate::token::TokenVersion(2),
+            ),
         );
         run(&mut st, &build_mint_tx(&admin, 2, ta, me, 1_000_000));
         run(&mut st, &build_mint_tx(&admin, 3, tb, me, 1_000_000));
@@ -1248,6 +1260,7 @@ mod tests {
             "v8": {
                 "deploy": sig(&build_pool_deploy_tx(&k, 0, PoolVersion(8))),
                 "tokenV2Deploy": sig(&crate::token::build_deploy_tx_versioned(&k, 0, Some("Boing V2".into()), Some("BV2".into()), crate::token::TokenVersion(2))),
+                "tokenV4Deploy": sig(&crate::token::build_deploy_tx_versioned(&k, 0, Some("Boing V4".into()), Some("BV4".into()), crate::token::TokenVersion(4))),
                 "approveA": sig(&build_approve_tx(&k, 4, ta, pool, 10_000)),
                 "approveB": sig(&build_approve_tx(&k, 5, tb, pool, 40_000)),
                 "addLiquidity": sig(&build_pool_call_tx(&k, 6, pool, encode_v8_add_liquidity_calldata(10_000, 40_000, 9_000, 0), &[ta, tb])),

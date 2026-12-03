@@ -24,7 +24,8 @@ use std::sync::{Mutex, OnceLock};
 use boing_execution::{
     ref_fungible_mint_once_key, reference_fungible_secured_runtime_bytecode,
     reference_fungible_secured_runtime_bytecode_v2, reference_fungible_template_bytecode,
-    reference_fungible_template_v2_bytecode, wboing_total_supply_key,
+    reference_fungible_template_v2_bytecode, reference_fungible_template_v4_bytecode,
+    wboing_total_supply_key,
 };
 use boing_primitives::{
     AccountId, BatchCall, ExecutionReceipt, Hash, Transaction, TransactionPayload,
@@ -49,6 +50,7 @@ const SELECTOR_MINT_FIRST: u8 = 0x02;
 pub enum TokenStandard {
     ReferenceFungibleV1,
     ReferenceFungibleV2,
+    ReferenceFungibleV4,
     ReferenceFungibleSecuredV1,
     ReferenceFungibleSecuredV2,
     WrappedBoing,
@@ -59,6 +61,7 @@ impl TokenStandard {
         match self {
             Self::ReferenceFungibleV1 => "reference-fungible-v1",
             Self::ReferenceFungibleV2 => "reference-fungible-v2",
+            Self::ReferenceFungibleV4 => "reference-fungible-v4",
             Self::ReferenceFungibleSecuredV1 => "reference-fungible-secured-v1",
             Self::ReferenceFungibleSecuredV2 => "reference-fungible-secured-v2",
             Self::WrappedBoing => "wrapped-boing",
@@ -67,7 +70,7 @@ impl TokenStandard {
 
     fn mint_once_key(self) -> Option<[u8; 32]> {
         match self {
-            Self::ReferenceFungibleV1 | Self::ReferenceFungibleV2 => {
+            Self::ReferenceFungibleV1 | Self::ReferenceFungibleV2 | Self::ReferenceFungibleV4 => {
                 Some(ref_fungible_mint_once_key())
             }
             Self::ReferenceFungibleSecuredV1 | Self::ReferenceFungibleSecuredV2 => {
@@ -85,6 +88,10 @@ fn standard_codes() -> &'static [(TokenStandard, Vec<u8>)] {
             (
                 TokenStandard::ReferenceFungibleV2,
                 reference_fungible_template_v2_bytecode(),
+            ),
+            (
+                TokenStandard::ReferenceFungibleV4,
+                reference_fungible_template_v4_bytecode(),
             ),
             (
                 TokenStandard::ReferenceFungibleV1,
@@ -844,5 +851,21 @@ mod tests {
         let mut big = cd;
         big[70] = 1; // amount above u128
         assert_eq!(parse_mint_first(&big), None);
+    }
+    /// v4 (the CLI / SDK default) is recognised like v2: same mint-once slot, whole units.
+    #[test]
+    fn reference_fungible_v4_is_a_known_standard() {
+        let mut state = StateStore::new();
+        let id = AccountId([0x44; 32]);
+        state.set_contract_code(
+            id,
+            boing_execution::reference_fungible_template_v4_bytecode(),
+        );
+        let s = classify_standard(&state, &id).expect("v4 recognised");
+        assert_eq!(s, TokenStandard::ReferenceFungibleV4);
+        assert_eq!(s.as_str(), "reference-fungible-v4");
+        assert_eq!(s.mint_once_key(), Some(ref_fungible_mint_once_key()));
+        assert!(crate::native_dex_discovery::whole_unit_token_codes()
+            .contains(&boing_execution::reference_fungible_template_v4_bytecode()));
     }
 }

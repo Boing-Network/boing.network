@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Fungible deploys default to reference fungible v4.** `BOING_TOKEN_DEFAULT_VERSION` is now `4` (`BoingTokenVersion` gains `4`), so `deployBoingToken`, `buildBoingTokenDeployTransaction` and `boingTokenBytecodeHex()` use v4, byte-identical to `boing token deploy` (new `tokenV4Deploy` vector). v4 keeps v2's selectors, balance and allowance layout, and every rejected call fails the transaction instead of `STOP`ping with nothing moved. Pass `version: 2` for the old behaviour.
+- **Wallet deploy helpers no longer return the retired v1 template.** `resolveReferenceFungibleTemplateBytecodeHex()` (and so `buildReferenceFungibleDeployMetaTx`, `buildAndPreflightReferenceFungibleDeploy` and the linked NFT ↔ token pack when not secured) defaulted to v1, which has the self-transfer mint bug (audit #61 item 24). They now return `DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX`; `REFERENCE_FUNGIBLE_TEMPLATE_VERSION` is `'4'`. Env overrides still win.
+- `TokenStandard` gains `'reference-fungible-v4'` (`boing_getTokenMetadata` / `boing_listTokens` on nodes with this release).
+
 ### Added
 
 - **Staking reward pool reads** — `BoingClient.getStakingRewardPool()` and `getStakingRewardPoolSettlement(index)` with types `StakingRewardPoolResult`, `StakingRewardPoolValidator`, `StakingRewardPoolSettlement`, `StakingRewardPoolSettlementResult` and `StakingRewardPoolPayout`. See [BOING-STAKING-REWARD-POOL.md](../docs/BOING-STAKING-REWARD-POOL.md).

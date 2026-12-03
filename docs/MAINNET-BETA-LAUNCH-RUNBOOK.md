@@ -140,7 +140,9 @@ Never restore the validator's `/data/bft_*` or vote files onto a different machi
 
 ## 7. Launch day sequence
 
-**Proposed calendar (2026; Nico to confirm):** PRs merged and bounty amounts signed off by Wed Dec 2 → key ceremony Thu Dec 3 → genesis PR merged, `mainnet-beta-v0.1.0` tagged, infra deployed and stopped at height 0, bounty page live Fri Dec 4 → **freeze Mon Dec 7** → **genesis Mon Dec 14, morning** → week-1 on-call Dec 14–20, finished before the holidays. If the ceremony slips past Dec 7, move genesis to Tue Jan 12, 2027 rather than launching over the holidays with two people on call.
+**Update 2026-12-03 (Nico):** genesis moves to **mid-January 2027** instead of Dec 14. No exact day is set; public docs say "mid-January 2027" and that the testnet may be reset.
+
+**Original proposed calendar (2026):** PRs merged and bounty amounts signed off by Wed Dec 2 → key ceremony Thu Dec 3 → genesis PR merged, `mainnet-beta-v0.1.0` tagged, infra deployed and stopped at height 0, bounty page live Fri Dec 4 → **freeze Mon Dec 7** → **genesis Mon Dec 14, morning** → week-1 on-call Dec 14–20, finished before the holidays. If the ceremony slips past Dec 7, move genesis to Tue Jan 12, 2027 rather than launching over the holidays with two people on call.
 
 | When | Step |
 |------|------|

@@ -34,9 +34,10 @@ Signing **always** uses **Boing Express** (or another native signer). MetaMask d
 
 | Version | Artifact id | BLAKE3 (init/runtime payload) | Notes |
 |---------|-------------|----------------------------------|--------|
-| **1** | `boing.reference_fungible.v0` | Run `cargo run -p boing-execution --example dump_reference_token_artifacts` and hash the **second** `0x` line | Lazy **admin** (first caller); one-time **`mint_first`** (admin only); **`transfer`** with balance + overflow checks. Purpose **`token`**. |
+| **4** (current default) | `boing.reference_fungible.v0` | `boing token bytecode --version v4` / `reference_fungible_template_v4_bytecode()` | v2 layout (lazy **admin**, one-time **`mint_first`**, `transfer`, `approve` / `transfer_from` / `allowance`) where **every rejected call fails the transaction** (security review M3). Purpose **`token`**. |
+| **1** (retired) | `boing.reference_fungible.v0` | Run `cargo run -p boing-execution --example dump_reference_token_artifacts` and hash the **second** `0x` line | Self-transfer mint bug (audit #61 item 24). Was the SDK wallet-deploy default up to 0.6.0; do not use for new deploys. |
 
-**SDK:** `resolveReferenceFungibleTemplateBytecodeHex` (embedded default + env overrides), `REFERENCE_FUNGIBLE_TEMPLATE_VERSION` = **`1`**. Regenerate TS hex: `node boing-sdk/scripts/embed-reference-fungible-template-hex.mjs`.
+**SDK:** `resolveReferenceFungibleTemplateBytecodeHex` (embedded default + env overrides) returns `DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX`; `REFERENCE_FUNGIBLE_TEMPLATE_VERSION` = **`4`**. The v4 hex is regenerated with `BOING_WRITE_POOL_VECTORS=1 cargo test -p boing-cli` (`defaultNativeDexV2BytecodeHex.ts`). `DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX` (v1) stays exported for forensics.
 
 ### Versioning (secured fungible)
 
@@ -54,7 +55,7 @@ Signing **always** uses **Boing Express** (or another native signer). MetaMask d
 When bytecode changes, ops should:
 
 1. Run `cargo test -p boing-execution` (including QA allow/unsure for purpose `token`).
-2. Regenerate `boing-sdk/src/defaultReferenceFungibleTemplateBytecodeHex.ts` via the script above (or paste stdout line 2).
+2. Regenerate the pinned hex (`BOING_WRITE_POOL_VECTORS=1 cargo test -p boing-cli` for v2 / v4; the script above for v1).
 3. Bump `REFERENCE_FUNGIBLE_TEMPLATE_VERSION` if the pinned binary changes.
 
 For **secured** template changes, repeat with `cargo test -p boing-execution` (including `reference_fungible_secured` tests), regenerate `defaultReferenceFungibleSecuredTemplateBytecodeHex.ts`, and bump `REFERENCE_FUNGIBLE_SECURED_TEMPLATE_VERSION`.
