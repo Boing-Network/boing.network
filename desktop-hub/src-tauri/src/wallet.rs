@@ -534,6 +534,16 @@ impl WalletState {
         })
     }
 
+    /// Sign a text message the way Boing Express `boing_signMessage` does: Ed25519 over
+    /// BLAKE3(utf8(message)). Used for Boing Portal sign-in and ownership proofs.
+    pub fn sign_message(&self, index: u32, message: &str) -> Result<SignResult, String> {
+        if message.is_empty() || message.len() > 4096 {
+            return Err("Expected a message of 1 to 4096 bytes.".into());
+        }
+        let hash = blake3::hash(message.as_bytes());
+        self.sign(index, &hex::encode(hash.as_bytes()))
+    }
+
     /// The recovery phrase or private key, after checking the password again.
     pub fn reveal(&self, password: &str) -> Result<String, String> {
         let vault = self
@@ -654,6 +664,15 @@ pub fn wallet_rename_account(
 #[tauri::command]
 pub fn wallet_sign(state: State<'_>, index: u32, hash: String) -> Result<SignResult, String> {
     state.sign(index, &hash)
+}
+
+#[tauri::command]
+pub fn wallet_sign_message(
+    state: State<'_>,
+    index: u32,
+    message: String,
+) -> Result<SignResult, String> {
+    state.sign_message(index, &message)
 }
 
 #[tauri::command]
@@ -788,6 +807,27 @@ mod tests {
         assert!(w.unlock("correct horse").unwrap().unlocked);
         assert!(w.sign(0, "0x1234").is_err());
         assert!(w.sign(7, &hash).is_err());
+    }
+
+    #[test]
+    fn sign_message_matches_boing_express() {
+        let w = wallet();
+        let phrase = generate_phrase().unwrap();
+        w.create_from_phrase(&phrase, "correct horse").unwrap();
+        let msg = "Sign in to Boing Portal\nOrigin: http://tauri.localhost\nTimestamp: 2026-12-03T20:00:00.000Z\nNonce: abc";
+        let sig = w.sign_message(0, msg).unwrap();
+        let vk = key_from_phrase(&phrase, 0).unwrap().verifying_key();
+        let sig_bytes: [u8; 64] = hex::decode(&sig.signature[2..])
+            .unwrap()
+            .try_into()
+            .unwrap();
+        // Ed25519 over BLAKE3(utf8(message)), as Boing Express signs and the portal verifies.
+        vk.verify(
+            blake3::hash(msg.as_bytes()).as_bytes(),
+            &Signature::from_bytes(&sig_bytes),
+        )
+        .unwrap();
+        assert!(w.sign_message(0, "").is_err());
     }
 
     #[test]

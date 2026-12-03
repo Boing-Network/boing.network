@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { HUB_APP_URLS, type HubView } from "./config";
+import { type HubView } from "./config";
 import {
   STORAGE_KEY_VIEW,
   STORAGE_KEY_LAST_APP,
@@ -21,11 +21,11 @@ import { WalletProvider } from "./lib/walletContext";
 import { useUpdateCheck } from "./hooks/useUpdateCheck";
 import { isTauri } from "./lib/tauri";
 import { HomeView } from "./views/HomeView";
-import { EmbedView } from "./views/EmbedView";
 import { QaOperatorView } from "./views/QaOperatorView";
 import { ObserverView, type ObserverRoute } from "./views/observer/ObserverView";
 import { WalletView } from "./views/wallet/WalletView";
 import { FinanceView } from "./views/finance/FinanceView";
+import { TestnetView } from "./views/testnet/TestnetView";
 import { WelcomeView } from "./views/WelcomeView";
 import { HubEngraveBackground } from "./components/HubEngraveBackground";
 import "./styles.css";
@@ -35,7 +35,7 @@ const NAV_ITEMS: { id: HubView; label: string; description: string; operator?: b
   { id: "observer", label: "Observer", description: "Explore blocks, transactions and accounts" },
   { id: "express", label: "Wallet", description: "Send and receive BOING with keys kept in your system keychain" },
   { id: "finance", label: "Finance", description: "Swap tokens and see pools and your portfolio" },
-  { id: "network", label: "Testnet", description: "Testnet ecosystem — register, faucet, quests, developers" },
+  { id: "network", label: "Testnet", description: "Faucet, registration, quests, validators and developers" },
   {
     id: "qa",
     label: "QA operator",
@@ -55,13 +55,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
-const EMBED_VIEWS = ["network"] as const;
-type EmbedViewId = (typeof EMBED_VIEWS)[number];
-
-function isEmbedViewId(v: HubView): v is EmbedViewId {
-  return (EMBED_VIEWS as readonly string[]).includes(v);
-}
-
 const WINDOW_TITLE_BASE = "Boing Network Hub";
 
 type AppPhase = "intro" | "welcome" | "app";
@@ -77,18 +70,16 @@ function getInitialPhase(): AppPhase {
 function App() {
   const [phase, setPhase] = useState<AppPhase>(getInitialPhase);
   const [view, setViewState] = useState<HubView>("home");
-  const [lastEmbedView, setLastEmbedView] = useState<HubView | null>(null);
+  const [lastAppView, setLastAppView] = useState<HubView | null>(null);
   const [showIntroNextLaunch, setShowIntroNextLaunchState] = useState(getShowIntro);
   const mainRef = useRef<HTMLElement>(null);
   const { status: updateStatus, runCheck, clearStatus } = useUpdateCheck();
   const [rpcDiagnosticsOpen, setRpcDiagnosticsOpen] = useState(false);
-  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
-  /** Embedded apps stay mounted once opened, so switching tabs keeps wallet / DEX state. */
-  const [mountedEmbeds, setMountedEmbeds] = useState<EmbedViewId[]>([]);
   /** Built-in Observer stays mounted once opened, so its navigation history survives tab switches. */
   const [observerMounted, setObserverMounted] = useState(false);
   const [walletMounted, setWalletMounted] = useState(false);
   const [financeMounted, setFinanceMounted] = useState(false);
+  const [testnetMounted, setTestnetMounted] = useState(false);
   /** Set by other built-in apps (e.g. Wallet history) to open a page in Observer. */
   const [observerRoute, setObserverRoute] = useState<ObserverRoute | null>(null);
 
@@ -134,10 +125,10 @@ function App() {
       const stored = localStorage.getItem(STORAGE_KEY_VIEW);
       if (stored && isValidView(stored)) {
         setViewState(stored);
-        if (stored !== "home") setLastEmbedView(stored);
+        if (stored !== "home") setLastAppView(stored);
       }
       const lastApp = localStorage.getItem(STORAGE_KEY_LAST_APP);
-      if (lastApp && isValidView(lastApp) && lastApp !== "home") setLastEmbedView(lastApp);
+      if (lastApp && isValidView(lastApp) && lastApp !== "home") setLastAppView(lastApp);
     } catch {
       /* ignore */
     }
@@ -145,7 +136,7 @@ function App() {
 
   const setView = useCallback((next: HubView) => {
     setViewState(next);
-    if (next !== "home") setLastEmbedView(next);
+    if (next !== "home") setLastAppView(next);
     try {
       localStorage.setItem(STORAGE_KEY_VIEW, next);
       if (next !== "home") localStorage.setItem(STORAGE_KEY_LAST_APP, next);
@@ -202,20 +193,15 @@ function App() {
     }
   }, [phase, view]);
 
-  const isEmbedView = isEmbedViewId(view);
   const isQaView = view === "qa";
-  // Native app webviews paint above the hub UI, so hide them while a modal or overlay shows.
-  const embedsSuspended =
-    rpcDiagnosticsOpen || settingsMenuOpen || (updateStatus.phase !== "idle" && updateStatus.phase !== "ready");
 
   useEffect(() => {
     if (view === "observer") setObserverMounted(true);
     if (view === "express") setWalletMounted(true);
     if (view === "finance") setFinanceMounted(true);
-    if (!isEmbedViewId(view)) return;
-    setMountedEmbeds((prev) => (prev.includes(view) ? prev : [...prev, view]));
+    if (view === "network") setTestnetMounted(true);
   }, [view]);
-  const lastUsedAppId: HubView | null = lastEmbedView;
+  const lastUsedAppId: HubView | null = lastAppView;
 
   if (phase === "intro") {
     return <IntroView onComplete={handleIntroComplete} />;
@@ -299,7 +285,6 @@ function App() {
           onShowIntroNextLaunchChange={handleShowIntroNextLaunchChange}
           onCheckForUpdates={handleCheckForUpdates}
           onOpenRpcDiagnostics={() => setRpcDiagnosticsOpen(true)}
-          onSettingsOpenChange={setSettingsMenuOpen}
         />
       </aside>
       <main
@@ -311,7 +296,7 @@ function App() {
         aria-label={
           view === "home"
             ? "Home"
-            : isEmbedView || isQaView || view === "observer" || view === "express" || view === "finance"
+            : isQaView || view === "observer" || view === "express" || view === "finance" || view === "network"
               ? (NAV_ITEMS.find((n) => n.id === view)?.label ?? "App")
               : undefined
         }
@@ -344,16 +329,17 @@ function App() {
             />
           </div>
         )}
-        {mountedEmbeds.map((id) => (
-          <EmbedView
-            key={id}
-            appId={id}
-            url={HUB_APP_URLS[id]}
-            title={NAV_ITEMS.find((n) => n.id === id)?.label ?? id}
-            active={view === id}
-            suspended={embedsSuspended}
-          />
-        ))}
+        {testnetMounted && (
+          <div className="hub-native-view" hidden={view !== "network"}>
+            <TestnetView
+              onOpenWallet={() => setView("express")}
+              onOpenInObserver={(route) => {
+                setObserverRoute({ ...route });
+                setView("observer");
+              }}
+            />
+          </div>
+        )}
       </main>
       </WalletProvider>
       </ChainProvider>

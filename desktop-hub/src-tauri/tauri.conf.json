@@ -20,7 +20,6 @@
         "img-src": "'self' asset: http://asset.localhost https://asset.localhost data: blob: https:",
         "style-src": "'self' 'unsafe-inline'",
         "script-src": "'self'",
-        "frame-src": "'self' https://boing.network https://*.boing.network http://localhost:* http://127.0.0.1:*",
         "object-src": "'none'",
         "base-uri": "'self'",
         "form-action": "'self'"
