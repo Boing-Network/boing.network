@@ -383,6 +383,10 @@ body,
 }
 
 /* Desktop app window (embed frame) */
+.app-window[hidden] {
+  display: none;
+}
+
 .app-window {
   flex: 1;
   min-height: 0;

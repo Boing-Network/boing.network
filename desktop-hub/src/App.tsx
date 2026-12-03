@@ -42,6 +42,20 @@ function isValidView(v: string): v is HubView {
   return ["home", "observer", "express", "finance", "network", "qa"].includes(v);
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
+const EMBED_VIEWS = ["observer", "express", "finance", "network"] as const;
+type EmbedViewId = (typeof EMBED_VIEWS)[number];
+
+function isEmbedViewId(v: HubView): v is EmbedViewId {
+  return (EMBED_VIEWS as readonly string[]).includes(v);
+}
+
 const WINDOW_TITLE_BASE = "Boing Network Hub";
 
 type AppPhase = "intro" | "welcome" | "app";
@@ -62,9 +76,14 @@ function App() {
   const mainRef = useRef<HTMLElement>(null);
   const { status: updateStatus, runCheck, clearStatus } = useUpdateCheck();
   const [rpcDiagnosticsOpen, setRpcDiagnosticsOpen] = useState(false);
+  /** Embedded apps stay mounted once opened, so switching tabs keeps wallet / DEX state. */
+  const [mountedEmbeds, setMountedEmbeds] = useState<EmbedViewId[]>([]);
 
-  const enterApp = useCallback(() => {
+  const [pendingView, setPendingView] = useState<HubView | null>(null);
+
+  const enterApp = useCallback((startView?: HubView) => {
     setWelcomeDismissed();
+    if (startView) setPendingView(startView);
     setPhase("app");
   }, []);
 
@@ -123,10 +142,21 @@ function App() {
     mainRef.current?.focus({ preventScroll: true });
   }, []);
 
+  // Welcome screen shortcuts ("Open wallet", "Register on testnet") land directly on that app.
+  useEffect(() => {
+    if (phase !== "app" || pendingView == null) return;
+    setPendingView(null);
+    setView(pendingView);
+  }, [phase, pendingView, setView]);
+
   useEffect(() => {
     if (phase !== "app") return;
     const onKeyDown = (e: KeyboardEvent) => {
+      // Don't hijack keys a modal or a form field already handled (e.g. Esc closing RPC
+      // diagnostics, or Esc while editing QA operator JSON drafts).
+      if (e.defaultPrevented || rpcDiagnosticsOpen) return;
       if (e.key === "Escape") {
+        if (isEditableTarget(e.target)) return;
         setView("home");
         e.preventDefault();
         return;
@@ -142,7 +172,7 @@ function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [phase, setView]);
+  }, [phase, setView, rpcDiagnosticsOpen]);
 
   useEffect(() => {
     if (phase !== "app") return;
@@ -159,9 +189,13 @@ function App() {
     }
   }, [phase, view]);
 
-  const isEmbedView =
-    view === "observer" || view === "express" || view === "finance" || view === "network";
+  const isEmbedView = isEmbedViewId(view);
   const isQaView = view === "qa";
+
+  useEffect(() => {
+    if (!isEmbedViewId(view)) return;
+    setMountedEmbeds((prev) => (prev.includes(view) ? prev : [...prev, view]));
+  }, [view]);
   const lastUsedAppId: HubView | null = lastEmbedView;
 
   if (phase === "intro") {
@@ -177,9 +211,9 @@ function App() {
           onRetryError={() => void runCheck({ persistError: true })}
         />
         <WelcomeView
-          onOpenWallet={enterApp}
-          onRegister={enterApp}
-          onContinueAsGuest={enterApp}
+          onOpenWallet={() => enterApp("express")}
+          onRegister={() => enterApp("network")}
+          onContinueAsGuest={() => enterApp()}
         />
       </>
     );
@@ -256,13 +290,15 @@ function App() {
       >
         {view === "home" && <HomeView onNavigate={setView} lastUsedAppId={lastUsedAppId} />}
         {isQaView && <QaOperatorView />}
-        {isEmbedView && (
+        {mountedEmbeds.map((id) => (
           <EmbedView
-            appId={view}
-            url={HUB_APP_URLS[view]}
-            title={NAV_ITEMS.find((n) => n.id === view)?.label ?? view}
+            key={id}
+            appId={id}
+            url={HUB_APP_URLS[id]}
+            title={NAV_ITEMS.find((n) => n.id === id)?.label ?? id}
+            active={view === id}
           />
-        )}
+        ))}
       </main>
       </HubRpcConfigProvider>
     </div>

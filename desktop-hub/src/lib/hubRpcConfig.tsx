@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -107,12 +108,35 @@ export function HubRpcConfigProvider({ children }: { children: ReactNode }): Rea
     }
   }, []);
 
-  const setOperatorToken = useCallback((value: string) => {
-    setOperatorTokenState(value);
-    void persistOperatorToken(value).catch(() => {
+  // Debounced: the token field calls this on every keystroke, and each persist is an
+  // OS keychain write (and a prompt on some Linux keyrings).
+  const pendingTokenRef = useRef<string | null>(null);
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushOperatorToken = useCallback(() => {
+    if (persistTimerRef.current != null) {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    const pending = pendingTokenRef.current;
+    if (pending == null) return;
+    pendingTokenRef.current = null;
+    void persistOperatorToken(pending).catch(() => {
       /* ignore persistence errors; in-memory value still used */
     });
   }, []);
+
+  useEffect(() => flushOperatorToken, [flushOperatorToken]);
+
+  const setOperatorToken = useCallback(
+    (value: string) => {
+      setOperatorTokenState(value);
+      pendingTokenRef.current = value;
+      if (persistTimerRef.current != null) clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = setTimeout(flushOperatorToken, 800);
+    },
+    [flushOperatorToken],
+  );
 
   const value = useMemo(
     () => ({ rpcUrl, setRpcUrl, operatorToken, setOperatorToken, operatorTokenReady }),
