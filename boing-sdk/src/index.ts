@@ -11,7 +11,7 @@
  */
 
 /** Package semver — keep in sync with `package.json` `version` on each release. */
-export const SDK_VERSION = '0.6.0';
+export const SDK_VERSION = '0.7.0';
 
 export { CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX } from './canonicalTestnet.js';
 export {

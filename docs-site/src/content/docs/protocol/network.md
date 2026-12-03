@@ -49,7 +49,7 @@ Current node builds apply these heights automatically on chain 6913. A node runn
 
 - `min_wallet_version`: **0.1.18**
 - `recommended_wallet_version`: **0.1.26**
-- `recommended_sdk`: **0.6.0**
+- `recommended_sdk`: **0.7.0**
 - `sdk_npm_package`: **`@boing-network/boing-sdk`**
 
 ## Machine-readable pointers

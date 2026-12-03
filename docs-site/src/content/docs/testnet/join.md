@@ -18,7 +18,7 @@ Step-by-step version: [Get started](/start/get-started/).
 ## Developers
 
 1. Point your app at `https://testnet-rpc.boing.network/`.
-2. Install `@boing-network/boing-sdk@^0.6.0`.
+2. Install `@boing-network/boing-sdk@^0.7.0`.
 3. Read [JSON-RPC](/developers/rpc/), [SDK](/developers/sdk/), and [Wallet & dApps](/developers/wallet-dapps/).
 4. Let users sign with Boing Express. Never ask for private keys on a website.
 5. More tools: [testnet developer hub](https://boing.network/testnet/developers).
