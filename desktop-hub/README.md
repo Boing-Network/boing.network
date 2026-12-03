@@ -147,7 +147,8 @@ Releases are built and published automatically via GitHub Actions.
 
 3. **Create the release** (first time or after a new version):
    - **Option A — From a new tag:** Push a tag `desktop-hub/vX.Y.Z` (e.g. `desktop-hub/v0.1.0`). The workflow [release-desktop-hub.yml](../.github/workflows/release-desktop-hub.yml) runs, builds Windows (MSI), macOS (Intel + Apple Silicon DMG), and Linux (Debian + AppImage), and creates/updates the GitHub Release with those assets.
-   - **Option B — Manual run:** In **Actions → Release Boing Network Hub** → **Run workflow**. This builds from the default branch and publishes to the tag `desktop-hub/v{VERSION}` from `tauri.conf.json` (e.g. `desktop-hub/v0.1.0`). Use this to backfill an existing tag with installers.
+   - **Option B — Manual run:** In **Actions → Desktop Hub — Release** → **Run workflow**. This builds from the default branch and publishes to the tag `desktop-hub/v{VERSION}` from `tauri.conf.json` (e.g. `desktop-hub/v0.1.0`). Use this to backfill an existing tag with installers. Manual runs also sync `latest.json` to `boing.network/hub-updater`, so they reach users through auto-update just like tag builds.
+   - Tag builds fail fast unless the tag, `tauri.conf.json` and `package.json` versions all match.
 
 4. **Downloads page**  
    [boing.network/downloads](https://boing.network/downloads) uses direct-download URLs to these release assets. If Tauri outputs different filenames, update the `hubDownloads` list in `website/src/pages/downloads.astro`.
@@ -194,6 +195,19 @@ Signing the Windows installer avoids SmartScreen warnings and “administrator h
 Once these three secrets are set, the next Windows build in the release workflow will sign the installer and executable. If the secrets are not set, the Windows build still runs but the output is unsigned.
 
 **Local signed build:** To sign locally, set `certificateThumbprint` and (if needed) `timestampUrl` in `desktop-hub/src-tauri/tauri.conf.json`, import the same `.pfx` into `Cert:\CurrentUser\My`, and run `npm run tauri:build` in `desktop-hub`. See [Tauri — Windows code signing](https://v2.tauri.app/distribute/sign/windows).
+
+### macOS signing and notarization (recommended)
+
+Without these secrets the macOS `.app`/`.dmg` are unsigned and Gatekeeper blocks first launch ("cannot be opened because the developer cannot be verified"). The workflow only exports them when they are set.
+
+| Secret | Description |
+|--------|-------------|
+| `APPLE_CERTIFICATE` | Base64-encoded `.p12` export of a **Developer ID Application** certificate |
+| `APPLE_CERTIFICATE_PASSWORD` | Password used for the `.p12` export |
+| `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: Your Org (TEAMID)` |
+| `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` | Apple ID, app-specific password and team ID, used for notarization |
+
+See [Tauri — macOS code signing](https://v2.tauri.app/distribute/sign/macos/).
 
 ### Other builds
 

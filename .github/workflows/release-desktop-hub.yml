@@ -41,6 +41,20 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A tag whose version differs from tauri.conf.json would publish a release under a
+      # different tag (tauri-action uses __VERSION__ from the config), so fail fast instead.
+      - name: Check tag matches app version
+        if: startsWith(github.ref, 'refs/tags/desktop-hub/v')
+        shell: bash
+        run: |
+          CONF=$(node -p "require('./desktop-hub/src-tauri/tauri.conf.json').version")
+          PKG=$(node -p "require('./desktop-hub/package.json').version")
+          TAG="${GITHUB_REF_NAME#desktop-hub/v}"
+          if [ "$TAG" != "$CONF" ] || [ "$PKG" != "$CONF" ]; then
+            echo "::error::tag=$TAG tauri.conf.json=$CONF package.json=$PKG must all match"
+            exit 1
+          fi
+
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |
@@ -158,6 +172,34 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
+      # macOS code signing + notarization. Only exported when the secrets exist: an empty
+      # APPLE_CERTIFICATE would make the bundler try to import a blank certificate.
+      - name: Configure macOS signing (optional)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "${APPLE_CERTIFICATE}" ] || [ -z "${APPLE_SIGNING_IDENTITY}" ]; then
+            echo "::warning::macOS signing skipped: APPLE_CERTIFICATE / APPLE_SIGNING_IDENTITY not set (Gatekeeper will warn users)"
+            exit 0
+          fi
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            val="${!v}"
+            if [ -n "$val" ]; then
+              echo "::add-mask::$val"
+              { echo "$v<<__APPLE_EOF__"; printf '%s\n' "$val"; echo '__APPLE_EOF__'; } >> "$GITHUB_ENV"
+            fi
+          done
+          if [ -z "${APPLE_ID}" ] || [ -z "${APPLE_PASSWORD}" ] || [ -z "${APPLE_TEAM_ID}" ]; then
+            echo "::warning::macOS notarization skipped: APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID not all set"
+          fi
+
       - name: Build and publish
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
@@ -177,7 +219,8 @@ jobs:
   sync-updater-manifest-to-website:
     name: Sync hub latest.json → website (boing.network/hub-updater)
     needs: build-and-release
-    if: startsWith(github.ref, 'refs/tags/desktop-hub/')
+    # Also runs for manual "Run workflow" builds; tauri-action tags those desktop-hub/v<version>.
+    if: startsWith(github.ref, 'refs/tags/desktop-hub/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -186,7 +229,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION=$(gh api "repos/${{ github.repository }}/contents/desktop-hub/src-tauri/tauri.conf.json?ref=${{ github.sha }}" --jq '.content' | base64 -d | jq -r .version)
+            TAG="desktop-hub/v${VERSION}"
+          fi
+          echo "TAG_NAME=${TAG}" >> "$GITHUB_ENV"
           mkdir -p /tmp/hub-updater
           gh release download "$TAG" -R "${{ github.repository }}" -p latest.json -D /tmp/hub-updater
           test -s /tmp/hub-updater/latest.json
@@ -197,8 +246,6 @@ jobs:
           fetch-depth: 0
 
       - name: Commit manifest for Cloudflare Pages
-        env:
-          TAG_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p website/public/hub-updater
           cp /tmp/hub-updater/latest.json website/public/hub-updater/latest.json
