@@ -236,14 +236,33 @@ console.log('address:', await senderHexFromSecretKey(seed));
 
 Fund the address from the [faucet](https://boing.network/faucet) on testnet.
 
-**Nonces and throughput.** Every transaction from one key needs the next nonce. If you fire sends in parallel from one key, they all fetch the same nonce. Do one of these instead:
+**Nonces and throughput.** Every transaction from one key needs the next nonce. If you fire sends in parallel from one key, they all fetch the same nonce and all but one fail. Use a **payout queue**, which hands out nonces in order and keeps the mempool limits:
 
-- Queue sends from each key one at a time.
+```ts
+import { createPayoutQueue } from '@boing-network/boing-sdk';
+
+const payouts = createPayoutQueue({
+  client,
+  secretKey32: hotKey,
+  // Persist the signed bytes before each submit, for crash recovery (below).
+  onSigned: ({ id, nonce, tx_hash, signedHex }) => db.payouts.markSigned(id, { nonce, tx_hash, signedHex }),
+});
+
+// Safe to call concurrently from many request handlers.
+const { tx_hash } = await payouts.transfer(playerAddress, 5n * 10n ** 18n, { id: rewardRowId });
+await payouts.contractCall(ITEMS_ID, mintCalldata, { id: itemRowId });
+const receipt = await payouts.waitForReceipt(tx_hash);
+```
+
+The queue runs jobs one at a time, simulates each one first, keeps at most `maxPending` (default **4**) txs waiting for inclusion, resyncs after a `stale nonce` error, and backs off on the node's pending limits. A failed job rejects only its own promise and does not use up a nonce. Use **one queue per key per process**; if several servers pay out, give each its own key. The public RPC allows 30 submits a minute per IP, so a busy game should run its own node or batch.
+
+Other options:
+
+- Combine up to **16** steps into one atomic transaction with `buildBatchTransaction` (native transfers and contract calls; check `nodeSupportsNativeBatch(await client.health())`). One batch pays 16 players for one nonce and one submit.
 - Track the nonce yourself and pass it to the lower-level builders (`buildTransferTransaction`, `signTransactionInput`).
-- Combine up to **16** steps into one atomic transaction with `buildBatchTransaction` (native transfers and contract calls; check `nodeSupportsNativeBatch(await client.health())`).
-- The node keeps at most **16 pending transactions per sender**.
+- The node keeps at most **16 pending transactions per sender**, and at most **4** without a priority tip.
 
-**Crash safety.** Record each payout (player, amount, signed hex, tx id) *before* you submit. On restart, resubmit the same signed bytes rather than building a new transaction. A duplicate is rejected as `already_in_mempool` or lands once, so the player is never paid twice. `submitSignedTransactionIdempotent` treats the duplicate error as success.
+**Crash safety.** Record each payout (player, amount, signed hex, tx id) *before* you submit; the queue's `onSigned` hook is the place. On restart, resubmit the same signed bytes rather than building a new transaction. A duplicate is rejected as `already_in_mempool` or lands once, so the player is never paid twice. `submitSignedTransactionIdempotent` treats the duplicate error as success. Then call `payouts.resync()` or start a fresh queue.
 
 ## 7. Wait for confirmation and finality
 

@@ -268,6 +268,20 @@ Deploy path runs **`boing_qaCheck`** first; **`reject`** throws `BoingRpcError` 
 
 **Canonical scripts:** [examples/native-boing-tutorial](../examples/native-boing-tutorial/) (`transfer`, `contract-call`, `deploy-minimal`).
 
+## Payout queue (many sends from one server key)
+
+Parallel sends from one key all read the same nonce. `createPayoutQueue` serializes them, keeps the mempool's per-sender limits, and never burns a nonce on a failed job:
+
+```ts
+import { createPayoutQueue } from '@boing-network/boing-sdk';
+
+const payouts = createPayoutQueue({ client, secretKey32: hotKey, onSigned: (p) => saveForRecovery(p) });
+const { tx_hash } = await payouts.transfer(playerHex, 10n ** 18n, { id: 'reward-42' });
+await payouts.waitForReceipt(tx_hash);
+```
+
+One queue per key per process. See `payoutQueue.ts` and the [game guide](https://docs.boing.network/developers/build-a-game/).
+
 ## API additions (transaction flows)
 
 - `senderHexFromSecretKey(secret32)` — derive `AccountId` hex from signing seed.
