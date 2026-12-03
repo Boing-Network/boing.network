@@ -6,14 +6,17 @@ import { walletApi, walletErrorText, type WalletStatus } from "../../lib/wallet"
 import { useWallet } from "../../lib/walletContext";
 import type { ObserverRoute } from "../observer/ObserverView";
 import { CopyButton } from "../observer/common";
-import { SendPanel } from "./SendPanel";
+import { SendPanel, type SendAsset } from "./SendPanel";
+import { TokensPanel } from "./TokensPanel";
+import { loadTokenHoldings } from "../../lib/tokens";
+import { useAsync } from "../../hooks/useAsync";
 import { ReceivePanel } from "./ReceivePanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { WalletSettings } from "./WalletSettings";
 
 const BALANCE_POLL_MS = 15_000;
 
-type Tab = "send" | "receive" | "history" | "settings";
+type Tab = "send" | "tokens" | "receive" | "history" | "settings";
 
 type Props = {
   status: WalletStatus;
@@ -32,10 +35,20 @@ export function WalletDashboard({ status, onStatus, onLock, onRemoved, onOpenInO
   const [balanceError, setBalanceError] = useState<string | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [historyNonce, setHistoryNonce] = useState(0);
+  const [tokensNonce, setTokensNonce] = useState(0);
+  const [sendAsset, setSendAsset] = useState<SendAsset>("native");
+  const address = account?.address;
+  const tokens = useAsync(
+    async () => ({ address, list: address ? await loadTokenHoldings(client, address) : [] }),
+    [client, address, tokensNonce],
+  );
+  // Ignore a result left over from the previously selected account.
+  const tokenList = tokens.data?.address === address ? tokens.data.list : undefined;
 
   const selectAccount = (index: number) => {
     select(index);
     setState(null);
+    setSendAsset("native");
   };
 
   const loadBalance = useCallback(async () => {
@@ -124,7 +137,7 @@ export function WalletDashboard({ status, onStatus, onLock, onRemoved, onOpenInO
       </section>
 
       <nav className="wallet__tabs" role="tablist">
-        {(["send", "receive", "history", "settings"] as Tab[]).map((t) => (
+        {(["send", "tokens", "receive", "history", "settings"] as Tab[]).map((t) => (
           <button
             key={t}
             type="button"
@@ -141,12 +154,28 @@ export function WalletDashboard({ status, onStatus, onLock, onRemoved, onOpenInO
       <div className="wallet__panel">
         {tab === "send" && (
           <SendPanel
-            key={account.index}
+            key={`${account.index}-${sendAsset}`}
             account={account}
             accountState={state}
+            tokens={(tokenList ?? []).filter((t) => t.balance > 0n)}
+            initialAsset={sendAsset}
             onSent={() => {
               void loadBalance();
               setHistoryNonce((n) => n + 1);
+              setTokensNonce((n) => n + 1);
+            }}
+            onOpenInObserver={onOpenInObserver}
+          />
+        )}
+        {tab === "tokens" && (
+          <TokensPanel
+            tokens={tokenList}
+            loading={tokens.loading}
+            error={tokens.error}
+            onReload={() => setTokensNonce((n) => n + 1)}
+            onSend={(id) => {
+              setSendAsset(id);
+              setTab("send");
             }}
             onOpenInObserver={onOpenInObserver}
           />

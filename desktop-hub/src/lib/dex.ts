@@ -32,7 +32,7 @@ export const KNOWN_TOKENS: Record<string, { symbol: string; name: string; native
 };
 
 /** Directory labels are often synthetic ("0x6676f971…a75e9"); never show those. */
-function cleanLabel(v: unknown): string {
+export function cleanLabel(v: unknown): string {
   const t = typeof v === "string" ? v.trim() : "";
   if (!t || /0x[0-9a-f]{4,}/i.test(t) || /^[0-9a-f]{16,}$/i.test(t)) return "";
   return t;

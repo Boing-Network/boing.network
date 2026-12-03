@@ -3,6 +3,8 @@ import {
   bytesToHex,
   configureSigningFromNode,
   encodeSignedTransaction,
+  fetchNextNonce,
+  formatNativeAmount,
   hexToAccountId,
   hexToBytes,
   mergeAccessListWithSimulation,
@@ -127,4 +129,43 @@ export async function signAndSubmit(client: BoingClient, index: number, tx: Tran
   const signed = bytesToHex(encodeSignedTransaction(tx, hexToBytes(signature)));
   const result = await client.submitTransaction(signed);
   return submittedTxHash(result, signed);
+}
+
+/** A step whose transaction is built at signing time with the sender's next nonce. */
+export type TxStep = { label: string; build: (nonce: bigint) => TransactionInput };
+
+/** Network fee of a simulation as "0.0001 BOING", or null when the node doesn't report one. */
+export function simulatedFeeText(sim: SimulateResult): string | null {
+  return sim.network_fee != null
+    ? `${formatNativeAmount(sim.network_fee, sim.network_fee_decimals ?? 18, { maxFractionDigits: 8 })} BOING`
+    : null;
+}
+
+/** Simulate the first step with a fresh nonce (later steps depend on it landing) and return its fee. */
+export async function previewFirstStep(client: BoingClient, senderHex: string, steps: readonly TxStep[]): Promise<string | null> {
+  if (steps.length === 0) return null;
+  const nonce = await fetchNextNonce(client, senderHex);
+  const { simulation } = await prepareBuiltTransaction(client, steps[0].build(nonce));
+  return simulatedFeeText(simulation);
+}
+
+/**
+ * Sign, submit and wait for each step in order, simulating each one with a fresh nonce first.
+ * Returns the id of the last transaction.
+ */
+export async function runSteps(
+  client: BoingClient,
+  account: WalletAccount,
+  steps: readonly TxStep[],
+  onStep?: (step: TxStep, index: number) => void,
+): Promise<string> {
+  let lastId = "";
+  for (let i = 0; i < steps.length; i++) {
+    onStep?.(steps[i], i);
+    const nonce = await fetchNextNonce(client, account.address);
+    const { tx } = await prepareBuiltTransaction(client, steps[i].build(nonce));
+    lastId = await signAndSubmit(client, account.index, tx);
+    await waitForInclusion(client, lastId);
+  }
+  return lastId;
 }
