@@ -77,6 +77,7 @@ function App() {
   const mainRef = useRef<HTMLElement>(null);
   const { status: updateStatus, runCheck, clearStatus } = useUpdateCheck();
   const [rpcDiagnosticsOpen, setRpcDiagnosticsOpen] = useState(false);
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   /** Embedded apps stay mounted once opened, so switching tabs keeps wallet / DEX state. */
   const [mountedEmbeds, setMountedEmbeds] = useState<EmbedViewId[]>([]);
 
@@ -192,6 +193,9 @@ function App() {
 
   const isEmbedView = isEmbedViewId(view);
   const isQaView = view === "qa";
+  // Native app webviews paint above the hub UI, so hide them while a modal or overlay shows.
+  const embedsSuspended =
+    rpcDiagnosticsOpen || settingsMenuOpen || (updateStatus.phase !== "idle" && updateStatus.phase !== "ready");
 
   useEffect(() => {
     if (!isEmbedViewId(view)) return;
@@ -279,6 +283,7 @@ function App() {
           onShowIntroNextLaunchChange={handleShowIntroNextLaunchChange}
           onCheckForUpdates={handleCheckForUpdates}
           onOpenRpcDiagnostics={() => setRpcDiagnosticsOpen(true)}
+          onSettingsOpenChange={setSettingsMenuOpen}
         />
       </aside>
       <main
@@ -304,6 +309,7 @@ function App() {
             url={HUB_APP_URLS[id]}
             title={NAV_ITEMS.find((n) => n.id === id)?.label ?? id}
             active={view === id}
+            suspended={embedsSuspended}
           />
         ))}
       </main>

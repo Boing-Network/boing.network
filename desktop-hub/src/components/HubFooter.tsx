@@ -7,6 +7,8 @@ type Props = {
   onShowIntroNextLaunchChange: (show: boolean) => void;
   onCheckForUpdates?: () => void;
   onOpenRpcDiagnostics?: () => void;
+  /** Lets the shell hide native app webviews that would otherwise cover the menu. */
+  onSettingsOpenChange?: (open: boolean) => void;
 };
 
 export function HubFooter({
@@ -15,8 +17,13 @@ export function HubFooter({
   onShowIntroNextLaunchChange,
   onCheckForUpdates,
   onOpenRpcDiagnostics,
+  onSettingsOpenChange,
 }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    onSettingsOpenChange?.(settingsOpen);
+  }, [settingsOpen, onSettingsOpenChange]);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,7 +44,7 @@ export function HubFooter({
 
   return (
     <div className="hub-footer">
-      <span className="hub-footer-text">Alt+1–5 · Esc Home</span>
+      <span className="hub-footer-text">Alt+1–6 · Esc Home</span>
       <div className="hub-footer-links">
         <button
           type="button"

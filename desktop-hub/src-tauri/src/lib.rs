@@ -6,6 +6,7 @@ use tauri::{
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+mod embeds;
 mod operator_token;
 #[cfg(target_os = "windows")]
 mod single_instance_windows;
@@ -194,6 +195,9 @@ pub fn run() {
             operator_token::get_operator_token,
             operator_token::set_operator_token,
             operator_token::clear_operator_token,
+            embeds::embed_show,
+            embeds::embed_hide_all,
+            embeds::embed_reload,
         ])
         .setup(|app| {
             // On Windows, ensure app data dir exists so WebView2 can create EBWebView (see tauri-apps/tauri#12787)
