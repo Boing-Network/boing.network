@@ -16,6 +16,24 @@ Boing Network is an **independent Layer 1**: its own accounts, VM, consensus, an
 
 Testnet assets are for experimentation. The testnet **may be reset** (chain state wiped and restarted), so balances, tokens and contracts on it can disappear. Nothing on testnet carries over to mainnet. Do not treat them as mainnet claims or transferable real-world value.
 
+### What a testnet reset wipes
+
+A reset restarts the chain from a new genesis, so **all** chain state goes:
+
+| On testnet before the reset | After the reset |
+|---|---|
+| BOING balances and nonces | Gone. Use the faucet again; nonces start at 0 |
+| Deployed contracts (tokens, NFTs, multi-token items, pools) | Gone, along with every balance and item they held. Redeploy; the new addresses differ |
+| `.boing` names | Gone. Register them again; the first to register a label gets it |
+| Media blobs | Gone. Upload again |
+| Your keys | Unchanged. Keys live in your wallet or server, not on chain, so your account ids stay the same |
+
+Keep deploy and setup steps scripted, store contract addresses in config, and keep your own record of anything players earned on testnet if you want to honour it later. The chain will not do that for you.
+
+### Mainnet beta date vs TGE
+
+**Mid-January 2027** is the planned start of the **mainnet beta network** (chain id 6914). It is not a token generation event (TGE) announcement. **No TGE date is set**, which is what "No TGE date" on boing.network means. The two statements do not conflict.
+
 ## Product map
 
 | Product | Job | URL |

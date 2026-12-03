@@ -6,7 +6,9 @@ description: Register, renew and resolve player names (label.boing) with the CLI
 A **`.boing` name** is a human-readable label such as `alice.boing` that resolves to a 32-byte account. Games can use names as display names, as friend-list handles, or as a way to send to a player without pasting a 64-character address.
 
 :::caution[Testnet only for now]
-The name registry is live on **public testnet 6913** (from height **640**). It is **not** configured for the mainnet beta (mid-January 2027), so do not make names a hard requirement for launch.
+The name registry is live on **public testnet 6913** (from height **640**). It is **not** configured for the mainnet beta (mid-January 2027), so do not make names a hard requirement for launch. There is **no date yet** for names on mainnet: like every feature that is off in the beta, it needs its own review and is turned on later by a node release at an announced activation height.
+
+A testnet reset deletes every registered name, so players must register again afterwards ([what a reset wipes](/start/what-is-boing/#what-a-testnet-reset-wipes)).
 :::
 
 ## Rules

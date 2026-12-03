@@ -2,7 +2,7 @@
 
 **Status:** mainnet genesis economics **locked 2026-11-30 (BN-155)** — see § 0. Incentivized-testnet sections remain a planning draft.  
 **Not an offer.** Percentages marked **Proposed** are working numbers for discussion. Items marked **Undecided** need Nico + partner lock-in.  
-**No TGE / mainnet launch date** is asserted here.
+**No TGE date** is asserted here. (The mainnet beta network is planned for mid-January 2027; that is a network date, not a TGE.)
 
 **Audience:** founders, partners, operators writing rules pages. Everyday readers: [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md](BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md).
 
@@ -36,7 +36,7 @@ Block emissions are paid per produced block and blocks are produced only when th
 | Supply ceiling after genesis | **Locked (BN-155): uncapped** | Block emissions continue past 1B under the declining schedule + floor; no hard-cap clamp ([design plan](BOING-BLOCKCHAIN-DESIGN-PLAN.md#chosen-model-uncapped-supply-with-floor-triggered-waves)) |
 | Historical hard-cap clamp (`MAX_SUPPLY` / audit #61 item 40) | **Superseded** | Clamp removed from producer/validation; `MAX_SUPPLY` remains an alias of `INITIAL_SUPPLY` only |
 | Incentivized testnet rewards program | **Not running** | Public testnet is open for soak; rewards are **not** live and do **not** create a mainnet claim |
-| TGE / mainnet calendar date | **Undecided** | Do not invent one |
+| TGE calendar date | **Undecided** | Do not invent one. The mainnet beta network date (mid-January 2027) is separate |
 
 ### Testnet ≠ mainnet claim
 

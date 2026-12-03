@@ -23,7 +23,7 @@ Operators must keep **identical** activation / PHASE7 env across validators; par
 ## What a blob costs
 
 :::caution[Not in the mainnet beta]
-Media blobs are **off** in the mainnet beta (mid-January 2027). They work on public testnet today. For launch, keep item art and metadata on your own CDN or IPFS and store only the URI or hash on chain.
+Media blobs are **off** in the mainnet beta (mid-January 2027). They work on public testnet today. There is **no date yet** for blobs on mainnet: they need their own review and will be turned on later by a node release at an announced activation height. A testnet reset deletes all blobs. For launch, keep item art and metadata on your own CDN or IPFS and store only the URI or hash on chain.
 :::
 
 Blob gas depends on size and retention:
