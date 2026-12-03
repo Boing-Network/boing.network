@@ -1,51 +1,51 @@
 {
-  "version": "0.1.28",
+  "version": "0.1.29",
   "notes": "All-in-one desktop app: Observer, Wallet, Finance, Testnet. Direct downloads at https://boing.network/downloads",
-  "pub_date": "2026-12-03T12:17:06.149Z",
+  "pub_date": "2026-12-03T14:03:27.023Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURTJPNTJKdCtla0J6aXV5NDF1U0RGMHlwR2laMGxyVTkzaWNBOFNDRkI0S2c4Qm9HSDBKTlh5VDkrVmRibklwR1pua3h2MWFvWEVRV0dYNlJKOTdGWUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk5ODI5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI4X3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjEuMjgKS00vb1o1cGVFUVZ4OHVMOXFjK0wwb0d0QVYyN2UyNG1hckJBNXNlT0JFOTh2THBubFFIcEhYUlE4Z2R4bXh6YytibWVuZzkyRFh2bHFrc3ZVSlp2QUE9PQo=",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827031782"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXp3d2FxeEd2NUlLQTQxRGNueXJ2NlVjTTdjT2NLQ3IydXFONm9QUHlCWk9laXROWXhsbTVOcUdOQmlOZHJYcjk3b0ZndE16YlA5bkNvNytJUjFkNEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA0NDkxCWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI5X3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjEuMjkKYm5QbHY2UzNXMHlDaWJLTGd3aGxvOHlJanZTUkFTU0FBQy9TTm1PNTR0aUhQM2JNV1dlSDZKclJ1M3dGYWhwSFBCS2dOSEVsTktlYU15VWh6Y3RTQlE9PQo=",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827316826"
     },
     "windows-x86_64-msi": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURTJPNTJKdCtla0J6aXV5NDF1U0RGMHlwR2laMGxyVTkzaWNBOFNDRkI0S2c4Qm9HSDBKTlh5VDkrVmRibklwR1pua3h2MWFvWEVRV0dYNlJKOTdGWUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk5ODI5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI4X3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjEuMjgKS00vb1o1cGVFUVZ4OHVMOXFjK0wwb0d0QVYyN2UyNG1hckJBNXNlT0JFOTh2THBubFFIcEhYUlE4Z2R4bXh6YytibWVuZzkyRFh2bHFrc3ZVSlp2QUE9PQo=",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827031782"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXp3d2FxeEd2NUlLQTQxRGNueXJ2NlVjTTdjT2NLQ3IydXFONm9QUHlCWk9laXROWXhsbTVOcUdOQmlOZHJYcjk3b0ZndE16YlA5bkNvNytJUjFkNEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA0NDkxCWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI5X3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjEuMjkKYm5QbHY2UzNXMHlDaWJLTGd3aGxvOHlJanZTUkFTU0FBQy9TTm1PNTR0aUhQM2JNV1dlSDZKclJ1M3dGYWhwSFBCS2dOSEVsTktlYU15VWh6Y3RTQlE9PQo=",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827316826"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURTQ0dkQyZlNVTjduMUk4WE9scm4reE4yanE4cTV5VkVLZU1NdHdpM3A4VGxtOXhoWm1FdTI3ejV0WTlueEYyYS9Nb1dKN2d4N3JIK1ZFOU1sTmUybFFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk5ODI5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI4X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjEuMjgKMkpBd3NaYmtDSGdsYWVTWUZqQ3lzdjh2aEtRWklsTTNTNUVxTDdOZmVJeGMyK3lPWEpMV04xQlM0aytUa2Z4RlY0cG1iOTdtVE45WTMyM3FZSm9XQ3c9PQo=",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827031872"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURS9rWHJKMGFHV3NpK0N5SU8rWml1cTYzQ2ZuUUM5Z1FISlJKVmx2Vk9raGZ3NEdrMXZ4ZjFWVWN3Wk5vb3o2YTh2OEdxdUZqcnk4VzBrUmx4SjVpNVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA0NDkxCWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI5X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjEuMjkKeTgwMkt3Y0hiM0JGeEVGOUI1RVpRUXRHSEtvV3ZrazU3cEl3K1dvQkg0R0FIeS8vdGhtTGhQMUtUeGxrYURhejJqb1cxWC84Z1BHNTlYNTZSbzl2QkE9PQo=",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827316949"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXhLM042bDl3RFN6bjdidHcvM3pXQURHanZsUmszOTJPUFFKVWwvQXQ2MnQ5SXV0d2w3VDgzKytzNWc1UnNKMVpmNW03dEJPK05ydUxxK0lGQXNBbkFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk5ODg5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI4X2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4xLjI4CnM3RmRXbHdyNU9QZkhtMStSTStwU0RJc2N4eVgwL240WEJCT3ltZGQ0Tm9zOURFcFdrRFlaSkFtWG5nbXlnRVpGb2xEblRvdWx5VXgraEZ3NjFDekFnPT0K",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827036017"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXgxOXRycnFnOTJnc1lHVDBEOGUxdklKWnZ0NDNScjEvN1QvYitoMUkzdW5XNVU2amlHUlZ2eUE4MGhQZ05sbVd4WXZHWmVDcFk3WmJEcXp2aUpQbUFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA0NTM1CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI5X2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4xLjI5CnlkUHBkb2J6SUprS1NrbGk3VGlvbUpqS0lZanJ1ZkEvdEpFWUpGM2J6OXZwQlQwazFudmJ2UnF1QWVzSnNsdWU1SGcrRWZ6Z3B6dzdqZG1kUDI5NkJnPT0K",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827319921"
     },
     "linux-x86_64-appimage": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXhLM042bDl3RFN6bjdidHcvM3pXQURHanZsUmszOTJPUFFKVWwvQXQ2MnQ5SXV0d2w3VDgzKytzNWc1UnNKMVpmNW03dEJPK05ydUxxK0lGQXNBbkFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk5ODg5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI4X2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4xLjI4CnM3RmRXbHdyNU9QZkhtMStSTStwU0RJc2N4eVgwL240WEJCT3ltZGQ0Tm9zOURFcFdrRFlaSkFtWG5nbXlnRVpGb2xEblRvdWx5VXgraEZ3NjFDekFnPT0K",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827036017"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXgxOXRycnFnOTJnc1lHVDBEOGUxdklKWnZ0NDNScjEvN1QvYitoMUkzdW5XNVU2amlHUlZ2eUE4MGhQZ05sbVd4WXZHWmVDcFk3WmJEcXp2aUpQbUFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA0NTM1CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI5X2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4xLjI5CnlkUHBkb2J6SUprS1NrbGk3VGlvbUpqS0lZanJ1ZkEvdEpFWUpGM2J6OXZwQlQwazFudmJ2UnF1QWVzSnNsdWU1SGcrRWZ6Z3B6dzdqZG1kUDI5NkJnPT0K",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827319921"
     },
     "linux-x86_64-deb": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURThuRTVGckNURW1kaWRpZ2JqT2lDV2xhUDMrbC9iRFoyZHJBSXphNU5nbnBmQTczZWo4a1I4Y29kT1RTNWtncWszcDhtQXlieDhoM1c2OXFVclZKMXdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk5ODg5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI4X2FtZDY0LmRlYgl2ZXJzaW9uOjAuMS4yOApGdU5MSmhUdURJeWZ1RGNlV1JNbFNPcURhT1gvaFM4SVpjV3hlVjR4Y04rOVBYRWZwUW1uQXNNVnJ1Q3YrbGhmUE1OQXVVRlQranJiY3hDVENsY25Ddz09Cg==",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827035827"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXhXQnNFMnlONk4zZnRxYm9UL1hBN3hkMEhsVFpjUitjaWpHem1HY0RHeG1FOVdyVDBLb1lYcFl6R2JUbVY0eTRVZ0JBNjkzUCtLcWFUOUNPWEp3R1FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA0NTM1CWZpbGU6Qm9pbmcgTmV0d29yayBIdWJfMC4xLjI5X2FtZDY0LmRlYgl2ZXJzaW9uOjAuMS4yOQpHWk1BRFN1cjZDL3NaTGpMcWk4SGNZeWw1NmYrTzVzMWszSVhhajFQR1Q5b2ZJeGVhSEdJS1VUNEUzWStuemFQOEg5SFhEOHVXQlZYb3NwR2w2bStDdz09Cg==",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827319677"
     },
     "linux-x86_64-rpm": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURS9VVnNyVjB6VjJrd3REM0JGVGZlbEdncDJoaGdqYWZTbGtNTVVwcjA1MmdZdXVhOCtHanVTb3VmY1FBWjNwa3I5TWFMblRnR0hxcUJLTTlPL2c2UncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Mjk5ODg5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWItMC4xLjI4LTEueDg2XzY0LnJwbQl2ZXJzaW9uOjAuMS4yOAphSEUwY3d1VGZsZXR1OCtHQ3pMRExPMjZSSXRObk1PS09RczE3TUt4dkxjQUo4TVFLV0RhdHZBd0tBa0NBNWNJSDRjb1R5U2hORjk2dG8zUG9LZzFDQT09Cg==",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827035911"
-    },
-    "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXphRXhYVnFvTXNtdnc2S0V1M0haVVlSUmx1M2RtMG8vQmhTSmdPUHROV0JUcjY4dkxoMk1lSnA4b2xrYjVrWHh3TDJZV1JrWlFkRnU3T01SOGdsV0EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzAwMTI5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOApFdktQZ3k0U0xuSE5VckNmMTlldzV4M0RKSVVkNDdUT0pLVHJUWStLYnNDeDl4eGFYQ1YyRGx6cW9ieHNwVmFkZG5JN3IzRmpDWWpCdjVlWTdlYVRCUT09Cg==",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827050144"
-    },
-    "darwin-aarch64-app": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXphRXhYVnFvTXNtdnc2S0V1M0haVVlSUmx1M2RtMG8vQmhTSmdPUHROV0JUcjY4dkxoMk1lSnA4b2xrYjVrWHh3TDJZV1JrWlFkRnU3T01SOGdsV0EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzAwMTI5CWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOApFdktQZ3k0U0xuSE5VckNmMTlldzV4M0RKSVVkNDdUT0pLVHJUWStLYnNDeDl4eGFYQ1YyRGx6cW9ieHNwVmFkZG5JN3IzRmpDWWpCdjVlWTdlYVRCUT09Cg==",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827050144"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXhWdHlQVGtzejNPaFVHblRwaVllOEpMVWtLTzgyRTZ6NkxNV1ZrR0E3SnAvam5Ham5FWHhQaHdEU2w4OEprZHlZUDg3TlMrek5RSTl3WjR2Rk9rZGc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA0NTM1CWZpbGU6Qm9pbmcgTmV0d29yayBIdWItMC4xLjI5LTEueDg2XzY0LnJwbQl2ZXJzaW9uOjAuMS4yOQpvODlITDEyMHRsMVFmNkkvdi9VczFaaVJ0Qitmeno0RWFkZm8za2xDS3Q3Mmp4Z215TFBVNHpFUFlFN0R0SDlEOU4vUTNNMTJGSkhWb0VmSUlZL1pDUT09Cg==",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827319807"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXpsaU9tdmRHa2k4Kzc3ZzdrdmVYTW9NOElza3VIZTAvV09kSVRzTElZSUpLQis1Q29sb0dUQVFxenpzN2JNbUZFdlQ2ZXZsanYyNGcrMU9vRnNockFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzAwMjIxCWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOAp1MTREcGpmUFd6d0hHSFNEbzBMZDRIbSt5SmpiNHpjdlBEZFkyc2Q3akkweFZuR1VJVUplSnBoZ1FTdUQzaDhmRy9RZzRMaldaZTIxTkJjRGdNbEJBUT09Cg==",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827056763"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURTRyWWp2OURrMVdQVmF6Yll4OUN3b2tOQWNTZE1HR3lGT1N1cTNmNncxR0s2d043ajVQNkhNWjBkUkxNc1c3RDVFRDRPUkNJdHdFVlJ4VDgrdHYzV3dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA2NTgyCWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOQpmVXZOK3FkS2wwM2NQaUVVaWNVcUhXOE1kZ21RMDlQVzY2RjhmZC92Y1FMZUN3R0pIMmdGbFpwVUFENzRnNys4WVZXTHpCbTBsVVFrOUwraUYyb0ZDdz09Cg==",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827451618"
     },
     "darwin-x86_64-app": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXpsaU9tdmRHa2k4Kzc3ZzdrdmVYTW9NOElza3VIZTAvV09kSVRzTElZSUpLQis1Q29sb0dUQVFxenpzN2JNbUZFdlQ2ZXZsanYyNGcrMU9vRnNockFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzAwMjIxCWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOAp1MTREcGpmUFd6d0hHSFNEbzBMZDRIbSt5SmpiNHpjdlBEZFkyc2Q3akkweFZuR1VJVUplSnBoZ1FTdUQzaDhmRy9RZzRMaldaZTIxTkJjRGdNbEJBUT09Cg==",
-      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827056763"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURTRyWWp2OURrMVdQVmF6Yll4OUN3b2tOQWNTZE1HR3lGT1N1cTNmNncxR0s2d043ajVQNkhNWjBkUkxNc1c3RDVFRDRPUkNJdHdFVlJ4VDgrdHYzV3dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA2NTgyCWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOQpmVXZOK3FkS2wwM2NQaUVVaWNVcUhXOE1kZ21RMDlQVzY2RjhmZC92Y1FMZUN3R0pIMmdGbFpwVUFENzRnNys4WVZXTHpCbTBsVVFrOUwraUYyb0ZDdz09Cg==",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827451618"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXpBaFUyQ0hsSUUvZVFwRTdWcjZYTzNCVStUZ1JBQ1RYWnRaK2lWTURkRnNSMGFTUHkvUjh0NGYzU1lkVEZJODFsQllXT1RsS3REOHRwcWZsWE5YMWdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA2NjAyCWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOQpvTVA3c1RpbTdLQ1VFbzNMeTAxaFA0R3dvRVFzN1hxTXJUZE4ySWg1VTkvdTBlSWFwTHE0WXE2K29TaUZLdllYSDFHOWhNSEp4TUlPWmZzbWZDTW1EZz09Cg==",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827452845"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbE4xOVFNM3JURXpBaFUyQ0hsSUUvZVFwRTdWcjZYTzNCVStUZ1JBQ1RYWnRaK2lWTURkRnNSMGFTUHkvUjh0NGYzU1lkVEZJODFsQllXT1RsS3REOHRwcWZsWE5YMWdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzA2NjAyCWZpbGU6Qm9pbmcgTmV0d29yayBIdWIuYXBwLnRhci5negl2ZXJzaW9uOjAuMS4yOQpvTVA3c1RpbTdLQ1VFbzNMeTAxaFA0R3dvRVFzN1hxTXJUZE4ySWg1VTkvdTBlSWFwTHE0WXE2K29TaUZLdllYSDFHOWhNSEp4TUlPWmZzbWZDTW1EZz09Cg==",
+      "url": "https://api.github.com/repos/Boing-Network/boing.network/releases/assets/827452845"
     }
   }
 }
