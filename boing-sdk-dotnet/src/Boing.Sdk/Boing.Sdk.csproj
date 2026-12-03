@@ -7,13 +7,31 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Boing</RootNamespace>
     <AssemblyName>Boing.Sdk</AssemblyName>
-    <PackageId>Boing.Sdk</PackageId>
+    <PackageId>BoingNetwork.Sdk</PackageId>
     <Version>0.1.0</Version>
-    <Description>Boing Network SDK for C# (Unity, Godot, .NET servers): keys, transaction encoding and signing, JSON-RPC client, serialized sends, reference item and token calldata.</Description>
+    <Authors>Boing Network</Authors>
+    <Company>Boing Network</Company>
+    <Product>Boing SDK for C#</Product>
+    <Description>Boing Network SDK for C# (Unity, Godot, .NET game servers): Ed25519 keys and wallet sign-in verification, transaction encoding and chain-bound signing, JSON-RPC client, ordered sends from a server key, reference template deploys and item / token helpers.</Description>
+    <PackageTags>boing;blockchain;web3;gamedev;unity;godot;ed25519;blake3</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://docs.boing.network/developers/build-a-game/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Boing-Network/boing.network</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Ed25519 + BLAKE3 in pure managed code (no native plugins). -->
