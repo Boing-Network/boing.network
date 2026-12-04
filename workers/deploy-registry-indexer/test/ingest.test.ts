@@ -114,4 +114,21 @@ describe('firstParentMismatch', () => {
     expect(firstParentMismatch([{ height: 10, hash: 'a10' }], blocks)).toBe(1);
     expect(firstParentMismatch([], blocks.slice(0, 1))).toBe(-1);
   });
+  it('treats a bare hash and a 0x-prefixed parent_hash as equal (node RPC shape)', () => {
+    const blocks = [
+      { hash: 'AB11', header: { height: 11, parent_hash: '0xab10' } },
+      { hash: 'ab12', header: { height: 12, parent_hash: '0xAB11' } },
+      { hash: 'ab13', header: { height: 13, parent_hash: '0xdead' } },
+    ];
+    expect(firstParentMismatch([{ height: 10, hash: 'ab10' }], blocks.slice(0, 2))).toBe(-1);
+    expect(firstParentMismatch([{ height: 10, hash: '0xAB10' }], blocks.slice(0, 2))).toBe(-1);
+    expect(firstParentMismatch([{ height: 10, hash: 'ab10' }], blocks)).toBe(2);
+  });
+});
+
+describe('planReorgRewind hash forms', () => {
+  it('does not rewind when the ring and the chain differ only by 0x prefix or case', async () => {
+    const ring = [{ height: 20, hash: '0xAB20' }];
+    expect(await planReorgRewind(ring, 21, async () => 'ab20')).toBeNull();
+  });
 });

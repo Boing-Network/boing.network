@@ -134,10 +134,18 @@ export function appendRecentHashes(ring: readonly HashEntry[], added: readonly H
   return all.length > max ? all.slice(all.length - max) : all;
 }
 
+/**
+ * Canonical form for comparing block hashes: lowercase hex without a `0x` prefix. The node returns a block's
+ * own `hash` bare and `header.parent_hash` with `0x`, so comparing them raw reports a reorg on every block.
+ */
+export function normalizeHash(hash: string): string {
+  return hash.trim().toLowerCase().replace(/^0x/, '');
+}
+
 function str(v: unknown): string | null {
-  if (typeof v === 'string' && v.trim()) return v.trim().toLowerCase();
+  if (typeof v === 'string' && v.trim()) return normalizeHash(v);
   if (Array.isArray(v) && v.length > 0 && v.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) {
-    return '0x' + (v as number[]).map((b) => b.toString(16).padStart(2, '0')).join('');
+    return (v as number[]).map((b) => b.toString(16).padStart(2, '0')).join('');
   }
   return null;
 }
@@ -160,7 +168,7 @@ export function blockIdentity(block: unknown): { height: number | null; hash: st
  * Blocks without a parent hash or with an unknown predecessor are accepted.
  */
 export function firstParentMismatch(ring: readonly HashEntry[], blocks: readonly unknown[]): number {
-  const known = new Map<number, string>(ring.map((e) => [e.height, e.hash]));
+  const known = new Map<number, string>(ring.map((e) => [e.height, normalizeHash(e.hash)]));
   for (let i = 0; i < blocks.length; i += 1) {
     const id = blockIdentity(blocks[i]);
     if (id.height == null) continue;
@@ -199,7 +207,7 @@ export async function planReorgRewind(
     probes += 1;
     // Unknown (pruned / unavailable): stop here and treat what we checked so far as the answer.
     if (chain == null) break;
-    if (chain.toLowerCase() === e.hash.toLowerCase()) {
+    if (normalizeHash(chain) === normalizeHash(e.hash)) {
       return lowestStale == null ? null : { rewindTo: e.height + 1, resolved: true, probes };
     }
     lowestStale = e.height;
