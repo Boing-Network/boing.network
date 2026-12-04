@@ -44,7 +44,7 @@ type Env = {
   DEPLOY_REGISTRY_RPC_URL?: string;
   DEPLOY_REGISTRY_FROM_HEIGHT?: string;
   DEPLOY_REGISTRY_MAX_BLOCKS_PER_TICK?: string;
-  /** Heights per JSON-RPC batch request (1–16). */
+  /** Concurrent `getBlockByHeight` calls per tick (1–16). */
   DEPLOY_REGISTRY_PARALLEL_FETCHES?: string;
   /** Soft per-isolate cap on concurrent `/v1/deployments/stream` SSE clients (default 32). */
   DEPLOY_REGISTRY_MAX_SSE?: string;
@@ -135,31 +135,6 @@ function recentHashesStmt(db: D1Database, ring: HashEntry[]) {
   return db
     .prepare(`INSERT INTO ingest_state (k, v) VALUES ('recent_hashes', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`)
     .bind(JSON.stringify(ring));
-}
-
-/**
- * Fetch `heights` with ONE JSON-RPC batch (one gateway request instead of one per block: every
- * request to the public gateway counts against the account's daily Workers quota). Per-height
- * errors come back as rejections, like the per-call path. If the batch as a whole fails (transport
- * error, or the gateway refusing the combined response as oversize), fall back to one call per
- * height so a single bad block still can't hold back the others.
- */
-async function fetchBlocksSettled(
-  client: ReturnType<typeof createClient>,
-  heights: readonly number[],
-): Promise<PromiseSettledResult<unknown>[]> {
-  try {
-    const items = await client.requestBatch(heights.map((h) => ({ method: 'boing_getBlockByHeight', params: [h, false] })));
-    const ordered = [...items].sort((a, b) => Number(a.id) - Number(b.id));
-    if (ordered.length !== heights.length) throw new Error('batch response length mismatch');
-    return ordered.map((it): PromiseSettledResult<unknown> =>
-      it.error != null
-        ? { status: 'rejected', reason: Object.assign(new Error(String(it.error.message)), { code: it.error.code }) }
-        : { status: 'fulfilled', value: it.result ?? null },
-    );
-  } catch {
-    return Promise.allSettled(heights.map((height) => client.getBlockByHeight(height, false)));
-  }
 }
 
 /** Delete rows from non-canonical heights and move the cursor back, in one D1 batch. */
@@ -303,7 +278,7 @@ export async function syncDeployRegistry(env: Env): Promise<SyncDeployRegistryRe
       const heights = Array.from({ length: chunk }, (_, i) => h + i);
       // allSettled: one bad height must not discard the others. Only explicit gateway size-cap rejections are
       // skipped (and recorded); any other failure holds the cursor so the next tick retries that height.
-      const settled = await fetchBlocksSettled(client, heights);
+      const settled = await Promise.allSettled(heights.map((height) => client.getBlockByHeight(height, false)));
       const plan = planChunk(heights, settled, new Date().toISOString());
 
       // A block whose parent is not the block we indexed below it means the chain reorganized under us:
