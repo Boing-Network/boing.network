@@ -234,7 +234,7 @@ import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL, FAUCET_IP_MAX_PER_DAY } fro
           return;
         }
 
-        // HTTP 429 = Cloudflare / gateway edge guard (often ~10 s). Node faucet cooldown is HTTP 200 + -32016.
+        // HTTP 429 = public RPC gateway per-IP rate limit (often ~10 s). Node faucet cooldown is HTTP 200 + -32016.
         const reason = (data.error as { data?: { reason?: string } } | undefined)?.data?.reason;
         // Faucet cooldown / daily limit (edge or node): the message already says how long to wait.
         if (typeof reason === 'string' && reason.startsWith('faucet_')) {

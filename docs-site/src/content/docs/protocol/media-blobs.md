@@ -18,7 +18,7 @@ From a probe of `boing_getMediaBlobParams`:
 | `effectiveMaxBytesAtTip` | **268435456** (256 MiB) |
 | `maxBytes` (baseline field) | Still reports the smaller baseline; **effective** tip cap is what matters for admission |
 
-Operators must keep **identical** activation / PHASE7 env across validators; partial rolls fork admission. Fly public testnet coordinates admission at height **1200**; PHASE7 cap at **1306**.
+Operators must keep **identical** activation / PHASE7 env across validators; partial rolls fork admission. The hosted public testnet coordinates admission at height **1200**; PHASE7 cap at **1306**.
 
 ## What a blob costs
 

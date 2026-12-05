@@ -46,7 +46,7 @@ import '../../../styles/hub-common.css';
         if (!d.ok) { tbody.innerHTML = '<tr><td colspan="5">Could not load.</td></tr>'; return; }
         var t = d.tiers || {};
         metrics.innerHTML = ['gold', 'silver', 'bronze'].map(function (k) { return '<div class="hub-metric-card"><span class="value">' + (t[k] || 0) + '</span><span class="label">' + cap(k) + '</span></div>'; }).join('');
-        note.textContent = d.indexer_last_tick ? 'Indexer last ran ' + d.indexer_last_tick + '. Gold requires a verified Discord link (coming soon).' : 'Indexer has not run yet.';
+        note.textContent = d.indexer_last_tick ? 'Indexer last ran ' + d.indexer_last_tick + '. Gold requires a verified Discord link (link it on your Passport page).' : 'Indexer has not run yet.';
         if (!d.entries.length) { tbody.innerHTML = '<tr><td colspan="5" class="muted">No indexed accounts on this track yet. <a href="/testnet/register">Register</a> to appear.</td></tr>'; return; }
         tbody.innerHTML = d.entries.map(function (e) {
           return '<tr class="hub-leaderboard-row' + (e.tier !== 'none' ? ' hub-leaderboard-row--' + esc(e.tier) : '') + '"><td>' + e.rank + '</td><td><code class="account-short">' + esc(e.account) + '</code></td><td>' + cap(e.tier) + '</td><td>' + esc(e.score) + '</td><td>' + esc(e.badges) + '</td></tr>';

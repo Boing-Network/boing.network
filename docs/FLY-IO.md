@@ -1,4 +1,6 @@
-# Fly.io — hosted Boing testnet
+# Fly.io — hosted Boing testnet (former setup, rollback reference)
+
+> ⚠️ **Hosting changed on 2026-12-05.** The hosted testnet validator, faucet and public RPC no longer run on Fly.io or a Cloudflare Worker. They run on our own server: Cloudflare proxy → Cloudflare Tunnel → a local build of `workers/public-rpc-gateway` (same allow-list and per-IP limits, no Workers daily cap) → the node. Fly `boing-testnet-1` is **stopped and kept only for rollback**, and its bootnode address `/ip4/169.155.48.188/tcp/4001` no longer answers. There is **no public bootnode right now** (peer joining is paused). Where this page says to point `testnet-rpc.boing.network` at the Worker or Fly, or never at a tunnel, read it as the former setup.
 
 > 👋 **Everyday users:** you call `https://testnet-rpc.boing.network/` — you do not SSH to Fly.  
 > 🛠️ **Developers:** that hostname is a Cloudflare Worker in front of Fly `boing-testnet-1`. Never point it at a home tunnel.  

@@ -1,0 +1,17 @@
+---
+/**
+ * Shown wherever the site would print the official bootnode, while no public bootnode is published
+ * (BOOTNODES empty, see config/testnet.ts). Renders nothing once PUBLIC_BOOTNODES / the fallback list is set.
+ */
+import { PEER_JOIN_PAUSED } from '../config/testnet';
+---
+{PEER_JOIN_PAUSED && (
+  <aside class="status-box peer-join-paused" role="note" aria-label="Peer joining paused">
+    <p>
+      <strong>Joining as a peer is paused for now.</strong> There is no public bootnode at the moment, so a new node
+      can't connect to the public testnet and sync. The old address <code>/ip4/169.155.48.188/tcp/4001</code> is retired;
+      remove it from your configuration. The public RPC, faucet, wallet and explorer keep working as normal. We'll publish
+      a new bootnode on the <a href="/bootnodes">Bootnodes</a> page and in Discord when peering reopens.
+    </p>
+  </aside>
+)}

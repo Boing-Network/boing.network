@@ -15,7 +15,7 @@
 | **Testnet** | [TESTNET.md](TESTNET.md) §6; website [boing.network/testnet/join](https://boing.network/testnet/join) | `https://testnet-rpc.boing.network/` |
 | **Mainnet** | To be published at mainnet launch | To be published |
 
-**Testnet bootnode (current):** `/ip4/169.155.48.188/tcp/4001` (Fly.io `boing-testnet-1`; see [TESTNET.md](TESTNET.md) §6 and `website/src/config/testnet.ts`). Override via env `PUBLIC_BOOTNODES` when building the website.
+**Testnet bootnode (current):** none — peer joining is paused, so `meta.official_bootnodes` is an empty array (see `website/src/config/testnet.ts` and `DEFAULT_BOOTNODES` in `website/functions/api/networks.js`). The former `/ip4/169.155.48.188/tcp/4001` (Fly.io `boing-testnet-1`) stopped answering on 2026-12-04. Override via env `PUBLIC_BOOTNODES` when a new bootnode is published. Note: the `node_command_template` rows in D1 `network_listings` still carry the old address until a new listings migration is applied.
 
 **Testnet public RPC:** `https://testnet-rpc.boing.network/` — used for the faucet (`boing_faucetRequest`) and read-only queries (`boing_chainHeight`, `boing_getBlockByHeight`, etc.). Override via env `PUBLIC_TESTNET_RPC_URL`.
 

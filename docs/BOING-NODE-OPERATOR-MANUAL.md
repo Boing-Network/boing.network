@@ -25,11 +25,13 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 |---|---|
 | Chain id | **6913** (`0x1b01`) |
 | Public RPC | `https://testnet-rpc.boing.network/` |
-| Bootnode | `/ip4/169.155.48.188/tcp/4001` (the only official one) |
+| Bootnode | **None right now.** Peer joining is paused; the new address will be published on [boing.network/bootnodes](https://boing.network/bootnodes). The old `<bootnode-multiaddr>` is retired. |
 | Node release | **`testnet-v0.1.24`** or newer |
 | Explorer | [boing.observer](https://boing.observer) |
 | Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours |
 | Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
+
+> **Peer joining is paused (December 2026).** The hosted validator moved off Fly.io to a server that accepts no inbound peers, so there is no public bootnode and a new node can't sync the public testnet yet. Commands in this manual show `<bootnode-multiaddr>` where the official address goes. The public RPC, faucet, wallet and explorer keep working.
 
 **Current notice.** A testnet bug fix is being redeployed during the week of 30 November 2026. If your node stalls or disagrees with the public RPC this week, check [boing.network/status](https://boing.network/status) and the Discord announcements, then update to the release named there.
 
@@ -104,7 +106,7 @@ export BOING_CHAIN_ID=6913 BOING_VALIDATOR_SET=open \
 ./boing-node \
   --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --bootnodes <bootnode-multiaddr> \
   --rpc-port 8545
 ```
 
@@ -115,7 +117,7 @@ docker run -d --name boing-node --restart unless-stopped \
   -p 4001:4001 -p 127.0.0.1:8545:8545 -v boing-data:/data \
   -e BOING_CHAIN_ID=6913 -e BOING_VALIDATOR_SET=open \
   -e BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 -e BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640 \
-  -e BOING_BOOTNODES=/ip4/169.155.48.188/tcp/4001 \
+  -e BOING_BOOTNODES=<bootnode-multiaddr> \
   boing-node
 ```
 
@@ -154,7 +156,7 @@ Environment=BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
 Environment=RUST_LOG=info
 ExecStart=/opt/boing/boing-node --data-dir /opt/boing/boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 --rpc-port 8545
+  --bootnodes <bootnode-multiaddr> --rpc-port 8545
 Restart=always
 RestartSec=5
 
@@ -237,7 +239,7 @@ BOING_VALIDATOR_KEY=<32-byte node key hex>
 set -a; . ./validator.env; set +a
 ./boing-node --validator --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --bootnodes <bootnode-multiaddr> \
   --rpc-port 8545
 ```
 
@@ -287,7 +289,7 @@ boing validator unjail --rpc-url https://testnet-rpc.boing.network/
 | Item | Value |
 |---|---|
 | Network settings | `BOING_CHAIN_ID=6913` `BOING_VALIDATOR_SET=open` `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` `BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640` |
-| Bootnode | `/ip4/169.155.48.188/tcp/4001` |
+| Bootnode | None right now (peer joining paused; see [boing.network/bootnodes](https://boing.network/bootnodes)) |
 | Health | `boing_health` on `http://127.0.0.1:8545` · `GET /live` |
 | Validator bond | 100 BOING · epoch every 100 blocks · jail above 10% missed · 500-block cooldown |
 | Releases | <https://github.com/Boing-Network/boing.network/releases> |

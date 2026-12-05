@@ -31,7 +31,7 @@ import {
   BOING_TESTNET_CHAIN_ID_DECIMAL,
 } from '@boing-network/boing-sdk';
 
-// Prefer an options object on public RPC so Cloudflare 429s can retry.
+// Prefer an options object on public RPC so rate-limit 429s can retry.
 // Default maxRetries is 0 (no retries) — fine for a local node, not for testnet-rpc.
 const client = createClient({
   baseUrl: 'https://testnet-rpc.boing.network/',
@@ -53,7 +53,7 @@ try {
 
 Config is a URL string or `{ baseUrl, fetch?, timeoutMs?, maxRetries? }` — not `rpcUrl`. A bare URL string keeps `maxRetries: 0`.
 
-**Public RPC note:** `https://testnet-rpc.boing.network/` is fronted by Cloudflare. Expect occasional **HTTP 429** (and faucet **-32016**). Set **`maxRetries: 2–3`** so the client backs off (honors `Retry-After` when present). Use `explainBoingRpcError` / `isRetriableBoingRpcError` for UX.
+**Public RPC note:** `https://testnet-rpc.boing.network/` sits behind a gateway with per-IP rate limits. Expect occasional **HTTP 429** (and faucet **-32016**). Set **`maxRetries: 2–3`** so the client backs off (honors `Retry-After` when present). Use `explainBoingRpcError` / `isRetriableBoingRpcError` for UX.
 
 Use `BOING_TESTNET_CHAIN_ID_DECIMAL` (**6913**) / `BOING_TESTNET_CHAIN_ID_HEX` (`0x1b01`) for local branching, but prefer the live `chain_id` when connected.
 

@@ -29,7 +29,7 @@ flowchart LR
 | 📦 Node packages | Release zips and defaults via `GET https://boing.network/api/networks` ([NETWORKS-API.md](NETWORKS-API.md)) |
 | 🛰️ Join as a validator | Part 1 below: P2P listen + hosted bootnodes + faucet + Bond |
 
-Hosted bootnode: `/ip4/169.155.48.188/tcp/4001` (`boing-testnet-1`). Canonical public RPC hostname is the Worker gateway — **not** a home Cloudflare Tunnel. (`boing-testnet-2` / `/ip4/109.105.220.118/tcp/4001` retired 2026-10-24.)
+**Hosted bootnode: none right now — peer joining is paused.** Since 2026-12-05 the hosted validator, faucet and public RPC run on our own server behind Cloudflare (the RPC gateway is the same `workers/public-rpc-gateway` code, run locally). That server accepts no inbound peers, so new nodes can't sync the public testnet until a bootnode is published again at [boing.network/bootnodes](https://boing.network/bootnodes). Retired: `/ip4/169.155.48.188/tcp/4001` (Fly `boing-testnet-1`, stopped 2026-12-04) and `/ip4/109.105.220.118/tcp/4001` (`boing-testnet-2`, 2026-10-24).
 
 ---
 
@@ -68,7 +68,7 @@ Example (official public testnet bootnode; see [§6](#6-bootnode-list-testnet)):
 
 ```bash
 ./boing-node --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --bootnodes <bootnode-multiaddr> \
   --rpc-port 8545 --data-dir ./boing-data
 ```
 
@@ -102,7 +102,7 @@ Step-by-step guides: [Run a full node](https://docs.boing.network/nodes/run-a-no
    ./boing-node \
      --data-dir ./boing-data \
      --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-     --bootnodes /ip4/169.155.48.188/tcp/4001 \
+     --bootnodes <bootnode-multiaddr> \
      --rpc-port 8545
    ```
 
@@ -175,13 +175,14 @@ Public testnet connectivity (as of **2026-11-24**):
 
 | Bootnode | Multiaddr | Notes |
 |----------|-----------|-------|
-| Primary | `/ip4/169.155.48.188/tcp/4001` | Fly.io `boing-testnet-1` (validator + faucet) |
+| Primary | none (peer joining paused) | The hosted validator on our own server accepts no inbound peers |
+| ~~Former primary~~ | ~~`/ip4/169.155.48.188/tcp/4001`~~ | Fly.io `boing-testnet-1`, **stopped 2026-12-04**. Remove it from your config. |
 | ~~Secondary~~ | ~~`/ip4/109.105.220.118/tcp/4001`~~ | `boing-testnet-2`, **retired 2026-10-24**. Remove it from your config. |
 
 **Operator maintenance:**
 
 1. **Bootnodes:** Keep at least one stable P2P listener on **4001**; update the table when adding another IP.
-2. **Public RPC:** Hosted Fly nodes behind the Cloudflare Worker at **`https://testnet-rpc.boing.network/`** ([FLY-IO.md](FLY-IO.md)). Publish **`BOING_CANONICAL_NATIVE_*`** per [`tools/boing-node-public-testnet.env.example`](../tools/boing-node-public-testnet.env.example).
+2. **Public RPC:** The hosted node on our own server, behind Cloudflare and the local RPC gateway, at **`https://testnet-rpc.boing.network/`**. Publish **`BOING_CANONICAL_NATIVE_*`** per [`tools/boing-node-public-testnet.env.example`](../tools/boing-node-public-testnet.env.example).
 3. **Genesis:** All validators must share genesis so the faucet account holds testnet BOING.
 4. **Docs:** Incentive program — [Part 3](#part-3--incentivized-testnet). Critical path — [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md) §3 (go-live) and [Part 3](#part-3--incentivized-testnet) below.
 
@@ -294,9 +295,9 @@ Paste the three zip hashes into **`website/functions/api/networks.js`** — `BOI
 
 - **boing.network:** apply generated SQL (e.g. **`website/migrations/2026-04-08-network-listings-boing-testnet-v0-1-8.sql`**) on **`boing-network-db`**.
 
-**4. Deploy** — Deploy **boing.network** (Workers / Pages) so **`/api/networks`** matches the release.
+**4. Deploy** — Merge, then rebuild **boing.network** on our server so **`/api/networks`** matches the release (a push alone no longer redeploys the site).
 
-**5. Public RPC (separate)** — Updating listing URLs does **not** upgrade **`https://testnet-rpc.boing.network`**. Deploy the same **`boing-node`** build behind public RPC per [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node).
+**5. Public RPC (separate)** — Updating listing URLs does **not** upgrade **`https://testnet-rpc.boing.network`**. Upgrade the hosted node on our server to the same **`boing-node`** build (the Fly steps in [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node) apply only to the rollback machine).
 
 **Also:** [WEBSITE-AND-DEPLOYMENT.md](WEBSITE-AND-DEPLOYMENT.md), [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md).
 
@@ -374,7 +375,7 @@ CREATE TABLE IF NOT EXISTS portal_dapps (
 CREATE INDEX IF NOT EXISTS idx_portal_dapps_owner ON portal_dapps(owner_account_hex);
 ```
 
-## 2.5 API (Cloudflare Worker)
+## 2.5 API (website Pages Functions, served from our own server)
 
 | Method | Path | Purpose |
 |--------|------|---------|

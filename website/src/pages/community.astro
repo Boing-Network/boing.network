@@ -19,6 +19,17 @@ import Icon from '../components/Icon.astro';
         <li><a href="/resources">Resources</a> — Testnet hub, faucet, docs</li>
         <li><a href="/testnet">Testnet hub</a> — Practice soak; optional sign in / register</li>
       </ul>
+
+      <section class="community-bot" data-reveal>
+        <h2>Boing Bot in Discord</h2>
+        <p>Boing Bot answers slash commands in the Boing Discord server:</p>
+        <ul class="community-commands">
+          <li><code>/passport</code> — your Testnet Passport: tiers, score and progress to the next tier (add <code>private</code> to see it only yourself)</li>
+          <li><code>/leaderboard</code> — top Testnet Passport holders for a track</li>
+          <li><code>/network</code> — testnet status and useful links</li>
+          <li><code>/link</code> — link your Discord to your <a href="/testnet/passport">Testnet Passport</a> (needed for Gold tiers and tier roles)</li>
+        </ul>
+      </section>
     </div>
   </article>
 </Layout>
@@ -32,6 +43,11 @@ import Icon from '../components/Icon.astro';
   .community-links li { margin-bottom: 0.75rem; color: var(--text-secondary); }
   .community-links a { color: var(--accent-teal); font-weight: 500; }
   .community-links a:hover { color: var(--accent-cyan); }
+  .community-bot { margin-top: 2rem; }
+  .community-bot h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
+  .community-bot p { color: var(--text-secondary); margin: 0 0 0.5rem; }
+  .community-commands { padding-left: 1.1rem; margin: 0; color: var(--text-secondary); }
+  .community-commands li { margin-bottom: 0.5rem; }
   .community-title { flex-wrap: wrap; justify-content: center; text-align: center; }
   @media (max-width: 640px) {
     .community-content { padding-bottom: 2rem; }

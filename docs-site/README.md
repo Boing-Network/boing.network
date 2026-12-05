@@ -36,12 +36,16 @@ npm run dev
 
 Build output: `docs-site/dist/`.
 
-## Deploy (Cloudflare Pages)
+## Deploy
+
+Since 2026-12-05, docs.boing.network is a static build served from our own server behind Cloudflare's proxy and a Cloudflare Tunnel. Merging to `main` does **not** update it; rebuild the docs on the server after a merge.
+
+### Former Cloudflare Pages deploy (rollback reference only)
 
 | | |
 |--|--|
-| Project | `boing-docs` |
-| Production | https://docs.boing.network |
+| Project | `boing-docs` (no longer attached to docs.boing.network) |
+| Production | https://docs.boing.network (now served from our own server) |
 | Fallback | https://boing-docs.pages.dev |
 
 ```bash
@@ -57,7 +61,7 @@ Uses the same `CLOUDFLARE_API_TOKEN` as the main website Pages deploy.
 
 Already provisioned when possible:
 
-- Pages custom domain: `docs.boing.network`
-- DNS: CNAME `docs` → `boing-docs.pages.dev` (proxied) on zone `boing.network`
+- Formerly: Pages custom domain `docs.boing.network`, DNS CNAME `docs` → `boing-docs.pages.dev`.
+- Now: `docs` is a proxied CNAME to the Cloudflare Tunnel that reaches our own server.
 
 If SSL shows pending / HTTP 522, wait for certificate validation or re-check the CNAME in the Cloudflare dashboard (**Workers & Pages** → **boing-docs** → **Custom domains**).

@@ -1,6 +1,6 @@
 ---
 title: Bootnodes
-description: The official Boing public testnet bootnode, how to check it, and addresses you should no longer use.
+description: The status of the official Boing public testnet bootnode, and addresses you should no longer use.
 ---
 
 A **bootnode** is a stable peer your node dials first to find the rest of the network. Pass it with
@@ -8,18 +8,20 @@ A **bootnode** is a stable peer your node dials first to find the rest of the ne
 
 ## Official bootnode
 
-| Multiaddr | Host | Status |
-|-----------|------|--------|
-| `/ip4/169.155.48.188/tcp/4001` | Fly.io `boing-testnet-1` | **Live** |
+:::caution[Peer joining is paused]
+There is **no public bootnode right now**. On 2026-12-04 the hosted validator moved off Fly.io to a server
+that does not accept incoming peers, and the old Fly address stopped answering. Until a new bootnode is
+published, a new node can't connect to the public testnet and sync.
 
-```bash
---bootnodes /ip4/169.155.48.188/tcp/4001
-```
+The public RPC (`https://testnet-rpc.boing.network/`), the faucet, Boing Express and Boing Observer keep
+working as normal. We'll publish the new address here, on
+[boing.network/bootnodes](https://boing.network/bootnodes) and in the
+[Discord](https://discord.gg/K3w9nbUw4N) when peering reopens.
+:::
 
-The same list is published as JSON by the website at
-[boing.network/api/networks](https://boing.network/api/networks) (format in
-[NETWORKS-API.md](https://github.com/Boing-Network/boing.network/blob/main/docs/NETWORKS-API.md)) and on
-[boing.network/bootnodes](https://boing.network/bootnodes).
+When a bootnode is published, the same list also appears as JSON at
+[boing.network/api/networks](https://boing.network/api/networks) (`meta.official_bootnodes`, format in
+[NETWORKS-API.md](https://github.com/Boing-Network/boing.network/blob/main/docs/NETWORKS-API.md)).
 
 ## Retired addresses
 
@@ -27,12 +29,13 @@ Remove these from your configuration. Dialing them only adds a failed connection
 
 | Multiaddr | Host | Retired |
 |-----------|------|---------|
-| `/ip4/109.105.220.118/tcp/4001` | `boing-testnet-2` | 2026-10-24 |
+| `/ip4/169.155.48.188/tcp/4001` | Fly.io `boing-testnet-1` | 2026-12-04 (machine stopped) |
+| `/ip4/109.105.220.118/tcp/4001` | Fly.io `boing-testnet-2` | 2026-10-24 |
 
-## Check that you can reach it
+## Check that you can reach a bootnode
 
 ```bash
-nc -vz 169.155.48.188 4001
+nc -vz <bootnode-ip> 4001
 ```
 
 A successful TCP connect means your network allows the connection. From a checkout of the repository,

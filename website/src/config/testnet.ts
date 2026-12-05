@@ -17,21 +17,29 @@ export const TESTNET_RPC_URL =
 /**
  * Official testnet bootnode multiaddrs. Set PUBLIC_BOOTNODES (comma-separated)
  * at build time to override; otherwise this fallback is used.
- * Hosted: Fly `boing-testnet-1` only (`boing-testnet-2` / 109.105.220.118 retired 2026-10-24).
+ * Empty since 2026-12-05: the hosted validator moved off Fly (`boing-testnet-1` / 169.155.48.188 is stopped)
+ * and the new server accepts no inbound peers, so peer joining is paused. Add the new multiaddr here
+ * (and in functions/api/networks.js DEFAULT_BOOTNODES) when a public bootnode is published again.
  */
 export const BOOTNODES: string[] =
   env && env.PUBLIC_BOOTNODES
     ? env.PUBLIC_BOOTNODES.split(',').map((s) => s.trim()).filter(Boolean)
-    : [
-        '/ip4/169.155.48.188/tcp/4001', // Fly validator (boing-testnet-1)
-      ];
+    : [];
 
-/** Comma-joined bootnodes for `--bootnodes` copy-paste. */
-export const BOOTNODES_CSV = BOOTNODES.join(',');
+/** True while no public bootnode is published: pages show PeerJoinPausedNotice instead of an address. */
+export const PEER_JOIN_PAUSED = BOOTNODES.length === 0;
 
-/** Whether the testnet is "live" (we have at least one bootnode and a non-local RPC). */
+/** Bootnodes retired from service; shown so operators can remove them from old configs. */
+export const RETIRED_BOOTNODES = [
+  { addr: '/ip4/169.155.48.188/tcp/4001', note: 'Fly boing-testnet-1, stopped 2026-12-04' },
+  { addr: '/ip4/109.105.220.118/tcp/4001', note: 'Fly boing-testnet-2, retired 2026-10-24' },
+] as const;
+
+/** Comma-joined bootnodes for `--bootnodes` copy-paste (a placeholder while peering is paused). */
+export const BOOTNODES_CSV = BOOTNODES.length > 0 ? BOOTNODES.join(',') : '<bootnode-multiaddr>';
+
+/** Whether the public testnet endpoints are live (a non-local public RPC). Bootnodes are tracked separately. */
 export const isTestnetLive =
-  BOOTNODES.length > 0 &&
   !TESTNET_RPC_URL.includes('127.0.0.1') &&
   !TESTNET_RPC_URL.includes('localhost');
 

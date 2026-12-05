@@ -1,5 +1,5 @@
 {
-  "_howto": "Post an incident by adding an entry at the top of `incidents` and pushing to main (the site redeploys in a few minutes). While status is not \"resolved\", a banner shows on every page and the incident leads /status. Add an update at the top of `updates` each time you post in the incident channel. Times are UTC ISO 8601. See docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §6.",
+  "_howto": "Post an incident by adding an entry at the top of `incidents` merging to main, then rebuilding the website on the server (a push alone no longer redeploys; see docs/WEBSITE-AND-DEPLOYMENT.md). While status is not \"resolved\", a banner shows on every page and the incident leads /status. Add an update at the top of `updates` each time you post in the incident channel. Times are UTC ISO 8601. See docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §6.",
   "_example": {
     "id": "2027-01-20-halt",
     "network": "mainnet",

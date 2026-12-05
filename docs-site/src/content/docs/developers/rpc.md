@@ -9,13 +9,18 @@ description: The public Boing JSON-RPC endpoint, how to discover methods, and th
 |--|--|
 | URL | `https://testnet-rpc.boing.network/` |
 | Transport | HTTPS JSON-RPC `POST /` |
-| Gateway | Cloudflare Worker (`workers/public-rpc-gateway`) → Fly `boing-testnet-1` |
+| Gateway | Cloudflare proxy → the `workers/public-rpc-gateway` code running on our own server → the hosted validator |
 | Batching | Supported (`jsonrpc_batch_max` reported on network info; commonly **32**) |
 | WebSocket | `/ws` with `newHeads` subscribe handshake (see `developer.websocket`) |
 
 ### Public RPC rate limits
 
-Per client IP: **600 reads / min**, **30 heavy reads / min** (`boing_getLogs`, `boing_simulateTransaction`, `boing_simulateContractCall`, `boing_getBlob`, `boing_listTokens`, `boing_qaCheck`), **30 submits / min** (`boing_submitTransaction`), **3 faucet requests / min**. Each call in a batch counts. Over a limit you get HTTP 429 or JSON-RPC `-32016` with a retry hint, so set `maxRetries: 2–3` in the SDK client. Operator and governance methods aren't served on the public hostname. For more throughput, [run your own node](/nodes/run-a-node/).
+Per client IP: **600 reads / min**, **30 heavy reads / min** (`boing_getLogs`, `boing_simulateTransaction`, `boing_simulateContractCall`, `boing_getBlob`, `boing_listTokens`, `boing_qaCheck`), **30 submits / min** (`boing_submitTransaction`), **3 faucet requests / min**. Each call in a batch counts. There is no daily request cap. Over a limit you get HTTP 429 or JSON-RPC `-32016` with a retry hint, so set `maxRetries: 2–3` in the SDK client. Operator and governance methods aren't served on the public hostname. For more throughput, [run your own node](/nodes/run-a-node/).
+
+### Daily backup window
+
+The hosted node pauses for about a minute each day around **09:40 UTC** for a backup. Requests in that window can
+fail; retry after a minute.
 
 ### Finality
 

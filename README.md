@@ -52,7 +52,7 @@ curl -s -X POST http://127.0.0.1:8545/ -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_health","params":[]}'
 ```
 
-**Public testnet RPC:** `https://testnet-rpc.boing.network/` (Cloudflare Worker → Fly `boing-testnet-1`). Do not point that hostname at a home tunnel.
+**Public testnet RPC:** `https://testnet-rpc.boing.network/`. Since 2026-12-05 it is served from our own server: Cloudflare proxy → Cloudflare Tunnel → a local copy of the `workers/public-rpc-gateway` code (same method allow-list and per-IP limits) → the validator. The old Fly `boing-testnet-1` machine is stopped and kept only for rollback.
 
 **TypeScript:** install **`@boing-network/boing-sdk@^0.7.0`** from npm (`npm i @boing-network/boing-sdk`), or build the in-repo package under `boing-sdk/` for monorepo / `file:` consumers. See [boing-sdk/README.md](boing-sdk/README.md). Do **not** install unscoped `boing-sdk` (abandoned/locked on npm).
 
@@ -72,9 +72,7 @@ Ops probes on the same port: **`GET /live`**, **`GET /ready`**, JSON-RPC batch o
 
 **Operator RPC is fail-closed.** Operator-only methods (fee/QA policy, slash appeals, BLS key registration, blob sample offers, admin-only QA votes) are rejected with `-32057` unless the node has `BOING_OPERATOR_RPC_TOKEN` set and the request sends a matching `X-Boing-Operator` header. On mainnet (chain id 6914) the node refuses to start without the token or with `--faucet-enable`. See [docs/ENVIRONMENT-VARIABLES.md](docs/ENVIRONMENT-VARIABLES.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
-Hosted bootnode:
-
-- `/ip4/169.155.48.188/tcp/4001` (`boing-testnet-1`)
+Hosted bootnode: **none right now — peer joining is paused.** The hosted node on our own server accepts no inbound peers, and the old Fly address `/ip4/169.155.48.188/tcp/4001` (`boing-testnet-1`) stopped answering on 2026-12-04. The new address will appear on [boing.network/bootnodes](https://boing.network/bootnodes).
 
 Details: [docs/FLY-IO.md](docs/FLY-IO.md), [docs/NETWORKS-API.md](docs/NETWORKS-API.md).
 
@@ -127,7 +125,7 @@ All project documentation lives in **[docs/](docs/)**. Start at the **[docs inde
 
 ## 🌐 Website & ecosystem
 
-The [boing.network](https://boing.network) website lives in `website/` (Astro → Cloudflare Pages). See `website/README.md` and [docs/WEBSITE-AND-DEPLOYMENT.md](docs/WEBSITE-AND-DEPLOYMENT.md).
+The [boing.network](https://boing.network) website lives in `website/` (Astro + Pages Functions, served from our own server; a merge goes live after a rebuild there). See `website/README.md` and [docs/WEBSITE-AND-DEPLOYMENT.md](docs/WEBSITE-AND-DEPLOYMENT.md).
 
 | App | URL | Description |
 |-----|-----|-------------|

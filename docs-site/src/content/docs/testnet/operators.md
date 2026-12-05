@@ -10,13 +10,15 @@ This page is for operators who serve JSON-RPC to wallets and apps. To run a node
 
 | Piece | Role |
 |-------|------|
-| Fly.io **`boing-testnet-1`** | Validator, bootnode, and RPC origin |
-| Cloudflare Worker **`public-rpc-gateway`** | Public HTTPS entry point at `testnet-rpc.boing.network` |
-| Cloudflare Pages **`boing-network`** | Website and testnet portal |
-| Cloudflare Pages **`boing-docs`** | This documentation site |
+| Our own server | Hosted validator, faucet and RPC origin; the RPC gateway (the `workers/public-rpc-gateway` code, same method allow-list and per-IP limits); the website, testnet portal and its database; this documentation site; Boing Observer and the indexers |
+| Cloudflare | DNS, HTTPS and attack protection in front of all of the above (proxy and Cloudflare Tunnel) |
 
-`boing-testnet-2` was retired on 2026-10-24. The `testnet-rpc.boing.network` hostname always points at the Worker,
-never at a home tunnel.
+Since 2026-12-05 the public testnet no longer runs on Fly.io or Cloudflare Workers/Pages. The Fly machine
+`boing-testnet-1` is stopped and kept only for rollback; `boing-testnet-2` was retired on 2026-10-24. The hosted
+node pauses for about a minute each day around 09:40 UTC for a backup. It accepts no inbound peers, so there is
+no public bootnode right now (see [Bootnodes](/nodes/bootnodes/)).
+
+boing.finance and its API, and the boing.express wallet site, are still hosted on Cloudflare.
 
 ## Checklist for an RPC node
 
@@ -39,7 +41,7 @@ Native DEX pools are not created automatically. Operators deploy them with the s
 | Topic | Document |
 |-------|----------|
 | Operator hub | [TESTNET-RPC-INFRA.md](https://github.com/Boing-Network/boing.network/blob/main/docs/TESTNET-RPC-INFRA.md) |
-| Fly.io hosting and upgrades | [FLY-IO.md](https://github.com/Boing-Network/boing.network/blob/main/docs/FLY-IO.md) |
+| Fly.io hosting (former setup, rollback reference) | [FLY-IO.md](https://github.com/Boing-Network/boing.network/blob/main/docs/FLY-IO.md) |
 | Runbook | [RUNBOOK.md](https://github.com/Boing-Network/boing.network/blob/main/docs/RUNBOOK.md) · [PDF](https://boing.network/pdfs/RUNBOOK.pdf) |
 | All environment variables | [ENVIRONMENT-VARIABLES.md](https://github.com/Boing-Network/boing.network/blob/main/docs/ENVIRONMENT-VARIABLES.md) |
 | Copy-paste commands | [NODE-OPERATOR-COMMANDS.md](https://github.com/Boing-Network/boing.network/blob/main/docs/NODE-OPERATOR-COMMANDS.md) |

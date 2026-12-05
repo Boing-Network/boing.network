@@ -8,6 +8,11 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 Validator registration on the public testnet is **open**: anyone with a synced node and a **100 BOING** bond can
 join. No approval is needed.
 
+<Aside type="caution" title="New validators can't join right now">
+A validator needs a synced node, and peer joining is paused because there is no public bootnode at the moment
+(see [Bootnodes](/nodes/bootnodes/)). Hold off on bonding until a bootnode is published again.
+</Aside>
+
 <Aside type="note">
 Running a testnet node is not incentivized right now, and testnet activity is not a claim on mainnet tokens.
 </Aside>
@@ -52,7 +57,7 @@ Running a testnet node is not incentivized right now, and testnet activity is no
    ./boing-node --validator \
      --data-dir ./boing-data \
      --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-     --bootnodes /ip4/169.155.48.188/tcp/4001 \
+     --bootnodes <bootnode-multiaddr> \
      --rpc-port 8545
    ```
 
