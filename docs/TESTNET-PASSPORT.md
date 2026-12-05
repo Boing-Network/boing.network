@@ -89,6 +89,21 @@ Members not in the guild are retried every 6 h. Roles must be created by an admi
 
 Discord developer portal → OAuth2 → Redirects: `https://boing.network/api/passport/discord/callback`.
 
+**Slash commands (Boing Bot, HTTP interactions).** `POST /api/discord/interactions` answers `/passport [member] [private]`,
+`/leaderboard [track]`, `/network` and `/link`. No gateway connection is needed: Discord calls the endpoint, which verifies
+`X-Signature-Ed25519` with `DISCORD_PUBLIC_KEY` (401 otherwise) and reads D1 only. `/passport` finds the account through
+`discord_links.discord_id`; another member's address is never shown. `/network` calls `boing_getNetworkInfo` with a 2 s timeout.
+
+| Where | Name | Kind |
+|---|---|---|
+| Website (`website/wrangler.toml` vars) | `DISCORD_PUBLIC_KEY` | variable (Developer Portal → General Information → Public Key; not a secret) |
+| Website (optional) | `PUBLIC_SITE_URL`, `BOT_RPC_URL` | variables (defaults `https://boing.network`, public testnet RPC) |
+
+Setup: deploy the website, set Developer Portal → General Information → Interactions Endpoint URL to
+`https://boing.network/api/discord/interactions` (Discord sends a signed PING to check it), then register the commands with
+`DISCORD_CLIENT_ID=… DISCORD_BOT_TOKEN=… node website/scripts/discord-register-commands.mjs` (add `--guild <id>` to test in one
+server instantly; global commands can take up to an hour to appear). `--dry-run` prints the definitions.
+
 ## Later
 
 - GitHub/X links, sybil heuristics (funding graph, faucet-only accounts), reviewer queue for manual quests.
