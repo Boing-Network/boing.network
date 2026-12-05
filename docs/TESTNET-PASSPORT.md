@@ -97,7 +97,7 @@ Discord developer portal → OAuth2 → Redirects: `https://boing.network/api/pa
 | Where | Name | Kind |
 |---|---|---|
 | Website (`website/wrangler.toml` vars) | `DISCORD_PUBLIC_KEY` | variable (Developer Portal → General Information → Public Key; not a secret) |
-| Website (optional) | `PUBLIC_SITE_URL`, `BOT_RPC_URL` | variables (defaults `https://boing.network`, public testnet RPC) |
+| Website (optional) | `PUBLIC_SITE_URL`, `BOT_RPC_URL` / `TESTNET_RPC_URL` | variables (defaults `https://boing.network`, public testnet RPC; the reply always shows the public RPC URL) |
 
 Setup: deploy the website, set Developer Portal → General Information → Interactions Endpoint URL to
 `https://boing.network/api/discord/interactions` (Discord sends a signed PING to check it), then register the commands with

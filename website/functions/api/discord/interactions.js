@@ -11,7 +11,9 @@ import { PASSPORT_RULES, isTrackId } from '../portal/_lib/quests.js';
 import { nextTierProgress } from '../portal/_lib/passportScore.js';
 
 const SITE = (env) => env.PUBLIC_SITE_URL || 'https://boing.network';
-const RPC = (env) => env.BOT_RPC_URL || 'https://testnet-rpc.boing.network/';
+const PUBLIC_RPC = 'https://testnet-rpc.boing.network/';
+// Fetch through the host's internal RPC when set (TESTNET_RPC_URL); always show members the public URL.
+const RPC = (env) => env.BOT_RPC_URL || env.TESTNET_RPC_URL || PUBLIC_RPC;
 const KNOWN = new Set(COMMANDS.map((c) => c.name));
 
 const json = (obj, status = 200) => Response.json(obj, { status });
@@ -66,7 +68,7 @@ async function network(env) {
     });
     if (res.ok) info = (await res.json()).result || null;
   } catch (_) {}
-  return networkEmbed({ site: SITE(env), info, rpcUrl: RPC(env) });
+  return networkEmbed({ site: SITE(env), info, rpcUrl: PUBLIC_RPC });
 }
 
 export async function onRequestPost({ env, request }) {
