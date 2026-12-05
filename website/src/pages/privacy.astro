@@ -53,8 +53,8 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
           The website, its database and our blockchain nodes run on a server that we operate ourselves. All traffic
           reaches that server through Cloudflare, which provides our DNS, HTTPS and protection against attacks. Like
           any web host, Cloudflare and our server receive your IP address and standard request details (such as your
-          browser type and the page requested) in order to serve and protect the site. Our server keeps access logs of
-          these details, including your IP address, to troubleshoot problems and stop abuse.
+          browser type and the page requested) in order to serve and protect the site. Our server keeps request logs,
+          which include your IP address and browser headers, to troubleshoot problems and stop abuse.
         </p>
         <p>
           We use <strong>Cloudflare Web Analytics</strong> on boing.network and docs.boing.network. Cloudflare adds a
@@ -169,6 +169,8 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
           <li>Discord link: until you unlink it or ask us to delete it.</li>
           <li>Faucet hashes: up to 24 hours.</li>
           <li>Portal IP records: deleted within two hours.</li>
+          <li>Server request logs: at most 14 days.</li>
+          <li>Error and security logs, which record an IP address only when a request is blocked or rate-limited: capped in size and overwritten oldest first.</li>
           <li>Backups: we back up our databases on a schedule and keep each backup for up to about four weeks, so deleted information can remain in a backup until it expires.</li>
           <li>Blockchain data: permanently, outside our control.</li>
         </ul>
