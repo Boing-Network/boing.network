@@ -1,3 +1,6 @@
+# Since 2026-12-05 this runs on our own server, not on Cloudflare. A push to main only
+# builds/checks here; the deploy step runs only when started by hand (Actions → Run workflow),
+# as a rollback to the old Cloudflare deployment. Production updates come from a rebuild on the server.
 # Deploy Cloudflare Worker `boing-credibility-indexer` (Testnet Passport stage 2; ticked every 15 min by boing-native-dex-indexer via service binding).
 # Requires repository secret CLOUDFLARE_API_TOKEN (same as Pages deploy).
 name: Deploy credibility-indexer Worker
@@ -39,8 +42,16 @@ jobs:
       - name: Scoring tests
         run: node --test ../../website/scripts/passport-score.test.mjs ../../website/scripts/discord-sync.test.mjs
 
-      - name: Install and deploy
-        run: npm ci && npx wrangler deploy
+      - name: Install
+        run: npm ci
+
+      - name: Bundle check (push)
+        if: github.event_name != 'workflow_dispatch'
+        run: npx wrangler deploy --dry-run
+
+      - name: Deploy (manual rollback only)
+        if: github.event_name == 'workflow_dispatch'
+        run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "10374f367672f4d19db430601db0926b"

@@ -1,4 +1,7 @@
-name: Deploy to Cloudflare Pages
+# Since 2026-12-05 this runs on our own server, not on Cloudflare. A push to main only
+# builds/checks here; the deploy step runs only when started by hand (Actions → Run workflow),
+# as a rollback to the old Cloudflare deployment. Production updates come from a rebuild on the server.
+name: Build website (Cloudflare Pages deploy = manual rollback only)
 
 on:
   push:
@@ -35,7 +38,8 @@ jobs:
           # Set after the first mainnet block (runbook §7, T0): turns on the mainnet beta panel on /status.
           PUBLIC_MAINNET_RPC_URL: ${{ vars.PUBLIC_MAINNET_RPC_URL }}
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy to Cloudflare Pages (manual rollback only)
+        if: github.event_name == 'workflow_dispatch'
         run: |
           cd website
           for i in 1 2 3; do

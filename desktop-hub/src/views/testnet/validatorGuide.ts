@@ -5,13 +5,20 @@
  */
 export const NODE_RELEASE = "testnet-v0.1.24";
 export const NODE_RELEASE_URL = `https://github.com/Boing-Network/boing.network/releases/tag/${NODE_RELEASE}`;
-export const BOOTNODES = ["/ip4/169.155.48.188/tcp/4001"];
+/**
+ * Official bootnodes. Empty since 2026-12-05: the hosted validator moved off Fly (the old
+ * /ip4/169.155.48.188/tcp/4001 no longer answers) and peer joining is paused until a new
+ * public bootnode is published. Add it here and in website/src/config/testnet.ts.
+ */
+export const BOOTNODES: string[] = [];
+/** True while no public bootnode is published. */
+export const PEER_JOIN_PAUSED = BOOTNODES.length === 0;
 export const PUBLIC_RPC = "https://testnet-rpc.boing.network/";
 export const DISCORD_URL = "https://discord.gg/K3w9nbUw4N";
 export const GUIDE_URL = "https://boing.network/testnet/operators/validator";
 export const OPERATOR_MANUAL_URL = "https://boing.network/pdfs/BOING-NODE-OPERATOR-MANUAL.pdf";
 
-const boot = BOOTNODES.join(",");
+const boot = BOOTNODES.length > 0 ? BOOTNODES.join(",") : "<bootnode-multiaddr>";
 
 export const GUIDE = {
   getBinary: `curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/${NODE_RELEASE}/release-linux-x86_64.zip

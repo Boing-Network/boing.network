@@ -1,4 +1,7 @@
-name: Deploy docs.boing.network
+# Since 2026-12-05 this runs on our own server, not on Cloudflare. A push to main only
+# builds/checks here; the deploy step runs only when started by hand (Actions → Run workflow),
+# as a rollback to the old Cloudflare deployment. Production updates come from a rebuild on the server.
+name: Build docs.boing.network (Cloudflare Pages deploy = manual rollback only)
 
 on:
   push:
@@ -31,7 +34,8 @@ jobs:
       - name: Build
         run: cd docs-site && npm run build
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy to Cloudflare Pages (manual rollback only)
+        if: github.event_name == 'workflow_dispatch'
         run: |
           cd docs-site
           for i in 1 2 3; do
