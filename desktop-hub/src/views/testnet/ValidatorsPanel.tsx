@@ -25,7 +25,7 @@ import { openExternal } from "../../lib/openExternal";
 import { shortHex } from "../../lib/format";
 import { previewFirstStep, runSteps, walletErrorText, type TxStep, type WalletAccount } from "../../lib/wallet";
 import type { PortalState } from "./TestnetView";
-import { BOOTNODES, DISCORD_URL, GUIDE, GUIDE_URL, NODE_RELEASE, NODE_RELEASE_URL, OPERATOR_MANUAL_URL } from "./validatorGuide";
+import { BOOTNODES, DISCORD_URL, PEER_JOIN_PAUSED, GUIDE, GUIDE_URL, NODE_RELEASE, NODE_RELEASE_URL, OPERATOR_MANUAL_URL } from "./validatorGuide";
 
 /** Rough fee headroom on top of the bond (about 1 BOING per transaction on testnet). */
 const FEE_HEADROOM = 2n * 10n ** 18n;
@@ -510,8 +510,11 @@ export function ValidatorsPanel({
             <CodeBlock code={GUIDE.getDocker} />
           </li>
           <li>
-            <strong>Sync from the bootnodes</strong> ({BOOTNODES.join(", ")}) and wait until your height matches the
-            network.
+            <strong>Sync from the bootnodes</strong>{" "}
+            {PEER_JOIN_PAUSED
+              ? "(none published right now: joining as a peer is paused, so a new node can't sync the public testnet yet; watch boing.network/bootnodes)"
+              : `(${BOOTNODES.join(", ")})`}{" "}
+            and wait until your height matches the network.
             <CodeBlock code={GUIDE.syncBinary} />
             <CodeBlock code={GUIDE.syncDocker} />
           </li>

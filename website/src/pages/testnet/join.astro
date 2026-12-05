@@ -4,11 +4,13 @@ import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
 import CopyButton from '../../components/CopyButton.astro';
 import CodeBlock from '../../components/CodeBlock.astro';
+import PeerJoinPausedNotice from '../../components/PeerJoinPausedNotice.astro';
 import {
   TESTNET_RPC_URL,
   BOOTNODES,
   BOOTNODES_CSV,
   isTestnetLive,
+  PEER_JOIN_PAUSED,
   TESTNET_CHAIN_ID,
   TESTNET_NODE_RELEASE,
   RECOMMENDED_WALLET_VERSION,
@@ -95,7 +97,9 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
           <div class="glance-item">
             <dt>Bootnode</dt>
             <dd>
-              {BOOTNODES.map((bn) => (
+              {PEER_JOIN_PAUSED ? (
+                <span>Paused for now (<a href="/bootnodes">details</a>)</span>
+              ) : BOOTNODES.map((bn) => (
                 <div class="copy-wrapper rpc-copy" data-copy-value={bn}>
                   <code class="rpc-url-display">{bn}</code>
                   <CopyButton label="Copy" copiedLabel="Copied!" />
@@ -122,6 +126,7 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
       <p class="muted">
         Boing is proof of stake with HotStuff BFT, so there is nothing to mine. A node checks every block and can serve your own RPC.
       </p>
+      <PeerJoinPausedNotice />
       <a class="manual-cta" href={MANUAL_PDF} target="_blank" rel="noopener">
         <Icon name="pdf" size={22} />
         <span><strong>Node Operator Manual (PDF)</strong> · install, systemd, upgrades, validator setup and troubleshooting</span>

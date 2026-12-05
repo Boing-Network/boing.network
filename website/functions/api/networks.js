@@ -91,8 +91,12 @@ function maybeUpgradeStaleOfficialBoingZipUrl(url) {
   return { url: next, sha256: pinned };
 }
 
-/** Default bootnodes (keep in sync with website/src/config/testnet.ts fallbacks). */
-const DEFAULT_BOOTNODES = ['/ip4/169.155.48.188/tcp/4001'];
+/**
+ * Default bootnodes (keep in sync with website/src/config/testnet.ts fallbacks).
+ * Empty since 2026-12-05: peer joining is paused until a new public bootnode is published
+ * (the Fly address 169.155.48.188 is stopped).
+ */
+const DEFAULT_BOOTNODES = [];
 
 const DEVNET_BASE = {
   rpc_url: 'https://testnet-rpc.boing.network/',

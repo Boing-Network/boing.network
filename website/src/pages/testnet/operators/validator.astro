@@ -3,6 +3,7 @@ import Layout from '../../../layouts/Layout.astro';
 import IncentivizedTestnetNotice from '../../../components/IncentivizedTestnetNotice.astro';
 import CodeBlock from '../../../components/CodeBlock.astro';
 import HubNav from '../../../components/HubNav.astro';
+import PeerJoinPausedNotice from '../../../components/PeerJoinPausedNotice.astro';
 import {
   BOOTNODES,
   BOOTNODES_CSV,
@@ -80,6 +81,7 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \\
     <div class="hub-page-main">
     <HubNav hub="operator" current="validator" />
     <IncentivizedTestnetNotice />
+    <PeerJoinPausedNotice />
     <section class="section fade-in-up">
       <h1>Run a testnet validator</h1>
       <p class="lead">
@@ -138,8 +140,12 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \\
 
     <section class="section" id="sync">
       <h2>5. Sync from the testnet bootnodes</h2>
-      <p>Official bootnodes (see <a href="/bootnodes">Bootnodes</a>):</p>
-      <CodeBlock code={BOOTNODES.join('\n')} label="Official bootnode list" />
+      {BOOTNODES.length > 0 && (
+        <>
+          <p>Official bootnodes (see <a href="/bootnodes">Bootnodes</a>):</p>
+          <CodeBlock code={BOOTNODES.join('\n')} label="Official bootnode list" />
+        </>
+      )}
       <p><strong>Binary:</strong></p>
       <CodeBlock code={syncBinary} label="Sync with the binary" />
       <p><strong>Docker:</strong></p>

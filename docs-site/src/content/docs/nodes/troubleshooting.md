@@ -21,7 +21,7 @@ your node.
 
 **What to do:**
 
-1. Make sure your configuration only lists the [current bootnode](/nodes/bootnodes/).
+1. Make sure your configuration only lists the [current bootnode](/nodes/bootnodes/) (none is published right now).
 2. Restart your node. Current builds log `block_sync_not_found` or `block_sync_request_failed` (at most every
    30 seconds) when a peer can't serve a block, so you can see what is happening.
 3. If you still see `block_sync_not_found` for low heights, report it in [Discord](https://discord.gg/K3w9nbUw4N).
@@ -60,7 +60,7 @@ need to change them.
 
 ## No peers
 
-- Check that you can reach the bootnode: `nc -vz 169.155.48.188 4001`.
+- Check that you can reach the bootnode: `nc -vz <bootnode-ip> 4001`. There is no public bootnode at the moment (peer joining is paused, see [Bootnodes](/nodes/bootnodes/)), so a new node can't sync the public testnet until one is published.
 - Check that `--p2p-listen /ip4/0.0.0.0/tcp/4001` is set. Without it, P2P is off.
 - Open inbound TCP 4001 in your firewall and on your router or cloud security group so other nodes can dial you.
 - Remove [retired bootnodes](/nodes/bootnodes/#retired-addresses) from your configuration.

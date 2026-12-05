@@ -1,17 +1,17 @@
 # boing.network Website
 
 > 👋 **Everyday users:** the site is [boing.network](https://boing.network) — faucet, testnet portal, docs, PDFs.  
-> 🛠️ **Developers:** Astro → Cloudflare Pages. Content mapping: [docs/WEBSITE-AND-DEPLOYMENT.md](../docs/WEBSITE-AND-DEPLOYMENT.md).  
+> 🛠️ **Developers:** Astro static site + Pages Functions, served from our own server (since 2026-12-05). Content mapping: [docs/WEBSITE-AND-DEPLOYMENT.md](../docs/WEBSITE-AND-DEPLOYMENT.md).  
 > 🛰️ **Operators:** `npm run build:pdfs` regenerates `/pdfs/*.pdf` from `docs/*.md` (including Mermaid).
 
-Static site for [boing.network](https://boing.network) — built with Astro, deployed to Cloudflare Pages.
+Static site for [boing.network](https://boing.network) — built with Astro. Since 2026-12-05 it runs on our own server behind Cloudflare's proxy and a Cloudflare Tunnel: the static build plus `functions/` (compiled with `wrangler pages functions build`) run in a local workerd host with a local SQLite copy of `boing-network-db`.
 
 ```mermaid
 flowchart LR
   MD[docs/*.md] --> PDF[npm run build:pdfs]
   PDF --> Public[public/pdfs]
-  Astro[website/src] --> Pages[Cloudflare Pages]
-  Public --> Pages
+  Astro[website/src] --> Host[Own server: static + workerd Functions]
+  Public --> Host
 ```
 
 ## Setup
@@ -29,9 +29,15 @@ npm run build
 
 Output: `dist/`
 
-## Deploy to Cloudflare Pages
+## Deploy
 
-**From this repo (recommended):** Pushes to `main` trigger a GitHub Action that builds and deploys. You only need one secret in the repo: **Settings → Secrets and variables → Actions → `CLOUDFLARE_API_TOKEN`**. The workflow uses a fixed account ID.
+**Current:** merge to `main`, then rebuild the website on the server (the server's own README has the rebuild and rollback steps). A push alone does **not** update boing.network any more.
+
+### Former Cloudflare Pages deploy (rollback reference only)
+
+The GitHub Action below still deploys to the old `boing-network` Pages project, which is no longer attached to boing.network. Don't send users to `boing-network.pages.dev`: its Functions write the old cloud D1 copy.
+
+**From this repo:** Pushes to `main` trigger a GitHub Action that builds and deploys. You only need one secret in the repo: **Settings → Secrets and variables → Actions → `CLOUDFLARE_API_TOKEN`**. The workflow uses a fixed account ID.
 
 **Local deploy (if you need to deploy without pushing):**
 

@@ -124,7 +124,7 @@ Every `BOING_*` variable, its default and the default ports are listed in [ENVIR
 - Set **`BOING_OPERATOR_RPC_TOKEN`**. Without it, operator-only methods (`boing_operatorApplyFeePolicy`, `boing_operatorApplyQaPolicy`, `boing_submitSlashAppeal`, `boing_resolveSlashAppeal`, `boing_registerBlsDualKey`, `boing_putBlobSampleOffer`, and `boing_qaPoolVote` unless the QA pool has public membership) are rejected with `-32057` (fail-closed). Existing deployments that relied on the old open behavior must now set the token and send `X-Boing-Operator`.
 - Keep the rate profile at `mainnet` (default); never use `--dev-rate-limits` on public RPC.
 - Never pass `--faucet-enable` on mainnet; the faucet key is public. **Enforced:** when `BOING_CHAIN_ID=6914` (mainnet) the node exits at startup if `BOING_OPERATOR_RPC_TOKEN` is unset/blank, or if `--faucet-enable` is passed (also checked against the installed network history's chain id). Testnet (6913), devnets and unset chain ids do not refuse to start without the token and may enable the faucet, but operator-only methods are still rejected (fail-closed, `-32057`) until the token is set, so set it on any node where you need them.
-- Keep `BOING_VALIDATOR_KEY` in a secret store (Fly secrets), not in `fly.toml` or shell history.
+- Keep `BOING_VALIDATOR_KEY` in a secret store (an env file readable only by the node's user, or Fly secrets on Fly), not in config files or shell history.
 - Public RPC: the node's HTTP rate limit is one global bucket, so per-IP limits, a method allow-list and origin lock-down belong at the edge. The rules are config-as-code in `ops/cloudflare/public-rpc/`: `node scripts/public-rpc-edge.mjs check` (drift check), `node scripts/public-rpc-edge.mjs apply` (dry run), `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... node scripts/public-rpc-edge.mjs apply --apply` (applies; `--remove --apply` rolls back). The zone rate-limit rules depend on the Cloudflare plan (`zone_rules.plan` in `policy.json`, default **free**: one rule, 100 requests / 10 s per IP on path `/`, block; or `--plan pro|business|enterprise`); per-method-class limits live in the gateway Worker. After upgrading the plan, change `zone_rules.plan` and re-run generate + apply. Numbers, rationale and rollout order: [PUBLIC-RPC-WAF-GUIDANCE.md](PUBLIC-RPC-WAF-GUIDANCE.md#2a-implemented-edge-policy-config-as-code).
 
 ### Storage-tree v2 activation (testnet only for now)
@@ -376,9 +376,11 @@ The **faucet** is an RPC method (`boing_faucetRequest`) on a node started with `
 
 ### 8.3 Public RPC edge (`testnet-rpc.boing.network`)
 
-**Canonical path:** Cloudflare Worker [`workers/public-rpc-gateway`](../workers/public-rpc-gateway/) → Fly **`boing-testnet-1` only** ([FLY-IO.md](FLY-IO.md)). DNS must CNAME to the Worker — **not** a home `*.cfargotunnel.com` origin. `boing-testnet-2` was retired 2026-10-24.
+**Canonical path (since 2026-12-05):** Cloudflare proxy → Cloudflare Tunnel → our own server, where Caddy hands requests to a local Node build of [`workers/public-rpc-gateway`](../workers/public-rpc-gateway/) (same method allow-list, 8 MiB body cap and per-IP limits, counters in memory) → the hosted node. There is no Workers daily request cap on this path. The former path (Worker → Fly `boing-testnet-1`) is kept only as a rollback: the Fly machine is stopped. `boing-testnet-2` was retired 2026-10-24. The node pauses for about a minute daily around 09:40 UTC for a backup.
 
-- **HTTP 530 / body `error code: 1033`** — Usually means the hostname still points at a **dead Tunnel**, or Cloudflare cannot reach the configured origin. Confirm `GET /__gateway/health` (Worker backends) and `GET https://boing-testnet-1.fly.dev/live`. This is **not** a JSON-RPC/SDK bug. Point clients at Fly-direct or fix DNS/Worker routing.
+> Server-side layout, restart and rebuild steps live in the server's own README, not in this public repo.
+
+- **HTTP 530 / body `error code: 1033`** — Usually means the hostname still points at a **dead Tunnel**, or Cloudflare cannot reach the configured origin. Check that the tunnel service and the gateway on our server are running, and `GET /__gateway/health`. This is **not** a JSON-RPC/SDK bug.
 - **HTTP 403 + `cf-mitigated: challenge`** — Bot Fight Mode on the zone; keep it off (or skipped) for `testnet-rpc.boing.network` ([TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md)).
 - **Oversized block JSON** — Use `include_code: false` on `boing_getBlockByHeight` / `ByHash`; gateway response bodies are capped (~6 MiB). Raw blobs: [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md).
 
@@ -434,9 +436,9 @@ Short, checkable lists. Longer activation design: [STORAGE-TREE-V2-ACTIVATION.md
 
 **Scheduled next gates (tip may lag):** equivocation / jump-strict @ **1600**; QA canonical (+ public Unsure pool) @ **1700** — see [FEATURES.md](FEATURES.md) and [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md).
 
-### 9.2 Public RPC gateway (`boing-public-rpc-gateway` Worker)
+### 9.2 Public RPC gateway (`workers/public-rpc-gateway` code)
 
-Since 2026-10-28 the Worker runs with `EDGE_POLICY_MODE = "enforce"`: refused requests get a JSON-RPC error and `X-Boing-Edge-Policy: denied:<reason>`.
+Since 2026-12-05 this code runs on our own server rather than as the `boing-public-rpc-gateway` Worker; refused requests are logged by the gateway there (the Workers Logs / `wrangler tail` steps below apply only to the rollback Worker). Since 2026-10-28 the gateway runs with `EDGE_POLICY_MODE = "enforce"`: refused requests get a JSON-RPC error and `X-Boing-Edge-Policy: denied:<reason>`.
 
 - Workers Logs: search for `edge_policy`. Live tail: `npx wrangler tail boing-public-rpc-gateway --format json`.
 - Legitimate wallets, finance, and observer must not appear as denials; if they do, roll back first.
@@ -444,7 +446,9 @@ Since 2026-10-28 the Worker runs with `EDGE_POLICY_MODE = "enforce"`: refused re
 
 ### 9.3 Cloudflare Free plan limits (edge)
 
-The edge is built for the **Free** plan. Worker requests **100k/day**, CPU **10 ms**, Logs **200k events / 3 days**, zone rate-limit **1 rule**. Fine-grained limits live in Worker rate-limit bindings.
+> Since 2026-12-05 the RPC gateway no longer runs as a Worker, so the Worker request and CPU limits below no longer apply to public RPC. They still apply to anything left on Workers (boing.finance's API) and to the rollback Worker.
+
+The edge was built for the **Free** plan. Worker requests **100k/day**, CPU **10 ms**, Logs **200k events / 3 days**, zone rate-limit **1 rule**. Fine-grained limits live in Worker rate-limit bindings.
 
 **If you upgrade the plan:** set `zone_rules.plan` in `ops/cloudflare/public-rpc/policy.json`, then `node scripts/public-rpc-edge.mjs generate` → `check` → dry-run → `apply`. Paid profiles start in **log** action. Details: [PUBLIC-RPC-WAF-GUIDANCE.md](PUBLIC-RPC-WAF-GUIDANCE.md).
 

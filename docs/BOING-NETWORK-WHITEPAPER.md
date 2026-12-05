@@ -65,8 +65,8 @@ True QA is last because it is a product of the others working; it is not allowed
 | Public testnet chain id | **6913** (`0x1b01`) — *Boing Testnet* |
 | Planned mainnet chain id | **6914** (`0x1b02`) — **not live** |
 | Public RPC | `https://testnet-rpc.boing.network/` |
-| Hosted public node | Fly **`boing-testnet-1` only** (`boing-testnet-2` retired **2026-10-24**) |
-| Bootnode | `/ip4/169.155.48.188/tcp/4001` |
+| Hosted public node | One hosted validator on our own server since **2026-12-05** (Fly `boing-testnet-1` stopped, kept for rollback; `boing-testnet-2` retired **2026-10-24**) |
+| Bootnode | None right now: peer joining is paused (old Fly address `/ip4/169.155.48.188/tcp/4001` retired 2026-12-04) |
 | Node | Rust `boing-node` |
 | Hashing | BLAKE3 (32-byte digests) |
 | Signatures / accounts | Ed25519; 32-byte pubkey = `AccountId` (`0x` + 64 hex) |
@@ -122,7 +122,7 @@ Deterministic stack machine (`boing-execution`). Opcode families include arithme
 |------|--------|
 | Chain | **6913** / Boing Testnet |
 | Tip (probe) | **1523** |
-| Public RPC | Cloudflare Worker gateway → Fly `boing-testnet-1` |
+| Public RPC | Rate-limited gateway on our own server, behind Cloudflare |
 | Recommended SDK | `@boing-network/boing-sdk@^0.6.0` |
 | Recommended wallet | Boing Express **0.1.26** (min advisory **0.1.18**) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |

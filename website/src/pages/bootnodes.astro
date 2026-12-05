@@ -3,10 +3,13 @@ import Layout from '../layouts/Layout.astro';
 import Icon from '../components/Icon.astro';
 import CopyButton from '../components/CopyButton.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import PeerJoinPausedNotice from '../components/PeerJoinPausedNotice.astro';
 import {
   BOOTNODES,
   BOOTNODES_CSV,
   isTestnetLive,
+  PEER_JOIN_PAUSED,
+  RETIRED_BOOTNODES,
   TESTNET_RPC_URL,
   TESTNET_CHAIN_ID,
   TESTNET_NODE_RELEASE,
@@ -24,7 +27,7 @@ export BOING_CHAIN_ID=${TESTNET_CHAIN_ID} BOING_VALIDATOR_SET=open \\
 
 <Layout
   title="Bootnodes"
-  description="How to use the official Boing Network testnet bootnode to join chain 6913."
+  description="What a bootnode is, the status of the official Boing Network testnet bootnode, and addresses you should no longer use."
 >
   <article class="page-wrap-full">
     <header class="page-hero-full">
@@ -42,20 +45,17 @@ export BOING_CHAIN_ID=${TESTNET_CHAIN_ID} BOING_VALIDATOR_SET=open \\
       <h2>In plain language</h2>
       <ol>
         <li>You start <code>boing-node</code> with <code>--p2p-listen</code> so other nodes can talk to you.</li>
-        <li>You pass <code>--bootnodes</code> with the official address below.</li>
+        <li>You pass <code>--bootnodes</code> with the official address below (when one is published).</li>
         <li>Your node connects, learns other peers, and syncs blocks for chain <strong>{TESTNET_CHAIN_ID}</strong>.</li>
       </ol>
       <p>Public JSON-RPC for apps stays at <code>{TESTNET_RPC_URL}</code> — you do not need to expose RPC to join as a peer.</p>
     </section>
 
     <section class="section" id="official" data-reveal>
-      <h2>Official bootnode (live)</h2>
-      {isTestnetLive && BOOTNODES.length > 0 ? (
+      <h2>Official bootnode</h2>
+      <PeerJoinPausedNotice />
+      {isTestnetLive && BOOTNODES.length > 0 && (
         <>
-          <p>
-            Hosted on Fly <code>boing-testnet-1</code> only. The former companion
-            <code>/ip4/109.105.220.118/tcp/4001</code> (<code>boing-testnet-2</code>) was <strong>retired 2026-10-24</strong> — do not dial it.
-          </p>
           {BOOTNODES.map((bn) => (
             <div class="copy-wrapper rpc-copy" data-copy-value={bn}>
               <code class="rpc-url-display">{bn}</code>
@@ -69,14 +69,17 @@ export BOING_CHAIN_ID=${TESTNET_CHAIN_ID} BOING_VALIDATOR_SET=open \\
             Use release <strong>{TESTNET_NODE_RELEASE}</strong> or newer.
           </p>
         </>
-      ) : (
-        <p>Bootnode multiaddrs will appear here when the public testnet endpoints are configured.</p>
       )}
+      <h3 id="retired">Retired addresses</h3>
+      <p>Remove these from your configuration; nothing answers on them any more.</p>
+      <ul>
+        {RETIRED_BOOTNODES.map((r) => (<li><code>{r.addr}</code> · {r.note}</li>))}
+      </ul>
     </section>
 
     <section class="section" data-reveal>
       <h2>Copy-paste: join as a peer</h2>
-      {isTestnetLive ? (
+      {isTestnetLive && !PEER_JOIN_PAUSED ? (
         <>
           <p>After you download or build <code>boing-node</code> (see <a href="/testnet/join#run-a-node">Join Testnet</a>):</p>
           <CodeBlock code={joinPeer} label="Join the public testnet" />
@@ -87,7 +90,7 @@ export BOING_CHAIN_ID=${TESTNET_CHAIN_ID} BOING_VALIDATOR_SET=open \\
           </p>
         </>
       ) : (
-        <p>When public bootnodes are published, a copy-paste command will appear here.</p>
+        <p>When a public bootnode is published again, a copy-paste command will appear here. Until then you can practise locally (below) or use the public RPC at <code>{TESTNET_RPC_URL}</code>.</p>
       )}
     </section>
 

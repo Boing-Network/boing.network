@@ -24,8 +24,8 @@ A technical companion to the plain-language [BOING-NETWORK-ESSENTIALS.md](BOING-
 | Public testnet chain id | **6913** (`0x1b01`) — *Boing Testnet* |
 | Planned mainnet chain id | **6914** (`0x1b02`) — not live |
 | Public RPC | `https://testnet-rpc.boing.network/` |
-| Hosted node | Fly **`boing-testnet-1` only** (`boing-testnet-2` retired **2026-10-24**) |
-| Bootnode | `/ip4/169.155.48.188/tcp/4001` — [FLY-IO.md](FLY-IO.md) |
+| Hosted node | One hosted validator on our own server since **2026-12-05** (Fly `boing-testnet-1` stopped, kept for rollback; `boing-testnet-2` retired **2026-10-24**) |
+| Bootnode | None right now: peer joining is paused (old Fly address `/ip4/169.155.48.188/tcp/4001` retired 2026-12-04) |
 | Language / node | Rust `boing-node` |
 | Hashing | **BLAKE3** (32-byte digests) |
 | Signatures | **Ed25519** (64-byte sig; 32-byte pubkey = `AccountId`) |
@@ -198,12 +198,12 @@ Integration entry: [BOING-DAPP-INTEGRATION.md](BOING-DAPP-INTEGRATION.md). Walle
 
 ---
 
-## 11. Operations (Fly and public RPC)
+## 11. Operations (hosted node and public RPC)
 
 | Item | Detail |
 |------|--------|
-| Hosted validator/RPC | Fly app **`boing-testnet-1`** — [FLY-IO.md](FLY-IO.md) |
-| Public hostname | Cloudflare Worker `workers/public-rpc-gateway` → Fly; **do not** point `testnet-rpc.boing.network` at a home tunnel |
+| Hosted validator/RPC | Our own server since 2026-12-05; the Fly app `boing-testnet-1` is stopped and kept for rollback ([FLY-IO.md](FLY-IO.md)) |
+| Public hostname | Cloudflare proxy → Cloudflare Tunnel → the `workers/public-rpc-gateway` code running on our own server (same allow-list and per-IP limits, no daily request cap) → the node |
 | Chain env on public node | `BOING_CHAIN_ID=6913`, `BOING_CHAIN_NAME=Boing Testnet` — templates under `tools/boing-node-public-testnet.*` |
 | Operator auth | Required for operator methods; **mainnet 6914** refuses start without token and refuses `--faucet-enable` |
 | Day-2 ops | [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md), [RUNBOOK.md](RUNBOOK.md), [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md) |

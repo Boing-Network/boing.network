@@ -5,9 +5,10 @@
 > 🛰️ **Operators:** treat the sections below as the working spec for this topic.
 
 
-> **Domain:** boing.network  
-> **Hosting:** Cloudflare Pages  
-> **Backend:** Cloudflare Workers + D1 + R2 + KV
+> **Domain:** boing.network (plus docs.boing.network)  
+> **Hosting (since 2026-12-05):** our own server, reached through Cloudflare's proxy and a Cloudflare Tunnel. The site's Pages Functions run in a local workerd (Miniflare) host with a local SQLite copy of `boing-network-db`, which is now the source of truth.  
+> **Still on Cloudflare:** DNS, HTTPS/proxy and the tunnel; boing.finance and its API; boing.express.  
+> **Going live:** merging to `main` does **not** update boing.network or docs.boing.network any more. A change goes live when the site is rebuilt on the server. Part 2 below describes the former Cloudflare Pages setup, kept for reference and rollback only.
 
 ---
 
@@ -80,8 +81,8 @@ boing.network/
 
 - **Framework:** Astro (static-first, Markdown/MDX, Cloudflare adapter)
 - **Styling:** Tailwind CSS or minimal custom CSS
-- **Deployment:** Cloudflare Pages (GitHub → auto deploy)
-- **API:** Cloudflare Workers (optional) for `/api/*` routes
+- **Deployment:** rebuilt on our own server after a merge (formerly Cloudflare Pages auto deploy from GitHub)
+- **API:** Pages Functions under `website/functions/` for `/api/*`, run by a local workerd host
 - **Future:** D1 for block explorer, KV for caching
 
 ### SEO & meta
@@ -96,7 +97,9 @@ boing.network/
 
 ---
 
-## Part 2: Cloudflare setup and deployment
+## Part 2: Cloudflare setup and deployment (former hosting, rollback reference)
+
+> ⚠️ boing.network and docs.boing.network no longer deploy to Cloudflare Pages. The `deploy-pages.yml` and `deploy-docs-pages.yml` workflows only update the old `*.pages.dev` projects, which are not on the public domains. Do not use `boing-network.pages.dev`: its Functions still write the old cloud D1 copy. These steps are kept for disaster recovery.
 
 ### Overview
 
@@ -168,7 +171,7 @@ Add bindings to `wrangler.toml`. Typical uses: RPC response cache, rate-limit co
    - **Root directory:** (leave blank or `/`)
 4. Add environment variables:
    - `PUBLIC_TESTNET_RPC_URL`: `https://testnet-rpc.boing.network/`
-   - `PUBLIC_BOOTNODES`: `/ip4/169.155.48.188/tcp/4001` (hosted `boing-testnet-1` only; comma-separate only if you publish extra community bootnodes)
+   - `PUBLIC_BOOTNODES`: unset while peer joining is paused (the old `/ip4/169.155.48.188/tcp/4001` is dead); set it to the new multiaddr(s), comma-separated, when a bootnode is published
 
 **Wrangler deploy:**
 

@@ -1,6 +1,7 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
 import IncentivizedTestnetNotice from '../../../components/IncentivizedTestnetNotice.astro';
+import PeerJoinPausedNotice from '../../../components/PeerJoinPausedNotice.astro';
 import HubNav from '../../../components/HubNav.astro';
 import '../../../styles/hub-common.css';
 ---
@@ -14,12 +15,13 @@ import '../../../styles/hub-common.css';
     <div class="hub-page-main">
     <HubNav hub="operator" current="index" />
     <IncentivizedTestnetNotice />
+    <PeerJoinPausedNotice />
     <div class="hub-hero fade-in-up">
       <h1>Operator Hub</h1>
       <p class="lead">
         Run a <strong>peer node</strong> or <strong>validator</strong> on public testnet <strong>6913</strong>.
         This hub is for <strong>node operators</strong> only.
-        Day-to-day public RPC still rides a <strong>single hosted validator</strong> (<code>boing-testnet-1</code>) — peering helps soak multi-node paths.
+        Day-to-day public RPC still rides a <strong>single hosted validator</strong> on a server we run ourselves — peering helps soak multi-node paths.
         Running a testnet node is <strong>not incentivized</strong> today (not a mainnet claim).
         Start at <a href="/testnet/join#run-a-node">Join → run a node</a>, then the <a href="/testnet/operators/validator">validator guide</a>.
         Framing: <a href="/pdfs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf" target="_blank" rel="noopener">Tokenomics &amp; testnet (PDF)</a>.
