@@ -3,10 +3,11 @@ import Layout from '../layouts/Layout.astro';
 
 /*
  * Privacy policy for boing.network. Every statement here describes what the code in this repo does
- * (website/, website/functions/, workers/public-rpc-gateway/, workers/credibility-indexer/).
+ * (website/, website/functions/, workers/public-rpc-gateway/, workers/credibility-indexer/) and how they are hosted.
+ * Hosting (since December 2026): our own server behind Cloudflare's proxy and Cloudflare Tunnel, not Cloudflare Pages/Workers or Fly.io.
  * If you change what is collected, stored or shared, update this page in the same PR and bump LAST_UPDATED.
  */
-const LAST_UPDATED = '1 December 2026';
+const LAST_UPDATED = '5 December 2026';
 const CONTACT_EMAIL = 'nico.builds@boing.network';
 ---
 
@@ -49,8 +50,11 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
       <section class="section">
         <h2>1. Browsing the website</h2>
         <p>
-          The website is hosted on Cloudflare. Like any web host, Cloudflare receives your IP address and standard
-          request details (such as your browser type and the page requested) in order to serve and protect the site.
+          The website, its database and our blockchain nodes run on a server that we operate ourselves. All traffic
+          reaches that server through Cloudflare, which provides our DNS, HTTPS and protection against attacks. Like
+          any web host, Cloudflare and our server receive your IP address and standard request details (such as your
+          browser type and the page requested) in order to serve and protect the site. Our server keeps access logs of
+          these details, including your IP address, to troubleshoot problems and stop abuse.
         </p>
         <p>
           We use <strong>Cloudflare Web Analytics</strong> on boing.network and docs.boing.network. Cloudflare adds a
@@ -77,7 +81,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
 
       <section class="section">
         <h2>2. Testnet portal registration</h2>
-        <p>When you register for the testnet portal, we store in our database (Cloudflare D1):</p>
+        <p>When you register for the testnet portal, we store in our database, which runs on our own server:</p>
         <ul>
           <li>your Boing account address (required) and the role or tracks you choose;</li>
           <li>optionally, your email address, Discord handle, GitHub username and node address (a node address can include your server's IP address);</li>
@@ -124,15 +128,14 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
       <section class="section">
         <h2>4. Faucet and public RPC</h2>
         <p>
-          Requests to the public RPC, including faucet requests, pass through a Cloudflare Worker before reaching our
-          nodes, which run on Fly.io. Requests contain whatever you send, such as account addresses and signed
-          transactions.
+          Requests to the public RPC, including faucet requests, pass through Cloudflare and then a gateway on our own
+          server before reaching our nodes, which run on the same server. Requests contain whatever you send, such as
+          account addresses and signed transactions.
         </p>
         <ul>
-          <li>The Worker applies rate limits per IP address.</li>
-          <li>To enforce faucet limits, it keeps SHA-256 hashes of your IP address and account address in Cloudflare's cache for up to 24 hours.</li>
-          <li>Cloudflare's logging is turned on for this Worker. Cloudflare keeps those logs for a limited period under its own policies.</li>
-          <li>Fly.io may keep standard server logs for our nodes.</li>
+          <li>The gateway applies rate limits per IP address. It keeps these counts in memory only.</li>
+          <li>To enforce faucet limits, it keeps SHA-256 hashes of your IP address and account address in memory for up to 24 hours. They are not written to disk.</li>
+          <li>Our server logs RPC requests, and the gateway logs refused requests, including your IP address, as described in section 1.</li>
         </ul>
       </section>
 
@@ -149,8 +152,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
       <section class="section">
         <h2>6. Who else handles your information</h2>
         <ul>
-          <li><strong>Cloudflare</strong> hosts the website, its database and the RPC gateway, and provides our web analytics.</li>
-          <li><strong>Fly.io</strong> hosts our blockchain nodes.</li>
+          <li><strong>Cloudflare</strong> carries all traffic to our server (DNS, HTTPS and attack protection) and provides our web analytics.</li>
           <li><strong>Discord</strong>, if you link your account.</li>
           <li><strong>Google Fonts</strong> and <strong>GitHub</strong>, as described in section 1.</li>
         </ul>
@@ -167,6 +169,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
           <li>Discord link: until you unlink it or ask us to delete it.</li>
           <li>Faucet hashes: up to 24 hours.</li>
           <li>Portal IP records: deleted within two hours.</li>
+          <li>Backups: we back up our databases on a schedule and keep each backup for up to about four weeks, so deleted information can remain in a backup until it expires.</li>
           <li>Blockchain data: permanently, outside our control.</li>
         </ul>
       </section>
