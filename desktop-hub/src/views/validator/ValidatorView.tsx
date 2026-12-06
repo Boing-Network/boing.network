@@ -80,6 +80,11 @@ export function ValidatorView({
   const decimals = networkInfo?.native_currency?.decimals ?? 18;
   const { report, reload, reloadKey } = useValidatorsReport();
   const [acct, setAcct] = useState<AccountState | null>(null);
+  // Keep the dashboard and its charts current while the app is open.
+  useEffect(() => {
+    const t = window.setInterval(reload, 30_000);
+    return () => window.clearInterval(t);
+  }, [reload]);
 
   useEffect(() => {
     let cancelled = false;

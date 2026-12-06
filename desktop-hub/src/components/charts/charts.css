@@ -1,0 +1,205 @@
+/* Hub charts: dark surface only (the Hub has no light theme). */
+.hc {
+  --hc-series: #338ced; /* categorical slot 1, dark step */
+  --hc-critical: #dc3c3d; /* status: critical */
+  --hc-muted: rgba(240, 244, 248, 0.22);
+  --hc-grid: rgba(240, 244, 248, 0.08);
+  --hc-axis-text: var(--text-tertiary);
+  margin: 0;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+
+.hc__title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.hc__plot {
+  position: relative;
+}
+
+.hc svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: none;
+}
+
+.hc__grid {
+  stroke: var(--hc-grid);
+  stroke-width: 1;
+}
+
+.hc__tick {
+  fill: var(--hc-axis-text);
+  font-size: 11px;
+}
+
+.hc__line {
+  fill: none;
+  stroke: var(--hc-series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.hc__area {
+  fill: var(--hc-series);
+  opacity: 0.1;
+}
+
+.hc__dot {
+  fill: var(--hc-series);
+  stroke: var(--bg-tertiary);
+  stroke-width: 2;
+}
+
+.hc__marker {
+  fill: var(--text-primary);
+  stroke: var(--bg-tertiary);
+  stroke-width: 2;
+}
+
+.hc__marker-label,
+.hc__ref-label {
+  fill: var(--text-secondary);
+  font-size: 11px;
+}
+
+.hc__ref {
+  stroke: var(--text-tertiary);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.hc__cross {
+  stroke: var(--text-tertiary);
+  stroke-width: 1;
+}
+
+.hc__tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hc__tip-x {
+  color: var(--text-tertiary);
+}
+
+.hc__tip-y {
+  font-weight: 600;
+}
+
+.hc__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  font-size: 0.85rem;
+  border: 1px dashed var(--border-color);
+  border-radius: 8px;
+}
+
+.hc__note {
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.hc__split {
+  display: flex;
+  gap: 2px;
+  height: 18px;
+}
+
+.hc__seg {
+  min-width: 4px;
+  border-radius: 4px;
+  transition: opacity 0.12s;
+}
+
+.hc__seg--series {
+  background: var(--hc-series);
+}
+
+.hc__seg--critical {
+  background: var(--hc-critical);
+}
+
+.hc__seg--muted {
+  background: var(--hc-muted);
+}
+
+.hc__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+}
+
+.hc__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hc__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.hc__muted {
+  color: var(--text-tertiary);
+}
+
+.hc__cellbar {
+  --hc-series: #338ced;
+  --hc-critical: #dc3c3d;
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  margin-right: 8px;
+  vertical-align: middle;
+  background: rgba(240, 244, 248, 0.08);
+  border-radius: 3px;
+}
+
+.hc__cellbar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+}
+
+.hc__cellbar-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--bg-primary);
+  z-index: 1;
+}
+
+.hc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}

@@ -14,12 +14,23 @@ import {
   type NodeInfo,
 } from "../../lib/node";
 import { CopyText } from "../testnet/CodeBlock";
+import { LineChart, SplitBar, compactNumber, type Point } from "../../components/charts/Charts";
+import { loadHistory, recordSample, seriesOf, type HistorySample } from "../../lib/validatorHistory";
 
 const REWARD_POOL_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-STAKING-REWARD-POOL.md";
 const TOKENOMICS_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md";
 /** Within this many blocks of the public tip counts as synced. */
 const SYNC_SLACK = 3;
 const POLL_MS = 5000;
+
+const fmtTime = (t: number) =>
+  new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtTick = (t: number) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+
+/** Pool payout curve for validator counts 1..40 at a given uptime. */
+function rewardCurve(uptimePct: number): Point[] {
+  return Array.from({ length: 40 }, (_, i) => ({ x: i + 1, y: estimateMonthlyPoolReward(Math.max(uptimePct, 90), i + 1) }));
+}
 
 function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
@@ -57,6 +68,7 @@ export function NodeDashboard({
   const [log, setLog] = useState("");
   const [now, setNow] = useState(() => Date.now() / 1000);
   const firstHealthy = useRef<{ t: number; h: number } | null>(null);
+  const [history, setHistory] = useState<HistorySample[]>(() => loadHistory());
 
   const refresh = useCallback(async () => {
     if (!desktop) return;
@@ -94,6 +106,17 @@ export function NodeDashboard({
       window.clearInterval(t);
     };
   }, [showLog, desktop]);
+
+  // Record history (at most once a minute per series) whenever the inputs change.
+  useEffect(() => {
+    if (!info || !report) return;
+    const id = info.nodeId?.toLowerCase();
+    const v = id ? report.validators.find((x) => x.id.toLowerCase() === id) : undefined;
+    const sample: HistorySample = { t: Math.floor(Date.now() / 1000) };
+    if (info.running && health?.head_height != null) sample.behind = Math.max(0, report.height - health.head_height);
+    if (v && v.scheduled_proposals > 0) sample.uptime = v.uptime_pct;
+    setHistory((h) => recordSample(h, sample));
+  }, [info, health, report]);
 
   const act = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(label);
@@ -144,6 +167,8 @@ export function NodeDashboard({
   const uptimeForEstimate = mine && mine.scheduled_proposals > 0 ? mine.uptime_pct : 100;
   const monthly = estimateMonthlyPoolReward(uptimeForEstimate, assumedValidators);
 
+  const behind = info.running && localHeight != null && networkHeight != null ? Math.max(0, networkHeight - localHeight) : null;
+  const uptimeNow = mine && mine.scheduled_proposals > 0 ? mine.uptime_pct : null;
   const pct = progress?.total ? Math.round((progress.downloaded / progress.total) * 100) : null;
 
   return (
@@ -269,6 +294,39 @@ export function NodeDashboard({
             />
           </div>
 
+
+          <div className="hc-grid">
+            <LineChart
+              title="On-chain uptime"
+              points={seriesOf(history, "uptime")}
+              yDomain={[Math.min(80, ...seriesOf(history, "uptime").map((p) => Math.floor(p.y) - 2)), 100]}
+              formatX={fmtTime}
+              xTickFormat={fmtTick}
+              formatY={(v) => `${v.toFixed(v % 1 === 0 ? 0 : 1)}%`}
+              reference={{ y: 90, label: "90%: jail line and pool minimum" }}
+              empty={mine ? "Recording. A point is added each minute while the Hub is open." : "Shows once your validator is registered and scheduled."}
+              note={uptimeNow != null ? `Now ${uptimeNow.toFixed(1)}%, over the liveness window. Recorded by this Hub while it's open.` : "Recorded by this Hub while it's open."}
+            />
+            <LineChart
+              title="Blocks behind the network"
+              points={seriesOf(history, "behind")}
+              formatX={fmtTime}
+              xTickFormat={fmtTick}
+              formatY={(v) => `${Math.round(v).toLocaleString()} blocks`}
+              yTickFormat={compactNumber}
+              empty={info.running ? "Recording. A point is added each minute." : "Start the node to track its sync."}
+              note={behind != null ? (behind <= SYNC_SLACK ? "In sync with the public RPC." : `${behind.toLocaleString()} blocks to go.`) : "Local node height compared with the public RPC."}
+            />
+            <SplitBar
+              title="Your proposals in the liveness window"
+              parts={[
+                { label: "Proposed", value: proposed ?? 0, tone: "series" },
+                { label: "Missed", value: mine?.missed_proposals ?? 0, tone: "critical" },
+              ]}
+              note={`Last ${report?.open?.liveness_window?.toLocaleString() ?? "1,000"} produced blocks. Missing more than 10% jails the validator.`}
+            />
+          </div>
+
           <div className="tn__card" style={{ marginTop: 12 }}>
             <div className="tn__row">
               <span>Node id</span>
@@ -326,6 +384,18 @@ export function NodeDashboard({
           <strong>{monthly.toLocaleString()} BOING a month</strong>. This is an estimate under today's rules, not a
           promise; the rules can change before then.
         </p>
+        <LineChart
+          title="Estimated monthly pool reward by number of qualifying validators"
+          points={rewardCurve(uptimeForEstimate)}
+          step
+          formatX={(n) => `${Math.round(n)} validator${Math.round(n) === 1 ? "" : "s"}`}
+          xTickFormat={(n) => String(Math.round(n))}
+          formatY={(v) => `${Math.round(v).toLocaleString()} BOING`}
+          yTickFormat={compactNumber}
+          marker={{ x: assumedValidators, label: `today's set: ${assumedValidators}` }}
+          height={170}
+          note="Mainnet only, after outside validators can join. Flat up to 10 validators (each capped at 1/10), then the budget is shared."
+        />
         <div className="tn__row">
           <button type="button" className="tn__link" onClick={() => void openExternal(REWARD_POOL_DOC)}>
             Reward pool rules

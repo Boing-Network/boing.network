@@ -23,3 +23,16 @@ describe("formatDuration", () => {
     expect(formatDuration(2 * 86400 + 5 * 3600)).toBe("2d 5h");
   });
 });
+
+import { recordSample, seriesOf } from "./validatorHistory";
+
+describe("recordSample", () => {
+  it("keeps at most one sample per field per minute", () => {
+    let h = recordSample([], { t: 1000, behind: 50, uptime: 99 });
+    h = recordSample(h, { t: 1030, behind: 40 });
+    expect(seriesOf(h, "behind")).toEqual([{ x: 1000, y: 50 }]);
+    h = recordSample(h, { t: 1061, behind: 30, uptime: 98 });
+    expect(seriesOf(h, "behind").map((p) => p.y)).toEqual([50, 30]);
+    expect(seriesOf(h, "uptime").map((p) => p.y)).toEqual([99, 98]);
+  });
+});

@@ -6,6 +6,7 @@ import { openExternal } from "../../lib/openExternal";
 import { shortHex } from "../../lib/format";
 import type { WalletAccount } from "../../lib/wallet";
 import { useValidatorsReport } from "./useValidatorsReport";
+import { CellBar } from "../../components/charts/Charts";
 import { BOOTNODES, DISCORD_URL, PEER_JOIN_PAUSED, GUIDE, GUIDE_URL, NODE_RELEASE, NODE_RELEASE_URL, OPERATOR_MANUAL_URL } from "./validatorGuide";
 
 function amount(raw: string | bigint | undefined, decimals: number): string {
@@ -79,6 +80,10 @@ export function ValidatorsPanel({
         {report && (
           <>
             <p className="tn__muted tn__small">
+              Ranked by uptime over the liveness window; the tick on each bar marks 90%, below which a validator is
+              jailed.
+            </p>
+            <p className="tn__muted tn__small">
               {report.validators.filter((v) => v.in_set).length} in the set, quorum {report.quorum}, height{" "}
               {report.height.toLocaleString()}
               {report.open?.next_epoch_height != null && `, next epoch at ${report.open.next_epoch_height.toLocaleString()}`}.
@@ -108,7 +113,10 @@ export function ValidatorsPanel({
                       </td>
                       <td>{v.kind}</td>
                       <td>{statusBadge(v)}</td>
-                      <td className="tn__num">{v.uptime_pct.toFixed(1)}%</td>
+                      <td className="tn__num" style={{ whiteSpace: "nowrap" }}>
+                        <CellBar value={v.uptime_pct} threshold={90} />
+                        {v.uptime_pct.toFixed(1)}%
+                      </td>
                       <td className="tn__num">{Math.max(0, v.scheduled_proposals - v.missed_proposals)}</td>
                       <td className="tn__num">
                         {v.missed_proposals}/{v.scheduled_proposals}
