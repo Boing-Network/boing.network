@@ -1,5 +1,5 @@
--- Remove `--faucet-enable` from the node command templates served by /api/networks (used by the
--- desktop Hub and the join pages to start a community node).
+-- Remove `--faucet-enable` from the node command templates served by /api/networks (shown to people
+-- starting a community node).
 --
 -- Why: the flag only turns on boing_faucetRequest on that node's own RPC. It is not needed to sync or
 -- validate (the testnet genesis already includes the faucet account), and the faucet key is a public

@@ -1,5 +1,5 @@
 -- Put the official bootnode back into the node command templates served by /api/networks
--- (used by the desktop Hub to start a node). Since 2026-12-06 the bootnode is the dedicated
+-- (shown to people starting a community node). Since 2026-12-06 the bootnode is the dedicated
 -- non-validator node at bootnode.boing.network. Follows 2026-12-05-network-listings-drop-dead-bootnode.sql.
 --
 -- Apply to the live boing-network-db on our own server (the local SQLite copy), not to cloud D1.
