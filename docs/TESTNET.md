@@ -92,7 +92,7 @@ RPC: `http://127.0.0.1:8545/`. No bootnodes needed.
 
 Step-by-step guides: [Run a full node](https://docs.boing.network/nodes/run-a-node/) and [Become a validator](https://docs.boing.network/nodes/validator/) on docs.boing.network. Full reference: [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md).
 
-1. **Get a binary:** `testnet-v0.1.24` or newer from [GitHub releases](https://github.com/Boing-Network/boing.network/releases), or build `main` (`cargo build --release -p boing-node -p boing-cli`).
+1. **Get a binary:** `testnet-v0.1.25` or newer (adds `--chain-id`) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases), or build `main` (`cargo build --release -p boing-node -p boing-cli`).
 
 2. **Start with the testnet consensus settings, P2P and the bootnode.** These four values must match the public nodes; with `BOING_CHAIN_ID=6913` the node applies the rest of the testnet preset (genesis, fee history, activation heights):
 

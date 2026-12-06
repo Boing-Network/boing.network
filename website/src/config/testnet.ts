@@ -47,12 +47,12 @@ export const isTestnetLive =
  * Current public testnet node release tag (Windows / Linux / macOS zips on GitHub Releases).
  * Keep in sync with `/api/networks` meta.boing_testnet_download_tag and TESTNET-VALIDATOR-GUIDE.md.
  */
-export const TESTNET_NODE_RELEASE = 'testnet-v0.1.24' as const;
+export const TESTNET_NODE_RELEASE = 'testnet-v0.1.25' as const;
 
-/** Recommended Boing Express (wallet) version from live `client_hints.recommended_wallet_version`. */
+/** Recommended Boing Express (wallet) version; matches live `client_hints.recommended_wallet_version` (2026-12-06). */
 export const RECOMMENDED_WALLET_VERSION = '0.1.27' as const;
 
-/** Recommended `@boing-network/boing-sdk` from live `client_hints.recommended_sdk`. */
+/** Recommended `@boing-network/boing-sdk`; matches live `client_hints.recommended_sdk` (2026-12-06). */
 export const RECOMMENDED_SDK_VERSION = '0.7.0' as const;
 
 /** Explorer / wallet / DEX product URLs for ecosystem cards. */

@@ -17,11 +17,11 @@
 
 ## Steps
 
-The testnet has one validator (`boing-testnet-1`), so the switch is a single coordinated release.
+The testnet has one hosted anchor validator (on our own server since 2026-12-05; formerly Fly `boing-testnet-1`), so the switch is a single coordinated release.
 
 1. **Pick `H`.** Testnet only produces a block when a transaction is pending, so height grows slowly. Take the current tip from `boing_getSyncState` and add a margin that gives every operator time to upgrade, for example tip + 200. Announce `H` with the release.
 2. **Pin it.** Set `BOING_TESTNET_CONSENSUS_V2_FROM = Some(H)` in `network_preset.rs`, update the `consensus_v2_defaults` test expectation, and ship a testnet release (see [TESTNET.md](TESTNET.md) section 9).
-3. **Deploy the validator first** (`boing-testnet-1` on Fly), then the bootnode and any public RPC nodes. Check `boing_getNetworkInfo.consensus.consensus_v2_activation_height == H` on each.
+3. **Deploy the validator first** (the hosted validator on our server), then the bootnode (`bootnode.boing.network`) and any public RPC nodes. Check `boing_getNetworkInfo.consensus.consensus_v2_activation_height == H` on each.
 4. **Watch the crossing.** At `H`, the validator log shows v2 proposals and commits, `chain/commit_certs/H.bin` appears, and the height keeps growing with faucet traffic. A follower started from an empty data dir must sync past `H` (this also exercises issue #190's bootnode fix).
 5. **Rollback** (only before `H`): ship a release with `None` again, or set `BOING_CONSENSUS_V2_FROM=off` on every node. After `H`, rolling back would fork nodes that have v2 on, so fix forward.
 

@@ -28,7 +28,7 @@ flowchart LR
 
 - [x] **Internal security review (November 2026)** with fixes merged on `main`: VM gas accounting and Quality Gate (#196), declared per-tx gas limit (#198), consensus v2 (#201), DEX pool v12 + v2 pool factory + strict fungible v4 (#202), consensus v2 testnet activation path and soak tests (#207), and the second review pass: bridge claim replay, RPC rate limits, blob reads (#208).
 - [x] **Consensus v2:** locked two-phase BFT (prepare + commit votes, view changes) with commit certificates (#201). Mainnet beta runs it from genesis.
-- [x] **Mainnet beta groundwork:** genesis spec pinned (`genesis.mainnet-6914.json`, accounts filled at the key ceremony), startup rails the node enforces, Fly configs and the launch runbook (#195). Economics locked 30 Nov 2026 (BN-155).
+- [x] **Mainnet beta groundwork:** genesis spec pinned (`genesis.mainnet-6914.json`, accounts filled at the key ceremony), startup rails the node enforces, Fly configs (superseded 2026-12-06: mainnet will not run on Fly) and the launch runbook (#195). Economics locked 30 Nov 2026 (BN-155).
 - [x] **Boing SDK 0.6.0** published to npm as `@boing-network/boing-sdk` (1 Dec 2026), with native DEX v2 helpers (#206).
 - [x] **Terms of Use and Privacy Policy** pages on the website (#200).
 - [x] **Bug bounty policy:** tiers, amounts and the public awards ledger are in the repo ([MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §10, [BUG-BOUNTY-AWARDS.md](BUG-BOUNTY-AWARDS.md)). The public bounty page was added to the website (#204).

@@ -4,6 +4,8 @@
 **Status:** Prepared 2026-11-30. No launch date is set here. Gates and evidence: [MAINNET-READINESS.md](MAINNET-READINESS.md).
 **Why a beta:** there is no external audit. The internal review (Nov 2026) found consensus issues that are only safe with one validator, so the network launches behind the rails below and each rail is lifted only when its fix ships.
 
+> **Hosting plan changed (2026-12-06): mainnet will not run on Fly.io.** The Fly-specific parts of this runbook (`fly.mainnet-*.toml`, `fly` commands, `*.fly.dev` URLs, Fly volume snapshots, the restore drill against `boing-testnet-1`) and the Cloudflare Worker gateway's daily-budget notes are superseded. They stay below only as a record until the new mainnet hosting plan is written. The public testnet has run on our own server behind Cloudflare Tunnel since 2026-12-05 ([INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md)). The rails, keys, monitoring and halt policy are unaffected.
+
 ---
 
 ## 1. What the beta is
@@ -35,7 +37,7 @@ Follow the Project store checklist `docs/mainnet-key-ceremony-checklist.md` (off
 | `validator` | 0 (earns block emission; excluded from the reward pool) | Fly secret on `boing-mainnet-1` + offline backup |
 | `staking_reserve` | 500,000,000 | No key: `PROTOCOL:staking_reward_pool`, the keyless reward pool paid monthly by uptime ([BOING-STAKING-REWARD-POOL.md](BOING-STAKING-REWARD-POOL.md)) |
 | `treasury` | 190,000,000 | Offline, two custodians (pays audits, bounty top-ups and anything the operations account cannot cover) |
-| `operations` | 10,000,000 (1%, carved from the treasury) | Nico; spendable from launch for operating costs (Fly.io and other infra, domains, services). Every spend is listed in `docs/OPERATIONS-SPEND.md` |
+| `operations` | 10,000,000 (1%, carved from the treasury) | Nico; spendable from launch for operating costs (hosting and other infra, domains, services). Every spend is listed in `docs/OPERATIONS-SPEND.md` |
 | `community_quests` | 60,000,000 | Offline |
 | `community_bug_bounty` | 30,000,000 | Offline; pays bounty awards |
 | `community_grants` | 60,000,000 | Offline |
@@ -84,6 +86,8 @@ Then:
 Seven days before genesis, freeze economics, consensus parameters, the genesis file and the QA registry. Allowed during the freeze: Critical/High security fixes, testnet-only ops, docs, CI. Full allow/deny list: Project store `docs/mainnet-freeze-window.md`. Thaw approver: Nico; backup: Nico's partner.
 
 ## 4. Infrastructure
+
+> **Superseded (2026-12-06):** this table and the deploy order describe the former Fly.io plan. Mainnet will not run on Fly; the replacement hosting plan is not written yet.
 
 | Piece | Config | Notes |
 |-------|--------|-------|

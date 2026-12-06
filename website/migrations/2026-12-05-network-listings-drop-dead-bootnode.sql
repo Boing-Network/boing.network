@@ -1,5 +1,5 @@
 -- Remove the dead Fly bootnode (boing-testnet-1, /ip4/169.155.48.188/tcp/4001) from the node command
--- templates served by /api/networks (used by the desktop Hub to start a node). Peer joining is paused
+-- templates served by /api/networks (shown to people starting a community node). Peer joining is paused
 -- until a new public bootnode is published; add `--bootnodes <multiaddr>` back then
 -- (scripts/network-listings-release-sql.mjs with BOING_BOOTNODES set).
 --

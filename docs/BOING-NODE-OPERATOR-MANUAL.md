@@ -26,7 +26,7 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 | Chain id | **6913** (`0x1b01`) |
 | Public RPC | `https://testnet-rpc.boing.network/` |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (use the DNS form; the old `/ip4/169.155.48.188/tcp/4001` is retired) |
-| Node release | **`testnet-v0.1.24`** or newer |
+| Node release | **`testnet-v0.1.25`** (recommended; adds `--chain-id`) or `testnet-v0.1.24` with `BOING_CHAIN_ID=6913` set |
 | Explorer | [boing.observer](https://boing.observer) |
 | Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours |
 | Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
@@ -54,10 +54,10 @@ On Windows, WSL (Ubuntu) is the smoothest route; the commands below then work un
 
 ### Option A: release binaries (recommended)
 
-Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.24>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
+Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.25>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
 
 ```bash
-curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.24/release-linux-x86_64.zip
+curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.25/release-linux-x86_64.zip
 unzip release-linux-x86_64.zip
 mv boing-node-linux-x86_64 boing-node
 mv boing-linux-x86_64 boing

@@ -1,9 +1,9 @@
 # Example ~/.cloudflared/config.yml for a **lab / self-hosted** RPC hostname → local boing-node.
 # Copy to %USERPROFILE%\.cloudflared\config.yml (Windows) or ~/.cloudflared/config.yml (Unix).
 #
-# Production public RPC is NOT a tunnel:
-#   https://testnet-rpc.boing.network/ → workers/public-rpc-gateway → Fly boing-testnet-1
-# Do not steal the production `testnet-rpc` DNS record for a home cloudflared process.
+# Production public RPC (since 2026-12-05) runs through the project's own tunnel:
+#   https://testnet-rpc.boing.network/ → Cloudflare Tunnel → our server → public-rpc-gateway code → boing-node
+# Do not point the production `testnet-rpc` DNS record at your own cloudflared process.
 #
 # 1) cloudflared tunnel login
 # 2) cloudflared tunnel create <your-lab-tunnel>   # note the tunnel UUID

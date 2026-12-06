@@ -55,10 +55,10 @@ Consensus is HotStuff-style BFT over a validator set. Public testnet day-to-day 
 | **1188** | Micro fees (`execution_gas_fee_bps=100`) | Crossed |
 | **1200** | Media blob Put/Announce admission | Live |
 | **1306** | PHASE7 **256 MiB** blob consensus cap | Live |
-| 1317 | Phase 34 private-by-default ACL | Live Fly secret; `boing_getMediaBlobParams.aclActivationHeight` |
+| 1317 | Phase 34 private-by-default ACL | Live; `boing_getMediaBlobParams.aclActivationHeight` |
 | **1500** | Storage-tree v2 + account-tree v3 + VM hardening | **Crossed** |
-| **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **Gated** (tip &lt; 1600 at last FEATURES probe) |
-| **1700** | Canonical on-chain QA policy + public Unsure pool semantics | **Gated** |
+| **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **Crossed** |
+| **1700** | Canonical on-chain QA policy + public Unsure pool semantics | **Crossed** |
 | unset | Blake3 opcode `0x20`; governance consensus txs 37–39; BLS committee flip | Off until env height set |
 
 Discovery: `boing_getNetworkInfo` / `boing_health` publish activation fields and `client_hints`. Do not invent heights — read the node.
@@ -126,7 +126,7 @@ Protocol QA screens **deploy** bytecode (and related metadata) before it lands o
 - Preflight: `boing_qaCheck`. Structured rejection codes for wallets/UIs.
 - Rule catalog and opcode whitelist: [QA-GATE-RULES.md](QA-GATE-RULES.md); product narrative: [QUALITY-ASSURANCE-NETWORK.md](QUALITY-ASSURANCE-NETWORK.md).
 - Live registry lists on public RPC are often empty / size-capped until policy is applied — query `boing_getQaRegistry`.
-- **Canonical on-chain QA policy** and **public Unsure review pool** semantics: gated at height **1700** (`testnet-v0.1.23` / `0.1.24` era). Until that height, do not claim the public pool is live on tip.
+- **Canonical on-chain QA policy** and **public Unsure review pool** semantics: active on public testnet since height **1700** (`testnet-v0.1.23` / `0.1.24` era).
 
 Governance of rule lists via time-lock remains partial / roadmap — see FEATURES and BUILD-ROADMAP.
 
@@ -180,7 +180,7 @@ Boing’s native constant-product AMM, factory, routers, and LP vaults are **Boi
 
 Product orientation: Finance **Swap** targets the network default CP pool; additional factory pairs and multihop sit behind **Pools** / Smart route. Planet-scale subgraph / OBS-1 history remains deferred / partial.
 
-SDK: **`@boing-network/boing-sdk@^0.6.0`** (npm; not unscoped `boing-sdk`). Tutorial bootstrap: `examples/native-boing-tutorial/scripts/` (operators run against live RPC; node does **not** auto-create pools on start).
+SDK: **`@boing-network/boing-sdk@^0.7.0`** (npm; not unscoped `boing-sdk`). Tutorial bootstrap: `examples/native-boing-tutorial/scripts/` (operators run against live RPC; node does **not** auto-create pools on start).
 
 ---
 
@@ -189,7 +189,7 @@ SDK: **`@boing-network/boing-sdk@^0.6.0`** (npm; not unscoped `boing-sdk`). Tuto
 | Surface | Role | Technical notes |
 |---------|------|-----------------|
 | **@boing-network/boing-sdk** | TypeScript client | Recommended **0.6.0**; signing, RPC helpers, blob ACL APIs; rebuild `dist/` after local SDK edits |
-| **Boing Express** | Wallet | Recommended **0.1.26** (`client_hints`; min advisory **0.1.18**); `window.boing`; PutBlob publish sessions; v2 signing + tips |
+| **Boing Express** | Wallet | Recommended **0.1.27** (`client_hints`; min advisory **0.1.18**); `window.boing`; PutBlob publish sessions; v2 signing + tips |
 | **Boing Finance** | Swaps / pools / tokens / NFTs | Native VM `AccountId`s in `contracts.js` / env — not EVM addresses on 6913 |
 | **Boing Observer** | Explorer | Public testnet RPC; same-origin `/api/rpc`; slim blocks; QA / activation visibility |
 | **Website / faucet** | Docs, join, faucet | [boing.network](https://boing.network) |
@@ -219,7 +219,6 @@ Upgrading a personal laptop node does **not** change public explorer or gateway 
 
 **Gated / deferred (do not claim live on tip without checking):**
 
-- Heights **1600** / **1700** features (see §2).
 - Env-gated until set: Blake3 opcode, governance consensus txs **37–39**, BLS media committee flip, mainnet tree activations.
 - AdvanceExecution / Execute as consensus wire; BLS ballots — out of scope per governance activation docs.
 - DHT / WebRTC / incentivized relays; light clients; bridges; mainnet launch.

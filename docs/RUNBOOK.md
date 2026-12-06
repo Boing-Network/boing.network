@@ -284,6 +284,12 @@ For security incidents and vulnerabilities:
 1. Ensure port 8545 (or `--rpc-port`) is free.
 2. Check `RUST_LOG=debug` for errors.
 3. On Windows: ensure no firewall blocking; try WSL if TCP binding fails.
+4. A fresh node stuck at height 0 with "does not chain to our tip" or "Block must carry one signature per transaction": pass `--chain-id 6913` (testnet-v0.1.25+) or set `BOING_CHAIN_ID=6913` in the environment (the only option on testnet-v0.1.24 and earlier). If both are set they must agree.
+5. The node does not pick another port when 8545 or 4001 is taken; it exits. Pass `--rpc-port` / `--p2p-listen` explicitly.
+
+### Stopping a node
+
+The node has no SIGTERM handler. In Docker it runs as PID 1, so `docker stop` waits for the timeout and then kills it; plan on a forced stop (or start the container with `--init`). After a forced stop the media blob index (`blobs/index.bin`) can fail to load and is reset to empty, with a `corrupt index.bin` warning in the log. Chain data is not affected.
 
 ### Transaction not included
 
@@ -434,7 +440,7 @@ Short, checkable lists. Longer activation design: [STORAGE-TREE-V2-ACTIVATION.md
 - Verify storage proofs for slots that used to collide; Observer/indexers use 256-bit routing at `height >= 1500`.
 - Do **not** unset or lower `H` on healthy nodes. Lagging nodes restart with the **same** `H`.
 
-**Scheduled next gates (tip may lag):** equivocation / jump-strict @ **1600**; QA canonical (+ public Unsure pool) @ **1700** — see [FEATURES.md](FEATURES.md) and [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md).
+**Height gates crossed on public testnet:** equivocation / jump-strict @ **1600**; QA canonical (+ public Unsure pool) @ **1700** (tip 174963 on 2026-12-06) — see [FEATURES.md](FEATURES.md) and [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md).
 
 ### 9.2 Public RPC gateway (`workers/public-rpc-gateway` code)
 

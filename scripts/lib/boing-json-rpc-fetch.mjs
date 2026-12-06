@@ -65,11 +65,20 @@ export async function syncState(base) {
  * @param {string} raw
  * @returns {{ host: string, port: number }[]}
  */
+/**
+ * Parse comma-separated TCP multiaddrs into { host, port } probe targets.
+ * Accepts /ip4/<a.b.c.d>/tcp/<port> and /dns4|dns|dns6/<hostname>/tcp/<port>, each with an optional
+ * trailing /p2p/<peer id> (ignored for a TCP probe).
+ */
 export function parseIp4TcpMultiaddrs(raw) {
   const out = [];
   for (const seg of raw.split(',')) {
-    const m = seg.trim().match(/^\/ip4\/(\d{1,3}(?:\.\d{1,3}){3})\/tcp\/(\d{1,5})$/);
-    if (m) out.push({ host: m[1], port: Number(m[2]) });
+    const m = seg
+      .trim()
+      .match(/^\/(ip4|dns4|dns6|dns)\/([A-Za-z0-9.-]+)\/tcp\/(\d{1,5})(?:\/p2p\/[A-Za-z0-9]+)?$/);
+    if (!m) continue;
+    if (m[1] === 'ip4' && !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(m[2])) continue;
+    out.push({ host: m[2], port: Number(m[3]) });
   }
   return out;
 }

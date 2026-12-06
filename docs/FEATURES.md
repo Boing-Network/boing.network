@@ -19,24 +19,26 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 
 ## Current testnet snapshot
 
-*Probed `https://testnet-rpc.boing.network/` on **2026-11-01** (`boing_health` / `boing_getNetworkInfo`). Tip moves — re-check before claiming later gates crossed.*
+*Probed `https://testnet-rpc.boing.network/` on **2026-12-06** (`boing_getSyncState` / `boing_getNetworkInfo` / `boing_getValidators`). Tip moves — re-check live fields before quoting numbers.*
 
 | Fact | Value |
 |------|--------|
 | Public RPC | `https://testnet-rpc.boing.network/` (since **2026-12-05**: Cloudflare → RPC gateway on our own server → the hosted node; formerly Worker → Fly `boing-testnet-1`) |
 | Chain | **6913** / Boing Testnet |
-| Tip (probe) | **1522** |
+| Tip (probe) | **174963** |
+| Validators | 1 active anchor (open mode, quorum 1); open registration live (100 BOING bond), 6 registered open validators all jailed at probe |
+| Consensus | `single_round_quorum_commit` (consensus v2 not scheduled) |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since **2026-12-06**; Fly `/ip4/169.155.48.188/tcp/4001` retired **2026-12-04**) |
 | `boing-testnet-2` | **Retired 2026-10-24** |
-| Recommended SDK | **`@boing-network/boing-sdk@0.6.0`** (`client_hints`; tag `boing-sdk/v0.6.0`) |
-| Recommended wallet | Boing Express **0.1.26** (`client_hints`; min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.24` (**2026-11-01**) |
+| Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
+| Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
+| Latest node tag | `testnet-v0.1.25` (**2026-12-06**; adds `--chain-id`) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
-| Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; Fly advertise verified **2026-11-01**) — prefer live `end_user` |
+| Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
 ### Activation heights (testnet 6913)
 
-| Height | Feature | Status at tip 1522 |
+| Height | Feature | Status at tip 174963 |
 |-------:|---------|--------------------|
 | 400 | Open validator set (ops env) | testnet live when set |
 | 640 | `.boing` name registry (ops env) | testnet live when set |
@@ -46,10 +48,10 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | 1188 | Micro fees (`execution_gas_fee_bps=100`) | crossed (`testnet-v0.1.19+` preset) |
 | 1200 | Media blob Put/Announce admission | live |
 | 1306 | PHASE7 **256 MiB** consensus cap | live |
-| 1317 | Phase 34 HTTP ACL private-by-default | **Live:** Fly secret `BOING_BLOB_ACL_ACTIVATION_HEIGHT=1317`; exposed on `boing_getMediaBlobParams.aclActivationHeight` / `aclActiveAtTip` |
+| 1317 | Phase 34 HTTP ACL private-by-default | **Live:** node env `BOING_BLOB_ACL_ACTIVATION_HEIGHT=1317`; exposed on `boing_getMediaBlobParams.aclActivationHeight` / `aclActiveAtTip` |
 | **1500** | Storage-tree v2 + account-tree v3 + VM hardening | **crossed** (2026-10-30; tags `testnet-v0.1.20` / `0.1.21`) |
-| **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **gated** (tip &lt; 1600) |
-| **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **gated** |
+| **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **crossed** |
+| **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
 | unset / never | Blake3 opcode `0x20` + fungible v3; governance consensus txs 37–39; BLS committee flip | **gated off** until env height set |
 
 ---
@@ -62,7 +64,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Storage-tree v2 (256-bit key routing) | testnet live | H=**1500**; [STORAGE-TREE-V2-ACTIVATION.md](STORAGE-TREE-V2-ACTIVATION.md); `testnet-v0.1.21` **2026-10-30** | high |
 | Account-tree v3 (256-bit account routing) | testnet live | H=**1500**; [ACCOUNT-TREE-V3-ACTIVATION.md](ACCOUNT-TREE-V3-ACTIVATION.md) | high |
 | VM hardening (init-code QA, mem gas, stack 1024) | testnet live | H=**1500**; live `vm_hardening_activation_height` | high |
-| Strict JUMPI + oversized NATIVE_TRANSFER reporting | gated | H=**1600**; live `vm_jump_strict_activation_height` | high |
+| Strict JUMPI + oversized NATIVE_TRANSFER reporting | testnet live | H=**1600** (crossed); live `vm_jump_strict_activation_height` | high |
 | Native 18-decimal denomination | testnet live | H=**1050**; `testnet-v0.1.17` **2026-10-17**; [NATIVE-DENOMINATION.md](NATIVE-DENOMINATION.md) | high |
 | Native value calls + opcodes `0x31`/`0x34`/`0x47`/`0xf2` | testnet live | H=**1150**; `testnet-v0.1.18`; [NATIVE-VALUE-AND-WBOING.md](NATIVE-VALUE-AND-WBOING.md) | high |
 | wBOING + custody pools | testnet live | with native value era | high |
@@ -90,7 +92,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Stake-derived validator epochs + unbonding | opt-in done | RUNBOOK §8.1; NEXT-STEPS | high |
 | Open validator registration | testnet live | H=**400** when set; [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md) | high |
 | VRF leader election (ECVRF + gossip) | opt-in done | NEXT-STEPS | high |
-| Equivocation slash (+ appeals) | code live; **ReportEquivocation consensus slash gated**; unbond bucket slashable | H=**1600**; ENVIRONMENT-VARIABLES | high |
+| Equivocation slash (+ appeals) | testnet live (H=**1600** crossed); unbond bucket slashable | H=**1600**; ENVIRONMENT-VARIABLES | high |
 | Stake-mode liveness slash | **shipped gated** (`ReportLiveness` #40; unset = never) | [LIVENESS-SLASH-ACTIVATION.md](LIVENESS-SLASH-ACTIVATION.md); H2 closed 2026-11-12 | high |
 | Operator governance RPC (propose / vote / cooling / execute) | testnet live | node-local `governance.json`; RPC-API-SPEC | high |
 | Stake-weighted quorum (`strict_quorum`) | shipped | PRs #153 / #149; [GOVERNANCE-CONSENSUS-TX-ACTIVATION.md](GOVERNANCE-CONSENSUS-TX-ACTIVATION.md) | high |
@@ -107,9 +109,9 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 |---------|--------|-----------------|------------|
 | Protocol QA Allow / Reject / Unsure + `boing_qaCheck` | testnet live | [QUALITY-ASSURANCE-NETWORK.md](QUALITY-ASSURANCE-NETWORK.md), [QA-GATE-RULES.md](QA-GATE-RULES.md) | high |
 | Live registry lists on public RPC | often empty / size cap only until policy applied | re-query `boing_getQaRegistry`; intended EN blocklist via apply script | medium (drifts) |
-| Canonical on-chain QA policy | gated | H=**1700**; tags `testnet-v0.1.23` / `0.1.24` | high |
-| Public QA pool for Unsure (review instead of reject) | gated | from **1700** with `testnet-v0.1.24` semantics | high |
-| CREATE2 uses registry `max_bytecode_size` from canonical height | gated | with QA canonical gate | high |
+| Canonical on-chain QA policy | testnet live | H=**1700** (crossed); tags `testnet-v0.1.23` / `0.1.24` | high |
+| Public QA pool for Unsure (review instead of reject) | testnet live | from **1700** with `testnet-v0.1.24` semantics | high |
+| CREATE2 uses registry `max_bytecode_size` from canonical height | testnet live | with QA canonical gate (1700) | high |
 | Governance of QA rule lists via time-lock | partial / roadmap | BUILD-ROADMAP Phase QA | medium |
 
 ---
@@ -119,8 +121,8 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Feature | Status | When / evidence | Confidence |
 |---------|--------|-----------------|------------|
 | Core JSON-RPC + method catalog (doc-enforced) | testnet live | [RPC-API-SPEC.md](RPC-API-SPEC.md); `cargo test -p boing-node` coverage | high |
-| `boing_getNetworkInfo` / `boing_health` activation fields | testnet live | live probe 2026-11-01 | high |
-| `client_hints` recommended SDK / wallet | testnet defaults | node defaults 0.6.0 / 0.1.26; the live testnet node sets them via Fly secrets `BOING_RECOMMENDED_SDK_VERSION` / `BOING_RECOMMENDED_WALLET_VERSION` (0.5.41 / 0.1.26 since 2026-11-10) | high |
+| `boing_getNetworkInfo` / `boing_health` activation fields | testnet live | live probe 2026-12-06 | high |
+| `client_hints` recommended SDK / wallet | testnet defaults | node defaults 0.6.0 / 0.1.26; the live testnet node sets them via env `BOING_RECOMMENDED_SDK_VERSION` / `BOING_RECOMMENDED_WALLET_VERSION` (0.7.0 / 0.1.27 since 2026-12-06) | high |
 | DEX discovery triple | testnet live | tag `testnet-v0.1.9` **2026-04-13** | high |
 | `boing_getTokenMetadata` / `boing_listTokens` | testnet live | commits ~**2026-10-28** | high |
 | Media blob RPC suite + `boing_getBlobAccess` | testnet live (with media activation) | RPC-API-SPEC; Phase 34 | high |
@@ -194,7 +196,7 @@ Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILIT
 | Boing Bot Discord slash commands (`/passport`, `/leaderboard`, `/network`, `/link`) | live | #263, **2026-12-05** | high |
 | Fresh-node genesis→tip sync presets | shipped | `testnet-v0.1.19` **2026-10-28** (micro 1188, blobs 1200, PHASE7 1306, …) | high |
 | P2P signed-tx gossip + per-IP caps | done | NEXT-STEPS; RUNBOOK | high |
-| Desktop Network Hub | latest tag `desktop-hub/v0.1.27` **2026-04-07** | tags; Authenticode still docs/readiness | high |
+| Desktop Network Hub | latest tag `desktop-hub/v0.1.31` **2026-12-03** | tags; Authenticode still docs/readiness | high |
 | DHT / WebRTC / incentivized relays | deferred | BUILD-ROADMAP unchecked | high |
 | Light clients / bridges / cross-chain | deferred | BUILD-ROADMAP | high |
 | Mainnet launch | deferred | BUILD-ROADMAP | high |
@@ -209,6 +211,7 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 | Date | Tag | Notable (from tag message / docs) |
 |------|-----|-----------------------------------|
 | 2026-11-01 | `testnet-v0.1.24` | Public QA pool semantics from block **1700** |
+| 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
 | 2026-10-31 | `testnet-v0.1.23` | Canonical on-chain QA policy from **1700** |
 | 2026-10-31 | `testnet-v0.1.22` | Jump-strict / equivocation gate era (**1600**) |
 | 2026-10-30 | `testnet-v0.1.21` / `0.1.20` | Storage/account/VM hardening at **1500** |
@@ -224,7 +227,6 @@ Full tag list: `git tag --list 'testnet-*' 'boing-sdk/*' 'desktop-hub/*'`.
 
 ## Explicitly not yet / deferred
 
-- Height **1600** / **1700** gates (tip 1522 on 2026-11-01 probe).
 - Env-gated forever until set: Blake3 opcode, governance consensus txs 37–39, BLS committee flip, mainnet tree activations.
 - Phase 34.1 capability tickets; real ReservedRealV1 DAS verification; practical non-inline multi-hundred-MiB Put plane.
 - OBS-1 durable explorer at planet scale; DHT/WebRTC; bridges; light clients; mainnet.

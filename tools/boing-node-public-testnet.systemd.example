@@ -9,6 +9,8 @@
 # Operator RPC is fail-closed: set BOING_OPERATOR_RPC_TOKEN=<long random secret, e.g. `openssl rand -hex 32`>
 # in that env file if you need operator methods (fee/QA policy, slash appeals, BLS keys, blob offers);
 # clients send it as the X-Boing-Operator header. Never put the token inline in this unit file.
+#
+# Only the hosted node behind the public faucet uses --faucet-enable; remove it for any other node (the faucet key is public).
 
 [Unit]
 Description=Boing testnet boing-node (JSON-RPC + P2P)
@@ -35,7 +37,7 @@ EnvironmentFile=-/etc/boing-node/testnet.env
 ExecStart=/usr/local/bin/boing-node \
   --data-dir /var/lib/boing-node-testnet \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545 \
   --faucet-enable
 

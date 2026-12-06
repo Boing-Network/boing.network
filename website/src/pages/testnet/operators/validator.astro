@@ -169,12 +169,13 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \\
       <p>Run with the validator flags and the open-mode settings used by the public nodes (key in an env file, not on the command line). Have it synced and running before your registration's epoch boundary:</p>
       <CodeBlock code={runValidator} label="Run the validator" />
       <p>Docker: add <code>--env-file validator.env -e BOING_VALIDATOR=1</code>.</p>
-      <h3 id="fly">Fly.io</h3>
+      <h3 id="fly">Fly.io (optional)</h3>
+      <p>One way to host your own validator. <code>fly.testnet-1.toml</code> is the config the project used before moving its public node to its own server in December 2026; adapt it as below.</p>
       <CodeBlock code={flyNotes} label="Fly.io deployment notes" />
       <h3 id="unjail">Unjail</h3>
       <p>Jailed for missing more than 10% of your scheduled proposals? Your bond is kept. Fix the node first, then:</p>
       <CodeBlock code={unjail} label="Unjail command" />
-      <p>No <code>--faucet-enable</code> or <code>--validators</code> needed: with <code>BOING_CHAIN_ID=6913</code> the node applies the testnet network preset (genesis allocations, historical fee rules, anchor validator) and replays from genesis with identical roots.</p>
+      <p>No <code>--faucet-enable</code> or <code>--validators</code> needed: with <code>BOING_CHAIN_ID=6913</code> (or <code>--chain-id 6913</code> from testnet-v0.1.25) the node applies the testnet network preset (genesis allocations, historical fee rules, anchor validator) and replays from genesis with identical roots.</p>
     </section>
 
     <section class="section" id="monitoring">
