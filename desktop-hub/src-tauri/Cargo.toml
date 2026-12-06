@@ -1,6 +1,6 @@
 [package]
 name = "boing-network-hub"
-version = "0.1.32"
+version = "0.1.33"
 description = "Boing Network all-in-one desktop hub"
 authors = ["Boing Network"]
 license = ""
@@ -36,7 +36,7 @@ tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 # Built-in node runner (node_runner.rs): download + verify the boing-node release.
 # Same reqwest/rustls setup as tauri-plugin-updater, so no second TLS stack is compiled.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 

@@ -12,6 +12,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -36,7 +37,7 @@ const NODE_ENV: &[(&str, &str)] = &[
     ("BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT", "400"),
     ("BOING_NAME_REGISTRY_ACTIVATION_HEIGHT", "640"),
 ];
-const P2P_LISTEN: &str = "/ip4/0.0.0.0/tcp/4001";
+pub const DEFAULT_P2P_PORT: u16 = 4001;
 pub const DEFAULT_RPC_PORT: u16 = 8545;
 const LOG_ROTATE_BYTES: u64 = 20 * 1024 * 1024;
 
@@ -76,17 +77,32 @@ struct Inner {
     started_at: Option<u64>,
     validator: bool,
     rpc_port: u16,
+    p2p_port: u16,
     last_exit: Option<String>,
     installing: bool,
+}
+
+fn default_rpc_port() -> u16 {
+    DEFAULT_RPC_PORT
+}
+
+fn default_p2p_port() -> u16 {
+    DEFAULT_P2P_PORT
 }
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Settings {
     /// Start the node when the Hub opens (set by Start, cleared by Stop).
+    #[serde(default)]
     autostart: bool,
+    #[serde(default)]
     validator: bool,
+    #[serde(default = "default_rpc_port")]
     rpc_port: u16,
+    /// P2P listen port. Change it when another node on this computer already uses 4001.
+    #[serde(default = "default_p2p_port")]
+    p2p_port: u16,
 }
 
 impl Default for Settings {
@@ -95,6 +111,7 @@ impl Default for Settings {
             autostart: false,
             validator: false,
             rpc_port: DEFAULT_RPC_PORT,
+            p2p_port: DEFAULT_P2P_PORT,
         }
     }
 }
@@ -111,6 +128,7 @@ pub struct NodeInfo {
     started_at: Option<u64>,
     validator: bool,
     rpc_port: u16,
+    p2p_port: u16,
     autostart: bool,
     data_dir: String,
     log_path: String,
@@ -258,11 +276,39 @@ fn open_log(root: &Path) -> Result<File, String> {
         .map_err(|e| e.to_string())
 }
 
-fn spawn(app: &AppHandle, inner: &mut Inner, validator: bool, rpc_port: u16) -> Result<(), String> {
+/// Fail early with a clear message when another program (often another node) holds a port.
+fn check_ports(rpc_port: u16, p2p_port: u16) -> Result<(), String> {
+    if rpc_port == p2p_port {
+        return Err("The RPC and P2P ports must differ.".into());
+    }
+    // The node binds RPC on all interfaces (0.0.0.0), so check the same address it will use.
+    if TcpListener::bind(("0.0.0.0", rpc_port)).is_err()
+        || TcpListener::bind(("127.0.0.1", rpc_port)).is_err()
+    {
+        return Err(format!(
+            "Port {rpc_port} (RPC) is already in use, probably by another node on this computer. Stop it, or pick another RPC port under Ports."
+        ));
+    }
+    if TcpListener::bind(("0.0.0.0", p2p_port)).is_err() {
+        return Err(format!(
+            "Port {p2p_port} (P2P) is already in use, probably by another node on this computer. Stop it, or pick another P2P port under Ports."
+        ));
+    }
+    Ok(())
+}
+
+fn spawn(
+    app: &AppHandle,
+    inner: &mut Inner,
+    validator: bool,
+    rpc_port: u16,
+    p2p_port: u16,
+) -> Result<(), String> {
     refresh(inner);
     if inner.child.is_some() {
         return Err("The node is already running.".into());
     }
+    check_ports(rpc_port, p2p_port)?;
     let root = node_root(app)?;
     let bin = binary_path(&root);
     if !bin.exists() {
@@ -286,7 +332,7 @@ fn spawn(app: &AppHandle, inner: &mut Inner, validator: bool, rpc_port: u16) -> 
         .arg("--data-dir")
         .arg(&data_dir)
         .arg("--p2p-listen")
-        .arg(P2P_LISTEN)
+        .arg(format!("/ip4/0.0.0.0/tcp/{p2p_port}"))
         .arg("--bootnodes")
         .arg(BOOTNODES)
         .arg("--rpc-port")
@@ -318,6 +364,7 @@ fn spawn(app: &AppHandle, inner: &mut Inner, validator: bool, rpc_port: u16) -> 
     inner.started_at = Some(now_secs());
     inner.validator = validator;
     inner.rpc_port = rpc_port;
+    inner.p2p_port = p2p_port;
     inner.last_exit = None;
     Ok(())
 }
@@ -331,7 +378,7 @@ pub fn autostart(app: &AppHandle) {
     }
     let state = app.state::<NodeState>();
     let mut inner = state.inner.lock().unwrap_or_else(|p| p.into_inner());
-    if let Err(e) = spawn(app, &mut inner, s.validator, s.rpc_port) {
+    if let Err(e) = spawn(app, &mut inner, s.validator, s.rpc_port, s.p2p_port) {
         inner.last_exit = Some(e);
     }
 }
@@ -371,6 +418,11 @@ pub fn node_info(app: AppHandle, state: State<'_, NodeState>) -> Result<NodeInfo
             inner.rpc_port
         } else {
             settings.rpc_port
+        },
+        p2p_port: if running {
+            inner.p2p_port
+        } else {
+            settings.p2p_port
         },
         autostart: settings.autostart,
         data_dir: root.join("data").to_string_lossy().into_owned(),
@@ -515,16 +567,45 @@ pub fn node_start(
     app: AppHandle,
     state: State<'_, NodeState>,
     validator: bool,
-    rpc_port: Option<u16>,
 ) -> Result<(), String> {
     let root = node_root(&app)?;
     let mut settings = load_settings(&root);
-    let port = rpc_port.unwrap_or(settings.rpc_port);
     let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
-    spawn(&app, &mut inner, validator, port)?;
+    spawn(
+        &app,
+        &mut inner,
+        validator,
+        settings.rpc_port,
+        settings.p2p_port,
+    )?;
     settings.autostart = true;
     settings.validator = validator;
-    settings.rpc_port = port;
+    save_settings(&root, &settings)
+}
+
+/// Change the node's ports. Refused while it runs.
+#[tauri::command]
+pub fn node_set_ports(
+    app: AppHandle,
+    state: State<'_, NodeState>,
+    rpc_port: u16,
+    p2p_port: u16,
+) -> Result<(), String> {
+    if rpc_port < 1024 || p2p_port < 1024 {
+        return Err("Use ports from 1024 to 65535.".into());
+    }
+    if rpc_port == p2p_port {
+        return Err("The RPC and P2P ports must differ.".into());
+    }
+    let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+    refresh(&mut inner);
+    if inner.child.is_some() {
+        return Err("Stop the node before changing its ports.".into());
+    }
+    let root = node_root(&app)?;
+    let mut settings = load_settings(&root);
+    settings.rpc_port = rpc_port;
+    settings.p2p_port = p2p_port;
     save_settings(&root, &settings)
 }
 
@@ -536,6 +617,39 @@ pub fn node_stop(app: AppHandle, state: State<'_, NodeState>) -> Result<(), Stri
     let mut settings = load_settings(&root);
     settings.autostart = false;
     save_settings(&root, &settings)
+}
+
+/// `boing_health` from the local node, fetched here rather than in the webview: the node's CORS list
+/// doesn't include the Hub's origin (`http://tauri.localhost`), so a webview fetch is blocked.
+/// Returns null while the node isn't answering.
+#[tauri::command]
+pub async fn node_health(state: State<'_, NodeState>) -> Result<Option<serde_json::Value>, String> {
+    let port = {
+        let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+        refresh(&mut inner);
+        if inner.child.is_none() {
+            return Ok(None);
+        }
+        inner.rpc_port
+    };
+    let client = http_client()?;
+    let body =
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "boing_health", "params": []});
+    let resp = match client
+        .post(format!("http://127.0.0.1:{port}/"))
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(4))
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => r,
+        _ => return Ok(None),
+    };
+    let v: serde_json::Value = match resp.json().await {
+        Ok(v) => v,
+        Err(_) => return Ok(None),
+    };
+    Ok(v.get("result").cloned())
 }
 
 /// Last `max_bytes` of the node log (about the last few hundred lines).
@@ -578,6 +692,30 @@ pub fn node_key_reveal() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn port_check_reports_a_busy_port() {
+        let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let busy = held.local_addr().unwrap().port();
+        let free = TcpListener::bind(("0.0.0.0", 0))
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let err = check_ports(busy, free).unwrap_err();
+        assert!(err.contains(&busy.to_string()) && err.contains("RPC"));
+        assert!(check_ports(free, free).is_err());
+    }
+
+    #[test]
+    fn old_settings_files_get_default_ports() {
+        let s: Settings =
+            serde_json::from_str(r#"{"autostart":true,"validator":true,"rpcPort":8546}"#).unwrap();
+        assert_eq!(
+            (s.rpc_port, s.p2p_port, s.autostart),
+            (8546, DEFAULT_P2P_PORT, true)
+        );
+    }
 
     #[test]
     fn parses_sha256sums() {

@@ -65,6 +65,7 @@ export function NodeDashboard({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showLog, setShowLog] = useState(false);
+  const [ports, setPorts] = useState<{ rpc: string; p2p: string } | null>(null);
   const [log, setLog] = useState("");
   const [now, setNow] = useState(() => Date.now() / 1000);
   const firstHealthy = useRef<{ t: number; h: number } | null>(null);
@@ -75,7 +76,7 @@ export function NodeDashboard({
     try {
       const i = await nodeApi.info();
       setInfo(i);
-      setHealth(i.running ? await fetchLocalHealth(i.rpcPort) : null);
+      setHealth(i.running ? await fetchLocalHealth() : null);
     } catch (e) {
       setError(String(e));
     }
@@ -424,9 +425,46 @@ export function NodeDashboard({
             </>
           )}
           <p className="tn__muted tn__small">
-            Other nodes reach yours on TCP 4001; allow it if your firewall asks. Your node's RPC listens on port{" "}
-            {info.rpcPort}, so stop any other node using that port first.
+            Other nodes reach yours on TCP {info.p2pPort}; allow it if your firewall asks. Its RPC uses port{" "}
+            {info.rpcPort}; keep that port closed to the internet.{" "}
+            {!info.running && !ports && (
+              <button
+                type="button"
+                className="tn__link"
+                onClick={() => setPorts({ rpc: String(info.rpcPort), p2p: String(info.p2pPort) })}
+              >
+                Change ports
+              </button>
+            )}
           </p>
+          {ports && !info.running && (
+            <div className="tn__row">
+              <label className="tn__field" style={{ maxWidth: 140 }}>
+                <span>P2P port</span>
+                <input inputMode="numeric" value={ports.p2p} onChange={(e) => setPorts({ ...ports, p2p: e.target.value })} />
+              </label>
+              <label className="tn__field" style={{ maxWidth: 140 }}>
+                <span>RPC port</span>
+                <input inputMode="numeric" value={ports.rpc} onChange={(e) => setPorts({ ...ports, rpc: e.target.value })} />
+              </label>
+              <button
+                type="button"
+                className="tn__btn"
+                disabled={!!busy}
+                onClick={() =>
+                  void act("Saving…", async () => {
+                    await nodeApi.setPorts(Number(ports.rpc), Number(ports.p2p));
+                    setPorts(null);
+                  })
+                }
+              >
+                Save
+              </button>
+              <button type="button" className="tn__link" onClick={() => setPorts(null)}>
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

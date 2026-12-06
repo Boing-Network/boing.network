@@ -13,6 +13,7 @@ export interface NodeInfo {
   startedAt: number | null;
   validator: boolean;
   rpcPort: number;
+  p2pPort: number;
   autostart: boolean;
   dataDir: string;
   logPath: string;
@@ -32,6 +33,7 @@ export const nodeApi = {
   install: () => invoke<void>("node_install"),
   start: (validator: boolean) => invoke<void>("node_start", { validator }),
   stop: () => invoke<void>("node_stop"),
+  setPorts: (rpcPort: number, p2pPort: number) => invoke<void>("node_set_ports", { rpcPort, p2pPort }),
   logTail: (maxBytes = 32 * 1024) => invoke<string>("node_log_tail", { maxBytes }),
   ensureKey: () => invoke<string>("node_key_ensure"),
   revealKey: () => invoke<string>("node_key_reveal"),
@@ -47,18 +49,13 @@ export interface LocalHealth {
   p2p?: { peer_count: number; bootnodes: number; bootnodes_connected: number };
 }
 
-/** `boing_health` from the local node, or null while it isn't answering yet. */
-export async function fetchLocalHealth(rpcPort: number, signal?: AbortSignal): Promise<LocalHealth | null> {
+/**
+ * `boing_health` from the Hub's own node, or null while it isn't answering yet. Fetched by the Rust
+ * side: the node's CORS list doesn't include the Hub webview's origin.
+ */
+export async function fetchLocalHealth(): Promise<LocalHealth | null> {
   try {
-    const res = await fetch(`http://127.0.0.1:${rpcPort}/`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "boing_health", params: [] }),
-      signal,
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { result?: LocalHealth };
-    return body.result ?? null;
+    return await invoke<LocalHealth | null>("node_health");
   } catch {
     return null;
   }
