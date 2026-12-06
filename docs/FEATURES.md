@@ -196,7 +196,7 @@ Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILIT
 | Boing Bot Discord slash commands (`/passport`, `/leaderboard`, `/network`, `/link`) | live | #263, **2026-12-05** | high |
 | Fresh-node genesis→tip sync presets | shipped | `testnet-v0.1.19` **2026-10-28** (micro 1188, blobs 1200, PHASE7 1306, …) | high |
 | P2P signed-tx gossip + per-IP caps | done | NEXT-STEPS; RUNBOOK | high |
-| Desktop Network Hub | latest tag `desktop-hub/v0.1.32` **2026-12-06** (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
+| Desktop Network Hub | latest tag `desktop-hub/v0.1.33` **2026-12-06** (adds the Validator app: one-click testnet node, dashboard, charts) (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
 | DHT / WebRTC / incentivized relays | deferred | BUILD-ROADMAP unchecked | high |
 | Light clients / bridges / cross-chain | deferred | BUILD-ROADMAP | high |
 | Mainnet launch | deferred | BUILD-ROADMAP | high |
