@@ -5,9 +5,10 @@ import Layout from '../layouts/Layout.astro';
  * Privacy policy for boing.network. Every statement here describes what the code in this repo does
  * (website/, website/functions/, workers/public-rpc-gateway/, workers/credibility-indexer/) and how they are hosted.
  * Hosting (since December 2026): our own server behind Cloudflare's proxy and Cloudflare Tunnel, not Cloudflare Pages/Workers or Fly.io.
+ * Public bootnode (since 6 December 2026): bootnode.boing.network on Oracle Cloud (non-validator, no RPC).
  * If you change what is collected, stored or shared, update this page in the same PR and bump LAST_UPDATED.
  */
-const LAST_UPDATED = '5 December 2026';
+const LAST_UPDATED = '6 December 2026';
 const CONTACT_EMAIL = 'nico.builds@boing.network';
 ---
 
@@ -137,6 +138,12 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
           <li>To enforce faucet limits, it keeps SHA-256 hashes of your IP address and account address in memory for up to 24 hours. They are not written to disk.</li>
           <li>Our server logs RPC requests, and the gateway logs refused requests, including your IP address, as described in section 1.</li>
         </ul>
+        <p>
+          If you run a Boing node, it connects to our public bootnode, <code>bootnode.boing.network</code>, to find other
+          nodes. The bootnode runs on a server we rent from <strong>Oracle Cloud</strong>. Like any peer on the network, it
+          sees the IP address of each node that connects to it and exchanges blockchain data with it. It does not serve
+          the website or the public RPC.
+        </p>
       </section>
 
       <section class="section">
@@ -153,6 +160,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
         <h2>6. Who else handles your information</h2>
         <ul>
           <li><strong>Cloudflare</strong> carries all traffic to our server (DNS, HTTPS and attack protection) and provides our web analytics.</li>
+          <li><strong>Oracle Cloud</strong> hosts our public bootnode, which sees the IP addresses of nodes that connect to it (section 4).</li>
           <li><strong>Discord</strong>, if you link your account.</li>
           <li><strong>Google Fonts</strong> and <strong>GitHub</strong>, as described in section 1.</li>
         </ul>
