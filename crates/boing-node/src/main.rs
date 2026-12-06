@@ -51,7 +51,7 @@ fn rate_limit_config_from_args(dev_rate_limits: bool) -> security::RateLimitConf
 #[command(
     name = "boing-node",
     about = "Boing Network full node / validator (JSON-RPC, P2P, optional faucet).",
-    long_about = "Serves JSON-RPC 2.0 over HTTP POST / (see docs/RPC-API-SPEC.md) and optional WebSocket newHeads on GET /ws. Set BOING_CHAIN_ID / BOING_CHAIN_NAME for wallet-facing chain metadata. Use --dev-rate-limits or BOING_RATE_PROFILE=dev for relaxed local/testnet defaults."
+    long_about = "Serves JSON-RPC 2.0 over HTTP POST / (see docs/RPC-API-SPEC.md) and optional WebSocket newHeads on GET /ws. Pass --chain-id (or set BOING_CHAIN_ID) to join a network; BOING_CHAIN_NAME sets the wallet-facing name. Use --dev-rate-limits or BOING_RATE_PROFILE=dev for relaxed local/testnet defaults."
 )]
 struct Args {
     /// Run as validator (produce blocks from the mempool on the block-time interval)
@@ -78,6 +78,12 @@ struct Args {
     /// Data directory for chain and state persistence
     #[arg(long, default_value = "./data")]
     data_dir: String,
+
+    /// Network chain id (e.g. 6913 for Boing Testnet). Selects the network preset (genesis, history rules)
+    /// exactly like the BOING_CHAIN_ID environment variable, so a node can join a network from the
+    /// command line alone. If both are given they must agree.
+    #[arg(long, value_name = "ID")]
+    chain_id: Option<u64>,
 
     /// Optional path to qa_registry.json (governance RuleRegistry). Implies --qa-pool-config or keeps current pool config.
     #[arg(long)]
@@ -226,8 +232,43 @@ fn leader_election_is_vrf(cli: Option<&str>) -> bool {
     )
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+/// What `--chain-id` means for the `BOING_CHAIN_ID` environment variable, which is where the rest of
+/// the node reads the chain id from. `Ok(Some(v))`: export `v`. `Ok(None)`: leave the environment alone.
+fn chain_id_env_from_flag(flag: Option<u64>, env: Option<&str>) -> Result<Option<String>, String> {
+    let Some(flag) = flag else {
+        return Ok(None);
+    };
+    match env.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(Some(flag.to_string())),
+        Some(raw) => match raw.parse::<u64>() {
+            Ok(v) if v == flag => Ok(None),
+            Ok(v) => Err(format!(
+                "--chain-id {flag} conflicts with BOING_CHAIN_ID={v}; pass one, or make them agree"
+            )),
+            Err(_) => Err(format!(
+                "--chain-id {flag} was given but BOING_CHAIN_ID={raw:?} is not a number; unset it or fix it"
+            )),
+        },
+    }
+}
+
+fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+    // Apply --chain-id before the async runtime starts: no other thread exists yet, so changing the
+    // process environment here is safe, and every later BOING_CHAIN_ID reader sees the flag's value.
+    let env_chain_id = std::env::var("BOING_CHAIN_ID").ok();
+    if let Some(v) = chain_id_env_from_flag(args.chain_id, env_chain_id.as_deref())
+        .map_err(|e| anyhow::anyhow!(e))?
+    {
+        std::env::set_var("BOING_CHAIN_ID", v);
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run(args))
+}
+
+async fn run(args: Args) -> anyhow::Result<()> {
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new(
             std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()),
@@ -235,7 +276,6 @@ async fn main() -> anyhow::Result<()> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    let args = Args::parse();
     {
         // Fail fast, before opening any data dir or socket.
         let operator_token_set = std::env::var("BOING_OPERATOR_RPC_TOKEN")
@@ -1153,5 +1193,44 @@ async fn sync_peers(
         peers
     } else {
         peers.into_iter().filter(|p| trusted.contains(p)).collect()
+    }
+}
+
+#[cfg(test)]
+mod chain_id_flag_tests {
+    use super::{chain_id_env_from_flag, Args};
+    use clap::Parser;
+
+    #[test]
+    fn flag_parses_and_is_optional() {
+        let a = Args::try_parse_from(["boing-node", "--chain-id", "6913"]).unwrap();
+        assert_eq!(a.chain_id, Some(6913));
+        assert_eq!(Args::try_parse_from(["boing-node"]).unwrap().chain_id, None);
+        assert!(Args::try_parse_from(["boing-node", "--chain-id", "testnet"]).is_err());
+    }
+
+    #[test]
+    fn flag_exports_env_only_when_needed() {
+        assert_eq!(chain_id_env_from_flag(None, None), Ok(None));
+        assert_eq!(chain_id_env_from_flag(None, Some("6913")), Ok(None));
+        assert_eq!(
+            chain_id_env_from_flag(Some(6913), None),
+            Ok(Some("6913".into()))
+        );
+        assert_eq!(
+            chain_id_env_from_flag(Some(6913), Some("  ")),
+            Ok(Some("6913".into()))
+        );
+        assert_eq!(chain_id_env_from_flag(Some(6913), Some(" 6913 ")), Ok(None));
+    }
+
+    #[test]
+    fn flag_rejects_a_conflicting_env() {
+        assert!(chain_id_env_from_flag(Some(6913), Some("6914"))
+            .unwrap_err()
+            .contains("conflicts"));
+        assert!(chain_id_env_from_flag(Some(6913), Some("nope"))
+            .unwrap_err()
+            .contains("not a number"));
     }
 }
