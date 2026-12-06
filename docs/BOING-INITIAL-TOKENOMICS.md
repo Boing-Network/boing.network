@@ -151,7 +151,7 @@ Full ops checklist: [TESTNET.md](TESTNET.md) Part 3. Portal: [boing.network/test
 
 Do not contradict these in tokenomics marketing:
 
-- Single hosted public validator on one server we run ourselves; not multi-region HA, and no public bootnode right now (peer joining paused)
+- Single hosted public validator on one server we run ourselves; not multi-region HA
 - Independent audits unfinished
 - PutBlob consensus cap 256 MiB ≠ practical public-gateway body size
 - Governance / some opcodes still height- or env-gated

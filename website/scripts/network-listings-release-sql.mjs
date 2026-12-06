@@ -10,8 +10,8 @@
  * Run without --apply and apply the printed SQL to that database on the server. --apply still targets
  * the old cloud D1 (`--remote`) and is refused unless BOING_LISTINGS_APPLY_CLOUD_D1=1 (rollback only).
  *
- * Bootnodes: set BOING_BOOTNODES (comma-separated) to put `--bootnodes` in the templates; when it is
- * unset or empty the flag is left out (peer joining is paused, no public bootnode).
+ * Bootnodes: BOING_BOOTNODES (comma-separated) overrides the official bootnode used in the templates;
+ * set it to an empty string to leave `--bootnodes` out.
  *
  * Requires a *published* GitHub release for that tag (drafts return 404 on public download URLs).
  * Release tagging workflow: docs/TESTNET.md §9.
@@ -34,9 +34,10 @@ const WEBSITE_ROOT = join(__dirname, '..');
 const OWNER_REPO = 'Boing-Network/boing.network';
 /**
  * Official bootnodes for the templates; keep in sync with `DEFAULT_BOOTNODES` in `functions/api/networks.js`.
- * Empty by default since 2026-12-05 (the Fly `boing-testnet-1` address 169.155.48.188 is dead; peer joining paused).
+ * The Fly `boing-testnet-1` address 169.155.48.188 is dead; bootnode.boing.network replaced it on 2026-12-06.
  */
-const BOOTNODES_CLI = (process.env.BOING_BOOTNODES || '').split(',').map((s) => s.trim()).filter(Boolean).join(',');
+const OFFICIAL_BOOTNODES = '/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA';
+const BOOTNODES_CLI = (process.env.BOING_BOOTNODES ?? OFFICIAL_BOOTNODES).split(',').map((s) => s.trim()).filter(Boolean).join(',');
 const BOOTNODES_FLAG = BOOTNODES_CLI ? ` --bootnodes ${BOOTNODES_CLI}` : '';
 /** Testnet 6913 consensus flags a fresh node needs to replay history (open validator set from 400, name registry from 640); not in the preset. Same values as docs/TESTNET-VALIDATOR-GUIDE.md. */
 const CMD_SUFFIX = `--data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001${BOOTNODES_FLAG} --rpc-port 8545 --faucet-enable --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640`;

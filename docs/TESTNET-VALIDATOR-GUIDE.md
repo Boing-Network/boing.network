@@ -3,8 +3,6 @@
 Public testnet: chain **6913** (`0x1b01`), RPC `https://testnet-rpc.boing.network/`, explorer <https://boing.observer>.
 Website version: <https://boing.network/testnet/operators/validator>.
 
-> **Paused (December 2026):** new validators can't sync the public testnet until a public bootnode is published again (see §5).
->
 > **How to become a validator today: open registration.** Anyone can join: run a synced node, then
 > **register it with a 100 BOING bond** (Boing Express **Validate** tab, or `boing validator register`). You join
 > the set at the next epoch (every 100 blocks) and must **stay online**: missing more than 10% of your scheduled
@@ -114,7 +112,13 @@ your **AccountId** and node P2P multiaddr (`/ip4/<public-ip>/tcp/4001`):
 
 ## 5. Sync from the testnet bootnodes
 
-Official bootnode: **none right now — peer joining is paused.** The hosted validator moved off Fly.io to a server that accepts no inbound peers, and the old `/ip4/169.155.48.188/tcp/4001` no longer answers. The new address will appear on <https://boing.network/bootnodes>; the commands below show `<bootnode-multiaddr>` where it goes.
+Official bootnode (also on <https://boing.network/bootnodes>):
+
+```
+/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA
+```
+
+Use the DNS form; the server's IP can change. The old `/ip4/169.155.48.188/tcp/4001` is retired.
 
 **Binary:**
 
@@ -129,7 +133,7 @@ export BOING_CHAIN_ID=6913 BOING_VALIDATOR_SET=open BOING_OPEN_VALIDATOR_ACTIVAT
 ./boing-node \
   --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes <bootnode-multiaddr> \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545
 ```
 
@@ -141,7 +145,7 @@ docker run -d --name boing-node --restart unless-stopped \
   -v boing-data:/data \
   -e BOING_CHAIN_ID=6913 -e BOING_VALIDATOR_SET=open -e BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 \
   -e BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640 \
-  -e BOING_BOOTNODES=<bootnode-multiaddr> \
+  -e BOING_BOOTNODES=/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   boing-node
 ```
 
@@ -272,7 +276,7 @@ BOING_VALIDATOR_KEY=<32-byte node key hex>
 set -a; . ./validator.env; set +a
 ./boing-node --validator --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes <bootnode-multiaddr> \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545
 ```
 

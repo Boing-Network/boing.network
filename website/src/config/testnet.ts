@@ -17,16 +17,16 @@ export const TESTNET_RPC_URL =
 /**
  * Official testnet bootnode multiaddrs. Set PUBLIC_BOOTNODES (comma-separated)
  * at build time to override; otherwise this fallback is used.
- * Empty since 2026-12-05: the hosted validator moved off Fly (`boing-testnet-1` / 169.155.48.188 is stopped)
- * and the new server accepts no inbound peers, so peer joining is paused. Add the new multiaddr here
- * (and in functions/api/networks.js DEFAULT_BOOTNODES) when a public bootnode is published again.
+ * Since 2026-12-06: a dedicated non-validator bootnode on its own cloud server (DNS name, so the IP can change).
+ * The Fly `boing-testnet-1` address 169.155.48.188 is dead (see RETIRED_BOOTNODES).
+ * Keep in sync with DEFAULT_BOOTNODES in functions/api/networks.js and desktop-hub validatorGuide.ts.
  */
 export const BOOTNODES: string[] =
   env && env.PUBLIC_BOOTNODES
     ? env.PUBLIC_BOOTNODES.split(',').map((s) => s.trim()).filter(Boolean)
-    : [];
+    : ['/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA'];
 
-/** True while no public bootnode is published: pages show PeerJoinPausedNotice instead of an address. */
+/** True when no public bootnode is published (BOOTNODES empty): pages show PeerJoinPausedNotice instead of an address. */
 export const PEER_JOIN_PAUSED = BOOTNODES.length === 0;
 
 /** Bootnodes retired from service; shown so operators can remove them from old configs. */

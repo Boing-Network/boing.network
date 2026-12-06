@@ -6,11 +6,10 @@
 export const NODE_RELEASE = "testnet-v0.1.24";
 export const NODE_RELEASE_URL = `https://github.com/Boing-Network/boing.network/releases/tag/${NODE_RELEASE}`;
 /**
- * Official bootnodes. Empty since 2026-12-05: the hosted validator moved off Fly (the old
- * /ip4/169.155.48.188/tcp/4001 no longer answers) and peer joining is paused until a new
- * public bootnode is published. Add it here and in website/src/config/testnet.ts.
+ * Official bootnodes (keep in sync with website/src/config/testnet.ts). Since 2026-12-06 a dedicated
+ * bootnode at bootnode.boing.network; the old Fly address /ip4/169.155.48.188/tcp/4001 is dead.
  */
-export const BOOTNODES: string[] = [];
+export const BOOTNODES: string[] = ["/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA"];
 /** True while no public bootnode is published. */
 export const PEER_JOIN_PAUSED = BOOTNODES.length === 0;
 export const PUBLIC_RPC = "https://testnet-rpc.boing.network/";

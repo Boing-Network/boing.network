@@ -66,7 +66,7 @@ True QA is last because it is a product of the others working; it is not allowed
 | Planned mainnet chain id | **6914** (`0x1b02`) — **not live** |
 | Public RPC | `https://testnet-rpc.boing.network/` |
 | Hosted public node | One hosted validator on our own server since **2026-12-05** (Fly `boing-testnet-1` stopped, kept for rollback; `boing-testnet-2` retired **2026-10-24**) |
-| Bootnode | None right now: peer joining is paused (old Fly address `/ip4/169.155.48.188/tcp/4001` retired 2026-12-04) |
+| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (dedicated bootnode since 2026-12-06; old Fly `/ip4/169.155.48.188/tcp/4001` retired) |
 | Node | Rust `boing-node` |
 | Hashing | BLAKE3 (32-byte digests) |
 | Signatures / accounts | Ed25519; 32-byte pubkey = `AccountId` (`0x` + 64 hex) |

@@ -5,12 +5,6 @@ description: Download or build boing-node, connect to the Boing public testnet b
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-<Aside type="caution" title="Peer joining is paused">
-There is no public bootnode right now, so a new node can't connect to the public testnet and sync. The
-commands below show `<bootnode-multiaddr>` where the official address goes; it will be published on
-[Bootnodes](/nodes/bootnodes/) when peering reopens. The public RPC, faucet, wallet and explorer keep working.
-</Aside>
-
 A full node downloads every block from the network, checks it, and keeps its own copy of the chain. You can
 use it as a private RPC endpoint, and it is the first step to [becoming a validator](/nodes/validator/).
 
@@ -104,7 +98,7 @@ other people.
    ./boing-node \
      --data-dir ./boing-data \
      --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-     --bootnodes <bootnode-multiaddr> \
+     --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
      --rpc-port 8545
    ```
 
@@ -115,7 +109,7 @@ other people.
    ./boing-node \
      --data-dir ./boing-data \
      --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-     --bootnodes <bootnode-multiaddr> \
+     --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
      --rpc-port 8545
    ```
 
@@ -130,7 +124,7 @@ other people.
      -e BOING_VALIDATOR_SET=open \
      -e BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 \
      -e BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640 \
-     -e BOING_BOOTNODES=<bootnode-multiaddr> \
+     -e BOING_BOOTNODES=/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
      boing-node
    ```
 
@@ -181,7 +175,7 @@ Environment=BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
 ExecStart=/usr/local/bin/boing-node \
   --data-dir /var/lib/boing-node \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes <bootnode-multiaddr> \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545
 Restart=always
 RestartSec=5

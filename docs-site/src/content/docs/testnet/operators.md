@@ -11,12 +11,13 @@ This page is for operators who serve JSON-RPC to wallets and apps. To run a node
 | Piece | Role |
 |-------|------|
 | Our own server | Hosted validator, faucet and RPC origin; the RPC gateway (the `workers/public-rpc-gateway` code, same method allow-list and per-IP limits); the website, testnet portal and its database; this documentation site; Boing Observer and the indexers |
+| A separate cloud server | The public bootnode `bootnode.boing.network` (not a validator, no RPC) |
 | Cloudflare | DNS, HTTPS and attack protection in front of all of the above (proxy and Cloudflare Tunnel) |
 
 Since 2026-12-05 the public testnet no longer runs on Fly.io or Cloudflare Workers/Pages. The Fly machine
 `boing-testnet-1` is stopped and kept only for rollback; `boing-testnet-2` was retired on 2026-10-24. The hosted
-node pauses for about a minute each day around 09:40 UTC for a backup. It accepts no inbound peers, so there is
-no public bootnode right now (see [Bootnodes](/nodes/bootnodes/)).
+node pauses for about a minute each day around 09:40 UTC for a backup. It accepts no inbound peers; new nodes
+join through a separate bootnode server, `bootnode.boing.network` (see [Bootnodes](/nodes/bootnodes/)).
 
 boing.finance and its API, and the boing.express wallet site, are still hosted on Cloudflare.
 

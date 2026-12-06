@@ -38,7 +38,7 @@ flowchart LR
 - [ ] Key ceremony: generate and back up mainnet keys offline, then commit the filled genesis file
 - [ ] Name the on-call roster and schedule the pre-genesis freeze window
 - [x] Move the testnet validator, faucet, public RPC, explorer, indexers, website and docs off Fly.io and Cloudflare Workers/Pages to our own server (2026-12-05)
-- [ ] Publish a public testnet bootnode again (peer joining is paused; the server accepts no inbound peers)
+- [x] Publish a public testnet bootnode again: `bootnode.boing.network` (2026-12-06)
 - [ ] Enable consensus v2 on the public testnet (`BOING_TESTNET_CONSENSUS_V2_FROM` is still unset), so it runs under real traffic before mainnet
 - [ ] LP vault v3 (no code in this repo yet)
 
@@ -383,7 +383,7 @@ boing-network/
 - [x] Validator onboarding (open registration on testnet; [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md))
 - [x] boing.finance integration (testnet)
 - [x] Testnet hosting moved off Fly.io and Cloudflare Workers/Pages to our own server (2026-12-05)
-- [ ] Public testnet bootnode republished (peer joining paused)
+- [x] Public testnet bootnode republished at `bootnode.boing.network` (2026-12-06)
 - [x] Boing Bot slash commands in Discord: `/passport`, `/leaderboard`, `/network`, `/link` (#263)
 - [ ] Community engagement: grant programs, hackathons, educational content
 

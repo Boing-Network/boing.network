@@ -29,7 +29,7 @@ flowchart LR
 | 📦 Node packages | Release zips and defaults via `GET https://boing.network/api/networks` ([NETWORKS-API.md](NETWORKS-API.md)) |
 | 🛰️ Join as a validator | Part 1 below: P2P listen + hosted bootnodes + faucet + Bond |
 
-**Hosted bootnode: none right now — peer joining is paused.** Since 2026-12-05 the hosted validator, faucet and public RPC run on our own server behind Cloudflare (the RPC gateway is the same `workers/public-rpc-gateway` code, run locally). That server accepts no inbound peers, so new nodes can't sync the public testnet until a bootnode is published again at [boing.network/bootnodes](https://boing.network/bootnodes). Retired: `/ip4/169.155.48.188/tcp/4001` (Fly `boing-testnet-1`, stopped 2026-12-04) and `/ip4/109.105.220.118/tcp/4001` (`boing-testnet-2`, 2026-10-24).
+**Hosted bootnode:** `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` — a dedicated non-validator bootnode (since 2026-12-06). Since 2026-12-05 the hosted validator, faucet and public RPC run on our own server behind Cloudflare (the RPC gateway is the same `workers/public-rpc-gateway` code, run locally); that server accepts no inbound peers, so new nodes join through the bootnode. Retired: `/ip4/169.155.48.188/tcp/4001` (Fly `boing-testnet-1`, stopped 2026-12-04) and `/ip4/109.105.220.118/tcp/4001` (`boing-testnet-2`, 2026-10-24).
 
 ---
 
@@ -68,7 +68,7 @@ Example (official public testnet bootnode; see [§6](#6-bootnode-list-testnet)):
 
 ```bash
 ./boing-node --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes <bootnode-multiaddr> \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545 --data-dir ./boing-data
 ```
 
@@ -102,7 +102,7 @@ Step-by-step guides: [Run a full node](https://docs.boing.network/nodes/run-a-no
    ./boing-node \
      --data-dir ./boing-data \
      --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-     --bootnodes <bootnode-multiaddr> \
+     --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
      --rpc-port 8545
    ```
 
@@ -175,7 +175,7 @@ Public testnet connectivity (as of **2026-11-24**):
 
 | Bootnode | Multiaddr | Notes |
 |----------|-----------|-------|
-| Primary | none (peer joining paused) | The hosted validator on our own server accepts no inbound peers |
+| Primary | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` | Dedicated bootnode (not a validator, no RPC), since 2026-12-06 |
 | ~~Former primary~~ | ~~`/ip4/169.155.48.188/tcp/4001`~~ | Fly.io `boing-testnet-1`, **stopped 2026-12-04**. Remove it from your config. |
 | ~~Secondary~~ | ~~`/ip4/109.105.220.118/tcp/4001`~~ | `boing-testnet-2`, **retired 2026-10-24**. Remove it from your config. |
 

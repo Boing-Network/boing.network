@@ -56,6 +56,10 @@ export BOING_CHAIN_ID=${TESTNET_CHAIN_ID} BOING_VALIDATOR_SET=open \\
       <PeerJoinPausedNotice />
       {isTestnetLive && BOOTNODES.length > 0 && (
         <>
+          <p>
+            A dedicated bootnode run by the Boing team on its own server. It only helps nodes find peers and sync:
+            it is not a validator and serves no RPC. Use the DNS form below; the server's IP address can change.
+          </p>
           {BOOTNODES.map((bn) => (
             <div class="copy-wrapper rpc-copy" data-copy-value={bn}>
               <code class="rpc-url-display">{bn}</code>

@@ -171,7 +171,7 @@ Add bindings to `wrangler.toml`. Typical uses: RPC response cache, rate-limit co
    - **Root directory:** (leave blank or `/`)
 4. Add environment variables:
    - `PUBLIC_TESTNET_RPC_URL`: `https://testnet-rpc.boing.network/`
-   - `PUBLIC_BOOTNODES`: unset while peer joining is paused (the old `/ip4/169.155.48.188/tcp/4001` is dead); set it to the new multiaddr(s), comma-separated, when a bootnode is published
+   - `PUBLIC_BOOTNODES`: leave unset to use the fallback in `src/config/testnet.ts` (`/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`), or set comma-separated multiaddrs. Never the old `/ip4/169.155.48.188/tcp/4001`.
 
 **Wrangler deploy:**
 

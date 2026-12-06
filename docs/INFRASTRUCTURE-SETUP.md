@@ -55,7 +55,7 @@ Production website env should keep pointing at the **hosted** edge (not your hom
 | Variable | Value |
 |----------|-------|
 | `PUBLIC_TESTNET_RPC_URL` | `https://testnet-rpc.boing.network/` |
-| `PUBLIC_BOOTNODES` | Hosted: none right now (peer joining paused; old Fly address retired) — or your lab multiaddrs for a private net |
+| `PUBLIC_BOOTNODES` | Hosted: `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` — or your lab multiaddrs for a private net |
 
 Set via **GitHub → Settings → Secrets and variables → Actions → Variables**, then push to `main`.
 
@@ -229,7 +229,7 @@ For the **hosted** public network, website env stays on the Worker URL and hoste
 | Config | Location | Value |
 |--------|----------|-------|
 | `PUBLIC_TESTNET_RPC_URL` | Website env / GitHub Actions / Cloudflare Pages | `https://testnet-rpc.boing.network/` |
-| `PUBLIC_BOOTNODES` | Website build env on our server | unset (peer joining paused) |
+| `PUBLIC_BOOTNODES` | Website build env on our server | unset (uses the fallback in `website/src/config/testnet.ts`) |
 
 **TESTNET.md** §6: Bootnode table; set env vars for production deploy.
 

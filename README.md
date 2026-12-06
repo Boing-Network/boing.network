@@ -72,7 +72,9 @@ Ops probes on the same port: **`GET /live`**, **`GET /ready`**, JSON-RPC batch o
 
 **Operator RPC is fail-closed.** Operator-only methods (fee/QA policy, slash appeals, BLS key registration, blob sample offers, admin-only QA votes) are rejected with `-32057` unless the node has `BOING_OPERATOR_RPC_TOKEN` set and the request sends a matching `X-Boing-Operator` header. On mainnet (chain id 6914) the node refuses to start without the token or with `--faucet-enable`. See [docs/ENVIRONMENT-VARIABLES.md](docs/ENVIRONMENT-VARIABLES.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
-Hosted bootnode: **none right now — peer joining is paused.** The hosted node on our own server accepts no inbound peers, and the old Fly address `/ip4/169.155.48.188/tcp/4001` (`boing-testnet-1`) stopped answering on 2026-12-04. The new address will appear on [boing.network/bootnodes](https://boing.network/bootnodes).
+Hosted bootnode:
+
+- `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (dedicated bootnode since 2026-12-06; the old Fly `/ip4/169.155.48.188/tcp/4001` is retired)
 
 Details: [docs/FLY-IO.md](docs/FLY-IO.md), [docs/NETWORKS-API.md](docs/NETWORKS-API.md).
 

@@ -63,7 +63,9 @@ The last pillar is last because it is a *product* of the others working. It is n
 
 **On chain.** There is no validator whitelist: stake in, validate. Governance is phased (proposal → cooling → execution) and time-locked. Protocol QA is the same idea in another layer: automation first, and when the node is unsure, a **community QA pool** decides — not a single operator with a kill switch.
 
-Hosted testnet bootnode: none right now. Peer joining is paused until a new public bootnode is published on [boing.network/bootnodes](https://boing.network/bootnodes) (the old `/ip4/169.155.48.188/tcp/4001` is retired).
+Hosted testnet bootnode (libp2p multiaddr):
+
+- `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`
 
 Public JSON-RPC is `https://testnet-rpc.boing.network/`. Those are conveniences for joining, not a chokepoint for consensus.
 
