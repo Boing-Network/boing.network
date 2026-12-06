@@ -1,11 +1,12 @@
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, WindowEvent,
+    Manager, RunEvent, WindowEvent,
 };
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+mod node_runner;
 mod operator_token;
 #[cfg(target_os = "windows")]
 mod single_instance_windows;
@@ -187,6 +188,7 @@ pub fn run() {
 
     builder
         .manage(wallet::WalletState::default())
+        .manage(node_runner::NodeState::default())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -210,6 +212,13 @@ pub fn run() {
             wallet::wallet_change_password,
             wallet::wallet_remove,
             wallet::wallet_forget,
+            node_runner::node_info,
+            node_runner::node_install,
+            node_runner::node_start,
+            node_runner::node_stop,
+            node_runner::node_log_tail,
+            node_runner::node_key_ensure,
+            node_runner::node_key_reveal,
         ])
         .setup(|app| {
             // On Windows, ensure app data dir exists so WebView2 can create EBWebView (see tauri-apps/tauri#12787)
@@ -228,9 +237,12 @@ pub fn run() {
                 );
             })?;
 
+            // Resume the built-in node if it was running when the Hub last closed.
+            node_runner::autostart(&handle);
+
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .unwrap_or_else(|e| {
             boing_telemetry::component_error(
                 "boing_network_hub",
@@ -239,5 +251,10 @@ pub fn run() {
                 e.to_string(),
             );
             panic!("error while running Boing Network Hub: {e}");
+        })
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                node_runner::shutdown(app);
+            }
         });
 }

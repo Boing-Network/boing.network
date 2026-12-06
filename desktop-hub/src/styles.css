@@ -527,7 +527,7 @@ body,
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 560px;
+  max-width: 1100px;
   margin: 0 auto;
   text-align: center;
 }
@@ -625,7 +625,7 @@ body,
 
 @media (min-width: 520px) {
   .home-cards {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 14px;
   }
 }
@@ -1398,9 +1398,7 @@ body,
 
 /* QA operator (native hub view) */
 .qa-operator {
-  padding: 24px 28px 48px;
-  max-width: 960px;
-  margin: 0 auto;
+  padding: 24px 32px 48px;
   overflow-y: auto;
   height: 100%;
 }

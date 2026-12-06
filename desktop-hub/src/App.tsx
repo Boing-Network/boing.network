@@ -26,7 +26,8 @@ import { QaOperatorView } from "./views/QaOperatorView";
 import { ObserverView, type ObserverRoute } from "./views/observer/ObserverView";
 import { WalletView } from "./views/wallet/WalletView";
 import { FinanceView } from "./views/finance/FinanceView";
-import { TestnetView } from "./views/testnet/TestnetView";
+import { TestnetView, type TestnetTab } from "./views/testnet/TestnetView";
+import { ValidatorView } from "./views/validator/ValidatorView";
 import { WelcomeView } from "./views/WelcomeView";
 import { HubEngraveBackground } from "./components/HubEngraveBackground";
 import "./styles.css";
@@ -36,7 +37,8 @@ const NAV_ITEMS: { id: HubView; label: string; description: string; operator?: b
   { id: "observer", label: "Observer", description: "Explore blocks, transactions and accounts" },
   { id: "express", label: "Wallet", description: "Send and receive BOING with keys kept in your system keychain" },
   { id: "finance", label: "Finance", description: "Swap tokens and see pools and your portfolio" },
-  { id: "network", label: "Testnet", description: "Faucet, registration, quests, validators and developers" },
+  { id: "network", label: "Testnet", description: "Faucet, quests, the validator leaderboard and developer resources" },
+  { id: "validator", label: "Validator", description: "Run your validator node and follow its uptime, blocks and rewards" },
   {
     id: "qa",
     label: "QA operator",
@@ -46,7 +48,7 @@ const NAV_ITEMS: { id: HubView; label: string; description: string; operator?: b
 ];
 
 function isValidView(v: string): v is HubView {
-  return ["home", "observer", "express", "finance", "network", "qa"].includes(v);
+  return ["home", "observer", "express", "finance", "network", "validator", "qa"].includes(v);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -81,6 +83,9 @@ function App() {
   const [walletMounted, setWalletMounted] = useState(false);
   const [financeMounted, setFinanceMounted] = useState(false);
   const [testnetMounted, setTestnetMounted] = useState(false);
+  const [validatorMounted, setValidatorMounted] = useState(false);
+  /** Tab to open when another app sends the user to Testnet (nonce re-triggers the same tab). */
+  const [testnetRequest, setTestnetRequest] = useState<{ tab: TestnetTab; n: number } | null>(null);
   /** Set by other built-in apps (e.g. Wallet history) to open a page in Observer. */
   const [observerRoute, setObserverRoute] = useState<ObserverRoute | null>(null);
 
@@ -166,7 +171,7 @@ function App() {
         e.preventDefault();
         return;
       }
-      if (e.altKey && e.key >= "1" && e.key <= "6") {
+      if (e.altKey && e.key >= "1" && e.key <= "7") {
         const i = Number(e.key) - 1;
         const item = NAV_ITEMS[i];
         if (item) {
@@ -201,6 +206,7 @@ function App() {
     if (view === "express") setWalletMounted(true);
     if (view === "finance") setFinanceMounted(true);
     if (view === "network") setTestnetMounted(true);
+    if (view === "validator") setValidatorMounted(true);
   }, [view]);
   const lastUsedAppId: HubView | null = lastAppView;
 
@@ -297,7 +303,7 @@ function App() {
         aria-label={
           view === "home"
             ? "Home"
-            : isQaView || view === "observer" || view === "express" || view === "finance" || view === "network"
+            : isQaView || view === "observer" || view === "express" || view === "finance" || view === "network" || view === "validator"
               ? (NAV_ITEMS.find((n) => n.id === view)?.label ?? "App")
               : undefined
         }
@@ -340,11 +346,25 @@ function App() {
           <div className="hub-native-view" hidden={view !== "network"}>
             <ViewActive active={view === "network"}>
               <TestnetView
+                requestedTab={testnetRequest}
                 onOpenWallet={() => setView("express")}
                 onNavigate={setView}
                 onOpenInObserver={(route) => {
                   setObserverRoute({ ...route });
                   setView("observer");
+                }}
+              />
+            </ViewActive>
+          </div>
+        )}
+        {validatorMounted && (
+          <div className="hub-native-view" hidden={view !== "validator"}>
+            <ViewActive active={view === "validator"}>
+              <ValidatorView
+                onOpenWallet={() => setView("express")}
+                onOpenTestnet={(tab) => {
+                  setTestnetRequest((r) => ({ tab, n: (r?.n ?? 0) + 1 }));
+                  setView("network");
                 }}
               />
             </ViewActive>

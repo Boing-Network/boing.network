@@ -1,0 +1,606 @@
+//! Built-in testnet node: download the official `boing-node` release, run it as a child process
+//! (optionally as a validator), and report its state to the Validators dashboard.
+//!
+//! Layout under the app data dir:
+//! - `node/bin/<release>/boing-node[.exe]`  verified release binary
+//! - `node/data/`                           chain data (`--data-dir`)
+//! - `node/node.log`                        stdout + stderr of the running node
+//! - `node/settings.json`                   autostart + validator mode
+//!
+//! The validator node key lives in the OS credential store, never on disk or in webview storage.
+//! The node ignores a normal stop signal, so stopping kills the process outright.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ed25519_dalek::SigningKey;
+use keyring::{Entry, Error as KeyringError};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter, Manager, State};
+use zeroize::Zeroize;
+
+/// Keep in sync with `src/views/testnet/validatorGuide.ts` (NODE_RELEASE, BOOTNODES).
+pub const NODE_RELEASE: &str = "testnet-v0.1.25";
+const BOOTNODES: &str =
+    "/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA";
+const CHAIN_ID: &str = "6913";
+/// Same open-mode settings as the public nodes and the validator guide.
+const NODE_ENV: &[(&str, &str)] = &[
+    ("BOING_CHAIN_ID", CHAIN_ID),
+    ("BOING_VALIDATOR_SET", "open"),
+    ("BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT", "400"),
+    ("BOING_NAME_REGISTRY_ACTIVATION_HEIGHT", "640"),
+];
+const P2P_LISTEN: &str = "/ip4/0.0.0.0/tcp/4001";
+pub const DEFAULT_RPC_PORT: u16 = 8545;
+const LOG_ROTATE_BYTES: u64 = 20 * 1024 * 1024;
+
+const KEYRING_SERVICE: &str = "network.boing.hub";
+const KEYRING_NODE_KEY: &str = "testnet-validator-node-key";
+
+/// Release asset for this platform, plus the binary name inside the zip.
+fn platform_asset() -> Option<(&'static str, &'static str)> {
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some(("release-linux-x86_64.zip", "boing-node-linux-x86_64"))
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some(("release-macos-aarch64.zip", "boing-node-macos-aarch64"))
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some((
+            "release-windows-x86_64.zip",
+            "boing-node-windows-x86_64.exe",
+        ))
+    } else {
+        None
+    }
+}
+
+fn release_url(file: &str) -> String {
+    format!(
+        "https://github.com/Boing-Network/boing.network/releases/download/{NODE_RELEASE}/{file}"
+    )
+}
+
+#[derive(Default)]
+pub struct NodeState {
+    inner: Mutex<Inner>,
+}
+
+#[derive(Default)]
+struct Inner {
+    child: Option<Child>,
+    started_at: Option<u64>,
+    validator: bool,
+    rpc_port: u16,
+    last_exit: Option<String>,
+    installing: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Settings {
+    /// Start the node when the Hub opens (set by Start, cleared by Stop).
+    autostart: bool,
+    validator: bool,
+    rpc_port: u16,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            autostart: false,
+            validator: false,
+            rpc_port: DEFAULT_RPC_PORT,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeInfo {
+    release: &'static str,
+    supported: bool,
+    installed: bool,
+    installing: bool,
+    running: bool,
+    pid: Option<u32>,
+    started_at: Option<u64>,
+    validator: bool,
+    rpc_port: u16,
+    autostart: bool,
+    data_dir: String,
+    log_path: String,
+    last_exit: Option<String>,
+    /// Public node id (ed25519 public key hex) of the stored validator key, if one exists.
+    node_id: Option<String>,
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn node_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("node");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn binary_path(root: &Path) -> PathBuf {
+    let name = if cfg!(windows) {
+        "boing-node.exe"
+    } else {
+        "boing-node"
+    };
+    root.join("bin").join(NODE_RELEASE).join(name)
+}
+
+fn load_settings(root: &Path) -> Settings {
+    fs::read(root.join("settings.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_settings(root: &Path, s: &Settings) -> Result<(), String> {
+    let json = serde_json::to_vec_pretty(s).map_err(|e| e.to_string())?;
+    fs::write(root.join("settings.json"), json).map_err(|e| e.to_string())
+}
+
+// ---- validator key (OS credential store) ----
+
+fn key_entry() -> Result<Entry, String> {
+    Entry::new(KEYRING_SERVICE, KEYRING_NODE_KEY).map_err(|e| e.to_string())
+}
+
+fn read_key_hex() -> Result<Option<String>, String> {
+    match key_entry()?.get_password() {
+        Ok(v) => Ok(Some(v)),
+        Err(KeyringError::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn parse_key(hex_str: &str) -> Result<[u8; 32], String> {
+    let s = hex_str
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    let mut bytes = hex::decode(s).map_err(|_| "node key must be 64 hex characters".to_string())?;
+    if bytes.len() != 32 {
+        bytes.zeroize();
+        return Err("node key must be 32 bytes".into());
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&bytes);
+    bytes.zeroize();
+    Ok(out)
+}
+
+fn node_id_of(key_hex: &str) -> Option<String> {
+    let mut secret = parse_key(key_hex).ok()?;
+    let id = format!(
+        "0x{}",
+        hex::encode(SigningKey::from_bytes(&secret).verifying_key().to_bytes())
+    );
+    secret.zeroize();
+    Some(id)
+}
+
+/// Stored key, or a fresh one saved to the credential store.
+fn ensure_key() -> Result<String, String> {
+    if let Some(k) = read_key_hex()? {
+        return Ok(k);
+    }
+    let mut secret = [0u8; 32];
+    getrandom::getrandom(&mut secret).map_err(|e| e.to_string())?;
+    let hex_key = format!("0x{}", hex::encode(secret));
+    secret.zeroize();
+    key_entry()?
+        .set_password(&hex_key)
+        .map_err(|e| e.to_string())?;
+    Ok(hex_key)
+}
+
+// ---- process ----
+
+fn refresh(inner: &mut Inner) {
+    if let Some(child) = inner.child.as_mut() {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                inner.last_exit = Some(format!(
+                    "The node stopped on its own ({status}). See the log below."
+                ));
+                inner.child = None;
+                inner.started_at = None;
+            }
+            Ok(None) => {}
+            Err(e) => {
+                inner.last_exit = Some(e.to_string());
+                inner.child = None;
+                inner.started_at = None;
+            }
+        }
+    }
+}
+
+fn kill(inner: &mut Inner) {
+    if let Some(mut child) = inner.child.take() {
+        // The node ignores SIGTERM / Ctrl-C, so kill outright and reap.
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    inner.started_at = None;
+}
+
+fn open_log(root: &Path) -> Result<File, String> {
+    let path = root.join("node.log");
+    if fs::metadata(&path)
+        .map(|m| m.len() > LOG_ROTATE_BYTES)
+        .unwrap_or(false)
+    {
+        let _ = fs::rename(&path, root.join("node.log.1"));
+    }
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|e| e.to_string())
+}
+
+fn spawn(app: &AppHandle, inner: &mut Inner, validator: bool, rpc_port: u16) -> Result<(), String> {
+    refresh(inner);
+    if inner.child.is_some() {
+        return Err("The node is already running.".into());
+    }
+    let root = node_root(app)?;
+    let bin = binary_path(&root);
+    if !bin.exists() {
+        return Err("Install the node first.".into());
+    }
+    let data_dir = root.join("data");
+    fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+
+    let mut log = open_log(&root)?;
+    let _ = writeln!(
+        log,
+        "\n=== Boing Hub: starting {NODE_RELEASE} ({}) at unix {} ===",
+        if validator { "validator" } else { "sync only" },
+        now_secs()
+    );
+    let log_err = log.try_clone().map_err(|e| e.to_string())?;
+
+    let mut cmd = Command::new(&bin);
+    cmd.arg("--chain-id")
+        .arg(CHAIN_ID)
+        .arg("--data-dir")
+        .arg(&data_dir)
+        .arg("--p2p-listen")
+        .arg(P2P_LISTEN)
+        .arg("--bootnodes")
+        .arg(BOOTNODES)
+        .arg("--rpc-port")
+        .arg(rpc_port.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err))
+        .current_dir(&root);
+    for (k, v) in NODE_ENV {
+        cmd.env(k, v);
+    }
+    if validator {
+        // Key goes through the environment, not argv, so it never shows in process listings.
+        cmd.arg("--validator")
+            .env("BOING_VALIDATOR_KEY", ensure_key()?);
+    } else {
+        cmd.env_remove("BOING_VALIDATOR_KEY");
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Couldn't start the node: {e}"))?;
+    inner.child = Some(child);
+    inner.started_at = Some(now_secs());
+    inner.validator = validator;
+    inner.rpc_port = rpc_port;
+    inner.last_exit = None;
+    Ok(())
+}
+
+/// Start the node if the user left it running last time. Called once at Hub startup.
+pub fn autostart(app: &AppHandle) {
+    let Ok(root) = node_root(app) else { return };
+    let s = load_settings(&root);
+    if !s.autostart || !binary_path(&root).exists() {
+        return;
+    }
+    let state = app.state::<NodeState>();
+    let mut inner = state.inner.lock().unwrap_or_else(|p| p.into_inner());
+    if let Err(e) = spawn(app, &mut inner, s.validator, s.rpc_port) {
+        inner.last_exit = Some(e);
+    }
+}
+
+/// Kill the node when the Hub exits (Quit from the tray), so no orphan keeps the ports and data dir.
+pub fn shutdown(app: &AppHandle) {
+    if let Some(state) = app.try_state::<NodeState>() {
+        let mut inner = state.inner.lock().unwrap_or_else(|p| p.into_inner());
+        kill(&mut inner);
+    }
+}
+
+// ---- commands ----
+
+#[tauri::command]
+pub fn node_info(app: AppHandle, state: State<'_, NodeState>) -> Result<NodeInfo, String> {
+    let root = node_root(&app)?;
+    let settings = load_settings(&root);
+    let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+    refresh(&mut inner);
+    let running = inner.child.is_some();
+    let node_id = read_key_hex().ok().flatten().and_then(|k| node_id_of(&k));
+    Ok(NodeInfo {
+        release: NODE_RELEASE,
+        supported: platform_asset().is_some(),
+        installed: binary_path(&root).exists(),
+        installing: inner.installing,
+        running,
+        pid: inner.child.as_ref().map(|c| c.id()),
+        started_at: inner.started_at,
+        validator: if running {
+            inner.validator
+        } else {
+            settings.validator
+        },
+        rpc_port: if running {
+            inner.rpc_port
+        } else {
+            settings.rpc_port
+        },
+        autostart: settings.autostart,
+        data_dir: root.join("data").to_string_lossy().into_owned(),
+        log_path: root.join("node.log").to_string_lossy().into_owned(),
+        last_exit: inner.last_exit.clone(),
+        node_id,
+    })
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallProgress {
+    stage: &'static str,
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+fn emit_progress(app: &AppHandle, stage: &'static str, downloaded: u64, total: Option<u64>) {
+    let _ = app.emit(
+        "node-install-progress",
+        InstallProgress {
+            stage,
+            downloaded,
+            total,
+        },
+    );
+}
+
+fn http_client() -> Result<reqwest::Client, String> {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    reqwest::Client::builder()
+        .user_agent(concat!("boing-network-hub/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// Expected SHA-256 for `asset` from the release's SHA256SUMS file.
+fn expected_sha256(sums: &str, asset: &str) -> Option<String> {
+    sums.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        let hash = parts.next()?;
+        let name = parts.next()?.trim_start_matches('*');
+        (name == asset).then(|| hash.to_ascii_lowercase())
+    })
+}
+
+async fn download_and_verify(app: &AppHandle) -> Result<Vec<u8>, String> {
+    let (asset, _) = platform_asset().ok_or("No node build is published for this platform.")?;
+    let client = http_client()?;
+    let sums = client
+        .get(release_url("SHA256SUMS"))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Couldn't fetch the release checksums: {e}"))?
+        .text()
+        .await
+        .map_err(|e| e.to_string())?;
+    let expected =
+        expected_sha256(&sums, asset).ok_or("The release has no checksum for this platform.")?;
+
+    let mut resp = client
+        .get(release_url(asset))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Couldn't download the node: {e}"))?;
+    let total = resp.content_length();
+    let mut buf: Vec<u8> = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut last_emit = 0u64;
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("Download interrupted: {e}"))?
+    {
+        buf.extend_from_slice(&chunk);
+        let n = buf.len() as u64;
+        if n - last_emit > 256 * 1024 {
+            emit_progress(app, "downloading", n, total);
+            last_emit = n;
+        }
+    }
+    emit_progress(app, "verifying", buf.len() as u64, total);
+    let actual = hex::encode(Sha256::digest(&buf));
+    if actual != expected {
+        return Err(format!(
+            "Checksum mismatch for {asset}: expected {expected}, got {actual}. Nothing was installed."
+        ));
+    }
+    Ok(buf)
+}
+
+fn extract_binary(zip_bytes: &[u8], dest: &Path) -> Result<(), String> {
+    let (_, inner_name) = platform_asset().ok_or("unsupported platform")?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).map_err(|e| e.to_string())?;
+    let mut entry = archive
+        .by_name(inner_name)
+        .map_err(|_| format!("{inner_name} is missing from the release zip"))?;
+    let mut out = Vec::with_capacity(entry.size() as usize);
+    entry.read_to_end(&mut out).map_err(|e| e.to_string())?;
+
+    let dir = dest.parent().ok_or("bad install path")?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join(".boing-node.partial");
+    fs::write(&tmp, &out).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&tmp, dest).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn node_install(app: AppHandle, state: State<'_, NodeState>) -> Result<(), String> {
+    {
+        let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+        if inner.installing {
+            return Err("Already installing.".into());
+        }
+        inner.installing = true;
+    }
+    let result = async {
+        let root = node_root(&app)?;
+        let bytes = download_and_verify(&app).await?;
+        emit_progress(&app, "installing", bytes.len() as u64, None);
+        extract_binary(&bytes, &binary_path(&root))?;
+        emit_progress(&app, "done", bytes.len() as u64, None);
+        Ok::<(), String>(())
+    }
+    .await;
+    if let Ok(mut inner) = state.inner.lock() {
+        inner.installing = false;
+    }
+    result
+}
+
+#[tauri::command]
+pub fn node_start(
+    app: AppHandle,
+    state: State<'_, NodeState>,
+    validator: bool,
+    rpc_port: Option<u16>,
+) -> Result<(), String> {
+    let root = node_root(&app)?;
+    let mut settings = load_settings(&root);
+    let port = rpc_port.unwrap_or(settings.rpc_port);
+    let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+    spawn(&app, &mut inner, validator, port)?;
+    settings.autostart = true;
+    settings.validator = validator;
+    settings.rpc_port = port;
+    save_settings(&root, &settings)
+}
+
+#[tauri::command]
+pub fn node_stop(app: AppHandle, state: State<'_, NodeState>) -> Result<(), String> {
+    let root = node_root(&app)?;
+    let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+    kill(&mut inner);
+    let mut settings = load_settings(&root);
+    settings.autostart = false;
+    save_settings(&root, &settings)
+}
+
+/// Last `max_bytes` of the node log (about the last few hundred lines).
+#[tauri::command]
+pub fn node_log_tail(app: AppHandle, max_bytes: Option<u64>) -> Result<String, String> {
+    let path = node_root(&app)?.join("node.log");
+    let Ok(mut f) = File::open(&path) else {
+        return Ok(String::new());
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let want = max_bytes.unwrap_or(32 * 1024).min(len);
+    f.seek(SeekFrom::Start(len - want))
+        .map_err(|e| e.to_string())?;
+    let mut buf = Vec::with_capacity(want as usize);
+    f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    // Drop a partial first line when we started mid-file.
+    Ok(if want < len {
+        text.split_once('\n')
+            .map(|(_, rest)| rest.to_string())
+            .unwrap_or(text)
+    } else {
+        text
+    })
+}
+
+/// Create the validator node key if missing, and return its public node id.
+#[tauri::command]
+pub fn node_key_ensure() -> Result<String, String> {
+    let k = ensure_key()?;
+    node_id_of(&k).ok_or_else(|| "stored node key is invalid".into())
+}
+
+/// Reveal the node key (for registration signing and for backup). Only call on an explicit user action.
+#[tauri::command]
+pub fn node_key_reveal() -> Result<String, String> {
+    ensure_key()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sha256sums() {
+        let sums = "e9924c2b  release-linux-x86_64.zip\nDBB08FA8 *release-windows-x86_64.zip\n";
+        assert_eq!(
+            expected_sha256(sums, "release-linux-x86_64.zip").as_deref(),
+            Some("e9924c2b")
+        );
+        assert_eq!(
+            expected_sha256(sums, "release-windows-x86_64.zip").as_deref(),
+            Some("dbb08fa8")
+        );
+        assert_eq!(expected_sha256(sums, "release-macos-aarch64.zip"), None);
+    }
+
+    #[test]
+    fn node_id_matches_ed25519_public_key() {
+        // RFC 8032 test vector 1.
+        let sk = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
+        assert_eq!(
+            node_id_of(sk).as_deref(),
+            Some("0xd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+        );
+        assert!(parse_key("abcd").is_err());
+    }
+}

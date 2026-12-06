@@ -35,17 +35,23 @@ export type PortalState = {
 };
 
 export function TestnetView({
+  requestedTab,
   onOpenWallet,
   onOpenInObserver,
   onNavigate,
 }: {
+  /** Switch to this tab when it changes (from another app's link). */
+  requestedTab?: { tab: TestnetTab; n: number } | null;
   onOpenWallet: () => void;
   onOpenInObserver: (route: ObserverRoute) => void;
   onNavigate: (view: HubView) => void;
 }): React.ReactElement {
   const { networkInfo } = useChain();
   const { status, account } = useWallet();
-  const [tab, setTab] = useState<TestnetTab>("overview");
+  const [tab, setTab] = useState<TestnetTab>(requestedTab?.tab ?? "overview");
+  useEffect(() => {
+    if (requestedTab) setTab(requestedTab.tab);
+  }, [requestedTab]);
   const walletAccount = status?.exists ? account : null;
   const address = walletAccount?.address ?? null;
 
@@ -102,6 +108,11 @@ export function TestnetView({
         return { label: "Open Finance", go: () => onNavigate("finance") };
       case "observer_lookup":
         return { label: "Open Observer", go: () => onNavigate("observer") };
+      case "validator_connect":
+      case "validator_joined":
+      case "validator_steady":
+      case "validator_veteran":
+        return { label: "Open Validator", go: () => onNavigate("validator") };
       default:
         return null;
     }
@@ -169,14 +180,7 @@ export function TestnetView({
         )}
         {tab === "faucet" && <FaucetPanel account={walletAccount} onOpenWallet={onOpenWallet} onOpenInObserver={onOpenInObserver} />}
         {tab === "validators" && (
-          <ValidatorsPanel
-            account={walletAccount}
-            unlocked={Boolean(status?.unlocked)}
-            portal={portalState}
-            onOpenWallet={onOpenWallet}
-            onOpenProfile={() => setTab("profile")}
-            onOpenFaucet={() => setTab("faucet")}
-          />
+          <ValidatorsPanel account={walletAccount} onOpenValidatorApp={() => onNavigate("validator")} />
         )}
         {tab === "developers" && (
           <DevelopersPanel

@@ -21,7 +21,7 @@ export const CUSTODY_ROUTER_HEX: string = (
   (import.meta.env.VITE_CUSTODY_ROUTER as string | undefined) ?? CANONICAL_BOING_TESTNET_CUSTODY_ROUTER_HEX
 ).toLowerCase();
 
-export type HubView = "home" | "observer" | "express" | "finance" | "network" | "qa";
+export type HubView = "home" | "observer" | "express" | "finance" | "network" | "validator" | "qa";
 
 /** App version (from package.json via Vite define) */
 export const APP_VERSION =

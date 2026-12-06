@@ -20,7 +20,13 @@ const CARDS: { id: HubView; title: string; description: string; operator?: boole
     id: "network",
     title: "Testnet",
     description:
-      "Public testnet portal — register, faucet, quests, and developer resources. Quest progress is participation tracking only.",
+      "Public testnet portal — register, faucet, quests, validator leaderboard, and developer resources. Quest progress is participation tracking only.",
+  },
+  {
+    id: "validator",
+    title: "Validator",
+    description:
+      "Run a testnet validator from the Hub with one click, register it, and follow its uptime, blocks and the mainnet reward rules.",
   },
   {
     id: "qa",
