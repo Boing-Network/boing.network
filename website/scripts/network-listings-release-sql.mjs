@@ -42,26 +42,21 @@ const BOOTNODES_FLAG = BOOTNODES_CLI ? ` --bootnodes ${BOOTNODES_CLI}` : '';
 /** Testnet 6913 consensus flags a fresh node needs to replay history (open validator set from 400, name registry from 640); not in the preset. Same values as docs/TESTNET-VALIDATOR-GUIDE.md. */
 const CMD_SUFFIX = `--data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001${BOOTNODES_FLAG} --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640`;
 
-/**
- * BOING_CHAIN_ID=6913 must be set in the environment: the testnet preset (genesis, fee history, anchor
- * validator) only activates from it and there is no --chain-id flag. Without it the node connects but stays
- * at height 0. Windows template is PowerShell; Linux/macOS are POSIX shells.
- */
 const ROWS = [
   {
     id: 'boing-devnet',
     zip: 'release-windows-x86_64.zip',
-    template: `$env:BOING_CHAIN_ID='6913'; .\\boing-node-windows-x86_64.exe ${CMD_SUFFIX}`,
+    template: `boing-node-windows-x86_64.exe ${CMD_SUFFIX}`,
   },
   {
     id: 'boing-devnet-linux',
     zip: 'release-linux-x86_64.zip',
-    template: `BOING_CHAIN_ID=6913 ./boing-node-linux-x86_64 ${CMD_SUFFIX}`,
+    template: `boing-node-linux-x86_64 ${CMD_SUFFIX}`,
   },
   {
     id: 'boing-devnet-macos',
     zip: 'release-macos-aarch64.zip',
-    template: `BOING_CHAIN_ID=6913 ./boing-node-macos-aarch64 ${CMD_SUFFIX}`,
+    template: `boing-node-macos-aarch64 ${CMD_SUFFIX}`,
   },
 ];
 
