@@ -45,7 +45,7 @@ flowchart LR
 
 | Network | Public URL | Notes |
 |--------|------------|--------|
-| **Testnet** | `https://testnet-rpc.boing.network` or `https://testnet-rpc.boing.network/` | Cloudflare Worker gateway over Fly `boing-testnet-1` / `-2`. Trailing slash optional; all three should normalize (e.g. strip) for consistency. |
+| **Testnet** | `https://testnet-rpc.boing.network` or `https://testnet-rpc.boing.network/` | Rate-limited gateway on our own server behind Cloudflare (formerly a Worker over Fly). Trailing slash optional; all three should normalize (e.g. strip) for consistency. |
 | **Mainnet** | TBD | When published, set in env for all three; no silent fallback to testnet. |
 
 ### Env / config by codebase

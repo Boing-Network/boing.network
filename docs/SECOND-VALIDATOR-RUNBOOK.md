@@ -3,7 +3,7 @@
 **Status:** Public testnet chain **6913** runs **`BOING_VALIDATOR_SET=open`** with a single live anchor proposer historically; H10 close = stand up **`boing-testnet-2`**, sync, open-register so live `validator_count` ≥ 2.  
 **Do not claim HA or multi-validator BFT** until a live tip reports `validator_count >= 4` with matching sets and quorum commits under load.  
 **Claim after close:** “second validator live; single-machine residual closed” — **not** BFT HA.  
-**Cost:** Match `boing-testnet-1` class (`shared-cpu-2x` / `2048mb`, under ~$1/day). Do **not** enable Workers Paid.
+**Cost:** Size like the hosted validator (2 vCPU / 2 GB is enough). Since 2026-12-05 the hosted validator runs on our own server, not Fly; if you use Fly for a second validator, `shared-cpu-2x` / `2048mb` (under ~$1/day) matches the old `boing-testnet-1` class.
 
 Related: [FLY-IO.md](FLY-IO.md), [RUNBOOK.md](RUNBOOK.md) §8.1, [TESTNET.md](TESTNET.md), [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md), [MAINNET-READINESS.md](MAINNET-READINESS.md) (H10).
 

@@ -1,5 +1,7 @@
 # Public RPC gateway
 
+> **Since 2026-12-05** this code does not run as a Cloudflare Worker in production. The same gateway logic (method allow-list, 8 MiB body cap, per-IP limits, faucet guard) runs as a local Node service on our own server, behind Cloudflare's proxy and a Cloudflare Tunnel, in front of the hosted validator. Rate-limit and faucet counters live in process memory and reset when the gateway restarts. The Worker deployment and the Fly origin described below are kept only for rollback; the GitHub workflow no longer deploys on push.
+
 Cloudflare Worker that serves **`https://testnet-rpc.boing.network/`** and proxies JSON-RPC to the hosted Fly validator with `/live` health checks.
 
 ```

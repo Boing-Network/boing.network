@@ -51,13 +51,13 @@ flowchart TB
 | **QA content policy** | **132-term** `content_blocklist` on public RPC (when applied) | `boing_getQaRegistry`; `npm run apply-public-testnet-qa-policy` after edits |
 | **Media blobs** | Phases **1–33** live; **PHASE7 256 MiB** active at H≥**1306**; Phase **34** download ACL shipped | [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) |
 | **Block JSON** | Byte fields as **`0x` hex**; optional **`include_code: false`** slim stubs for explorers | [RPC-API-SPEC.md](RPC-API-SPEC.md) |
-| **SDK** | **`@boing-network/boing-sdk@^0.5.39`** on npm | `npm view @boing-network/boing-sdk version` |
+| **SDK** | **`@boing-network/boing-sdk@^0.7.0`** on npm | `npm view @boing-network/boing-sdk version` |
 | **Canonical CP / DEX** | Treat live **`boing_getNetworkInfo.end_user`** as source of truth (factory/pool may be published after full-stack + `register_pair`) | `boing_getNetworkInfo`; `npm run check-canonical-pool` |
 | **QA registry vs docs** | Baseline in `docs/config/`; live may differ after operator apply | `npm run verify-qa-alignment` |
 | **Explorer** | **Live** — [boing.observer](https://boing.observer) | `/qa`, `/tokens`, `/dex/pools` |
-| **Chain tip** | Fly `boing-testnet-1` (resets if the volume is wiped) | `npm run observer-chain-tip-poll` |
+| **Chain tip** | The hosted validator on our own server (resets only if its data is wiped) | `npm run observer-chain-tip-poll` |
 
-`boing.finance` **Deploy submitted** is mempool accept, not explorer listing. `/tokens` indexes **included** `ContractDeploy*` txs; `/dex/tokens` needs a published factory (`end_user.canonical_native_dex_factory`). With a single Fly backend, the gateway proxies (and fans out submit) to **`boing-testnet-1` only**.
+`boing.finance` **Deploy submitted** is mempool accept, not explorer listing. `/tokens` indexes **included** `ContractDeploy*` txs; `/dex/tokens` needs a published factory (`end_user.canonical_native_dex_factory`). With a single backend, the gateway proxies (and fans out submit) to the hosted validator only.
 
 Native token deploys still **meter** ~200k–400k **gas**, but the fee is fee market v1: at full schedule a ~200k–400k gas deploy is about **0.2–0.4 BOING** (micro ≈ **0.002–0.004 BOING**), not one BOING per 21k gas. The faucet dispenses **20** BOING per request (`FAUCET_DISPENSE_AMOUNT`; may need a second request for a large deploy; not enough for min validator stake). Underfunded deploys fail that tx (nonce consumed) without aborting the block; a retry of the identical signed payload still returns **Duplicate transaction** while it sits in the mempool.
 
@@ -78,9 +78,9 @@ Cloudflare **Bot Fight Mode** (`fight_mode`) on zone `boing.network` returns **H
 **Prerequisite:** Workspace builds and tests clean — [TESTNET.md](TESTNET.md#31-readiness--launch) (`cargo test`, `boing-sdk` `npm test`).
 
 1. **Same genesis everywhere** — All validators and full nodes share one genesis (faucet account, chain id, etc.).
-2. **Bootnodes** — At least two stable P2P listeners (or one host today); publish multiaddrs on the website and in [TESTNET.md](TESTNET.md) §6. See [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md).
+2. **Bootnodes** — At least two stable P2P listeners (one today: `bootnode.boing.network`); publish multiaddrs on the website and in [TESTNET.md](TESTNET.md) §6. See [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md).
 3. **Validators / block production** — Enough stake and connectivity that height advances.
-4. **Public RPC** — Fly **`boing-testnet-1`** + Cloudflare Worker at `https://testnet-rpc.boing.network/` ([FLY-IO.md](FLY-IO.md)). DNS for `testnet-rpc` must CNAME to the Worker — **not** `*.cfargotunnel.com`. Set **`BOING_CHAIN_ID=6913`**, **`BOING_CHAIN_NAME=Boing Testnet`**, and optional **`BOING_CANONICAL_NATIVE_*`** from [`tools/boing-node-public-testnet.env.example`](../tools/boing-node-public-testnet.env.example). See [RUNBOOK.md](RUNBOOK.md) §8.
+4. **Public RPC** — The hosted validator on our own server, behind Cloudflare and a Cloudflare Tunnel, with the `workers/public-rpc-gateway` code in front of it at `https://testnet-rpc.boing.network/` (formerly Fly + Worker, see [FLY-IO.md](FLY-IO.md)). Set **`BOING_CHAIN_ID=6913`**, **`BOING_CHAIN_NAME=Boing Testnet`**, and optional **`BOING_CANONICAL_NATIVE_*`** from [`tools/boing-node-public-testnet.env.example`](../tools/boing-node-public-testnet.env.example). See [RUNBOOK.md](RUNBOOK.md) §8.
 5. **Verify RPC from the internet** — Before announcing “testnet is up”:
 
    ```bash

@@ -44,7 +44,7 @@ const probeLocalP2p =
   process.env.BOING_PROBE_LOCAL_P2P === '1' || process.env.BOING_PROBE_LOCAL_P2P === 'true';
 const localP2pPort = Math.max(1, parseInt(process.env.BOING_LOCAL_P2P_PORT ?? '4001', 10) || 4001);
 
-const DEFAULT_BOOTNODES = '/ip4/169.155.48.188/tcp/4001';
+const DEFAULT_BOOTNODES = '/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA';
 
 /** @param {{ host: string, port: number }[]} targets */
 function dedupeTargets(targets) {
@@ -111,8 +111,8 @@ async function main() {
   const targets = dedupeTargets(parseIp4TcpMultiaddrs(bootRaw));
   if (!skipTcp) {
     if (targets.length === 0) {
-      report.steps.bootnode_tcp = { skipped: true, reason: 'no parseable /ip4/.../tcp/... in BOING_BOOTNODES' };
-      report.hints.push('Set BOING_BOOTNODES to comma-separated /ip4/x.x.x.x/tcp/4001 multiaddrs.');
+      report.steps.bootnode_tcp = { skipped: true, reason: 'no parseable /ip4|/dns4/.../tcp/... in BOING_BOOTNODES' };
+      report.hints.push('Set BOING_BOOTNODES to comma-separated /ip4/x.x.x.x/tcp/4001 or /dns4/host/tcp/4001 multiaddrs.');
     } else {
       const results = [];
       for (const t of targets) {

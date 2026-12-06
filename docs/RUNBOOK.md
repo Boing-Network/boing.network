@@ -434,7 +434,7 @@ Short, checkable lists. Longer activation design: [STORAGE-TREE-V2-ACTIVATION.md
 - Verify storage proofs for slots that used to collide; Observer/indexers use 256-bit routing at `height >= 1500`.
 - Do **not** unset or lower `H` on healthy nodes. Lagging nodes restart with the **same** `H`.
 
-**Scheduled next gates (tip may lag):** equivocation / jump-strict @ **1600**; QA canonical (+ public Unsure pool) @ **1700** — see [FEATURES.md](FEATURES.md) and [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md).
+**Height gates crossed on public testnet:** equivocation / jump-strict @ **1600**; QA canonical (+ public Unsure pool) @ **1700** (tip 174963 on 2026-12-06) — see [FEATURES.md](FEATURES.md) and [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md).
 
 ### 9.2 Public RPC gateway (`workers/public-rpc-gateway` code)
 

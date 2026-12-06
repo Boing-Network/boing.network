@@ -160,6 +160,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
         <h2>6. Who else handles your information</h2>
         <ul>
           <li><strong>Cloudflare</strong> carries all traffic to our server (DNS, HTTPS and attack protection) and provides our web analytics.</li>
+          <li><strong>Google Drive</strong> stores encrypted copies of our recent backups. They are encrypted before upload, so Google cannot read them.</li>
           <li><strong>Oracle Cloud</strong> hosts our public bootnode, which sees the IP addresses of nodes that connect to it (section 4).</li>
           <li><strong>Discord</strong>, if you link your account.</li>
           <li><strong>Google Fonts</strong> and <strong>GitHub</strong>, as described in section 1.</li>
@@ -179,7 +180,7 @@ const CONTACT_EMAIL = 'nico.builds@boing.network';
           <li>Portal IP records: deleted within two hours.</li>
           <li>Server request logs: at most 14 days.</li>
           <li>Error and security logs, which record an IP address only when a request is blocked or rate-limited: capped in size and overwritten oldest first.</li>
-          <li>Backups: we back up our databases on a schedule and keep each backup for up to about four weeks, so deleted information can remain in a backup until it expires.</li>
+          <li>Backups: we back up our databases on a schedule and keep each backup for up to about four weeks, so deleted information can remain in a backup until it expires. An encrypted copy of the most recent daily backups is also stored on Google Drive; Google cannot read it.</li>
           <li>Blockchain data: permanently, outside our control.</li>
         </ul>
       </section>

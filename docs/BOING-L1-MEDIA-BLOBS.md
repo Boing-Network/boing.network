@@ -2,9 +2,9 @@
 
 Content-addressed media on L1: sidecar bytes + consensus metadata via PutBlob / BlobAnnounce.
 
-> 🛰️ **Operators (public testnet):** admission `BOING_MEDIA_BLOBS_ACTIVATION_HEIGHT=1200`. **PHASE7 256 MiB is live** — `BOING_MEDIA_BLOBS_PHASE7_CAP_ACTIVATION_HEIGHT=1306` on Fly `boing-testnet-1` (`phase7CapActiveAtTip=true`, `effectiveMaxBytesAtTip=268435456`). Optional header: `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT`. Optional BLS multi-pin committee flip: `BOING_MEDIA_BLOBS_BLS_COMMITTEE_FLIP_HEIGHT` (**unset = keep Ed25519 tx 32**). Phase **34** ACL: `BOING_BLOB_ACL_ACTIVATION_HEIGHT` (private-by-default HTTP download when tip ≥ H).
+> 🛰️ **Operators (public testnet):** admission `BOING_MEDIA_BLOBS_ACTIVATION_HEIGHT=1200`. **PHASE7 256 MiB is live** — `BOING_MEDIA_BLOBS_PHASE7_CAP_ACTIVATION_HEIGHT=1306` on the hosted validator (`phase7CapActiveAtTip=true`, `effectiveMaxBytesAtTip=268435456`). Optional header: `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT`. Optional BLS multi-pin committee flip: `BOING_MEDIA_BLOBS_BLS_COMMITTEE_FLIP_HEIGHT` (**unset = keep Ed25519 tx 32**). Phase **34** ACL: `BOING_BLOB_ACL_ACTIVATION_HEIGHT` (private-by-default HTTP download when tip ≥ H).
 >
-> 🛠️ **Developers:** publish via SDK PutBlob helpers (`@boing-network/boing-sdk`, latest **0.5.38** on npm). Multi-blob UX approvals live in **Boing Express** (`boing_requestPutBlobSession` / `putBlobSession` capability) — not in `boing-node`.
+> 🛠️ **Developers:** publish via SDK PutBlob helpers (`@boing-network/boing-sdk`, latest **0.7.0** on npm). Multi-blob UX approvals live in **Boing Express** (`boing_requestPutBlobSession` / `putBlobSession` capability) — not in `boing-node`.
 
 ## Caps
 
@@ -100,7 +100,7 @@ New validators outside the coordinated Fly set should only set PHASE7 after agre
 | Fly RAM / body | Live VM is **shared-cpu-2x / 2 GiB** (2026-10-31); scale memory up (e.g. performance-2x / 8 GiB) before large inline Put tests; `BOING_RPC_MAX_BODY_MB=600` on the validator for large inline Puts. |
 | `slash_appeals_registry.bin` | **Do not clear.** Stay **V5**. |
 | `bls_dual_key_registry.bin` | Host-local BDKR v1; PoP still required on register. |
-| Clients | npm **`@boing-network/boing-sdk@^0.5.38`**; PutBlob **publish sessions** are Express-side. |
+| Clients | npm **`@boing-network/boing-sdk@^0.7.0`**; PutBlob **publish sessions** are Express-side. |
 | Operators | Prefer resolve **32** until coordinated BLS flip; set identical flip height on all validators when ready. |
 
 ---

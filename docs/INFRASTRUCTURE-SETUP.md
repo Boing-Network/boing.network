@@ -33,7 +33,7 @@ scripts\start-cloudflare-tunnel.bat
 ```
 (Linux/macOS: `cloudflared tunnel --config ~/.cloudflared/config.yml run <your-tunnel-name>`)
 
-**Canonical public RPC (do not override):** https://testnet-rpc.boing.network/ → Worker → `https://boing-testnet-1.fly.dev`
+**Canonical public RPC (do not override):** https://testnet-rpc.boing.network/ → Cloudflare Tunnel → the project's own server (gateway → boing-node)
 
 Get your public IP: `curl -s ifconfig.me` — share with Computer 2 for P2P.
 
@@ -74,7 +74,7 @@ If you need operator RPCs (or the endpoint is reachable from the open internet),
 
 **Read-only transparency:** **`boing_getQaRegistry`**, **`boing_qaPoolList`**, and **`boing_qaPoolConfig`** do not use the operator token — they are intended for public explorers (e.g. [boing.observer/qa](https://boing.observer/qa)). Canonical baseline JSON for docs lives under [QUALITY-ASSURANCE-NETWORK.md](QUALITY-ASSURANCE-NETWORK.md#public-transparency--live-registry-and-canonical-reference).
 
-The **`boing-node` process behind public RPC** (Fly `boing-testnet-1`, or a self-hosted origin you expose) must be a build that includes these methods, or explorers will show **Method not found** even when users run a newer binary locally. See [THREE-CODEBASE-ALIGNMENT.md §2.1](THREE-CODEBASE-ALIGNMENT.md#21-qa-registry-rpc-boing_getqaregistry--two-different-surfaces).
+The **`boing-node` process behind public RPC** (the hosted validator on our server, or a self-hosted origin you expose) must be a build that includes these methods, or explorers will show **Method not found** even when users run a newer binary locally. See [THREE-CODEBASE-ALIGNMENT.md §2.1](THREE-CODEBASE-ALIGNMENT.md#21-qa-registry-rpc-boing_getqaregistry--two-different-surfaces).
 
 ## Prerequisites
 
@@ -142,7 +142,7 @@ curl -s -X POST https://testnet-rpc.boing.network/ \
 
 Expected: `{"jsonrpc":"2.0","id":1,"result":<number>}`
 
-**Verify faucet on the public edge** (Fly `boing-testnet-1` must run with `--faucet-enable`):
+**Verify faucet on the public edge** (the hosted validator must run with `--faucet-enable`):
 
 ```bash
 curl -s -A boing-sdk/json-rpc -X POST https://testnet-rpc.boing.network/ \
@@ -151,20 +151,20 @@ curl -s -A boing-sdk/json-rpc -X POST https://testnet-rpc.boing.network/ \
 ```
 
 - **Good:** JSON with `"result"` (`ok`, `amount`, …) or a rate-limit / balance error — faucet RPC is active.
-- **Bad:** `"message":"Faucet not enabled on this node."` — redeploy/restart Fly with faucet enabled ([FLY-IO.md](FLY-IO.md)).
+- **Bad:** `"message":"Faucet not enabled on this node."` — restart the hosted node with faucet enabled.
 
 ### QA transparency RPC (`boing_getQaRegistry`, `boing_qaPoolConfig`)
 
-Explorers (e.g. **boing.observer/qa**) and tooling call these read-only methods on **the same public URL** (`https://testnet-rpc.boing.network/`). They are implemented in **current `boing-node`**. If the public URL returns **Method not found**, the Fly process (or your self-hosted origin) is an **older binary** — not a “wrong URL in the website” problem.
+Explorers (e.g. **boing.observer/qa**) and tooling call these read-only methods on **the same public URL** (`https://testnet-rpc.boing.network/`). They are implemented in **current `boing-node`**. If the public URL returns **Method not found**, the hosted node (or your self-hosted origin) is an **older binary** — not a “wrong URL in the website” problem.
 
-**Canonical public hostname:** `testnet-rpc.boing.network` is a **proxied CNAME** to the **`boing-public-rpc-gateway`** Worker (`workers/public-rpc-gateway`), which health-checks and proxies to Fly **`boing-testnet-1`**. Do **not** re-point that DNS at `*.cfargotunnel.com` or a home laptop.
+**Canonical public hostname (since 2026-12-05):** `testnet-rpc.boing.network` is a **proxied CNAME** to the project's Cloudflare Tunnel. On our server, a local build of `workers/public-rpc-gateway` applies the allow-list and per-IP limits and proxies to the hosted validator. (Formerly the `boing-public-rpc-gateway` Worker → Fly `boing-testnet-1`, kept only for rollback.)
 
 **Operator checklist (hosted public RPC):**
 
-1. Confirm DNS: `testnet-rpc` → Worker (`*.workers.dev`), proxied.
-2. Confirm Fly: `GET https://boing-testnet-1.fly.dev/live` → **200**.
+1. Confirm DNS: `testnet-rpc` → the project's tunnel, proxied.
+2. Confirm the tunnel service, gateway and node are running on the server (the server's own README lists them).
 3. Confirm gateway: `GET https://testnet-rpc.boing.network/__gateway/health` → single backend, `live: true`.
-4. Upgrade the Fly node when shipping RPC changes: [FLY-IO.md](FLY-IO.md), [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node).
+4. Upgrade the hosted node on the server when shipping RPC changes (the Fly steps in [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node) apply only to the rollback machine).
 5. Verify from any machine:
    ```bash
    node scripts/verify-public-testnet-rpc.mjs
@@ -253,15 +253,15 @@ The boing-node RPC server includes CORS headers so browser-based clients (e.g. b
 
 ```text
 Client → https://testnet-rpc.boing.network/
-      → Cloudflare Worker (workers/public-rpc-gateway)
-      → https://boing-testnet-1.fly.dev  (boing-node)
+      → Cloudflare proxy + the project's Cloudflare Tunnel
+      → our server: public-rpc-gateway code → boing-node
 ```
 
-DNS for `testnet-rpc` must be a **proxied CNAME to the Worker**, not Pages and not `*.cfargotunnel.com`. Bot Fight Mode must stay **off** (or skipped) for that hostname. Details: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md), [FLY-IO.md](FLY-IO.md).
+(Before 2026-12-05: Cloudflare Worker → `https://boing-testnet-1.fly.dev`.) DNS for `testnet-rpc` must be a **proxied CNAME to the project's tunnel**; don't point it at Pages or a different tunnel. Bot Fight Mode must stay **off** (or skipped) for that hostname. Details: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md), [FLY-IO.md](FLY-IO.md).
 
 ### Why you see HTTP 405
 
-Pointing **`testnet-rpc.boing.network`** only at **Cloudflare Pages** or a **generic proxied A/AAAA** often allows **GET** for static content and returns **`405 Method Not Allowed`** for JSON-RPC **POST**. The public Worker accepts POST and proxies to Fly.
+Pointing **`testnet-rpc.boing.network`** only at **Cloudflare Pages** or a **generic proxied A/AAAA** often allows **GET** for static content and returns **`405 Method Not Allowed`** for JSON-RPC **POST**. The public gateway accepts POST and proxies to the hosted node.
 
 ### Optional private tunnel (lab only)
 
@@ -273,7 +273,7 @@ cloudflared tunnel --config %USERPROFILE%\.cloudflared\config.yml run <your-lab-
 
 Template: **[cloudflared-config.example.yml](./cloudflared-config.example.yml)** — change the hostname away from production `testnet-rpc`.
 
-**Related:** [RUNBOOK.md](RUNBOOK.md) §8.3 (HTTP **530** when a tunnel origin is down; hosted path uses Worker → Fly).
+**Related:** [RUNBOOK.md](RUNBOOK.md) §8.3 (HTTP **530** when a tunnel origin is down; the hosted path itself now runs through a tunnel, so a 530 on `testnet-rpc` means the server or its tunnel service is down).
 
 ---
 
