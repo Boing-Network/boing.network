@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   boingOpenRegistrationOpen,
   buildValidatorDeregisterTransaction,
@@ -21,6 +21,7 @@ import {
 } from "@boing-network/boing-sdk";
 import { useChain } from "../../lib/chain";
 import { CodeBlock, CopyText } from "./CodeBlock";
+import { NodeDashboard } from "./NodeDashboard";
 import { openExternal } from "../../lib/openExternal";
 import { shortHex } from "../../lib/format";
 import { previewFirstStep, runSteps, walletErrorText, type TxStep, type WalletAccount } from "../../lib/wallet";
@@ -160,6 +161,12 @@ export function ValidatorsPanel({
   const [nodeId, setNodeId] = useState<string | null>(null);
   const [fee, setFee] = useState<string | null>(null);
   const keyBytes = parseNodeKey(nodeKey);
+  const registerRef = useRef<HTMLDivElement>(null);
+  const fillHubNodeKey = (keyHex: string) => {
+    setNodeKey(keyHex.replace(/^0x/i, ""));
+    setGenerated(false);
+    registerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -258,6 +265,8 @@ export function ValidatorsPanel({
       )}
       {error && <p className="tn__error">{error}</p>}
 
+      <NodeDashboard report={report} decimals={decimals} onRegisterWithNodeKey={fillHubNodeKey} onRefreshReport={reload} />
+
       {/* Your validators */}
       {account && (
         <div className="tn__section">
@@ -344,7 +353,7 @@ export function ValidatorsPanel({
       )}
 
       {/* Register */}
-      <div className="tn__section">
+      <div className="tn__section" ref={registerRef}>
         <h4 className="tn__h4">Register a validator</h4>
         {!account ? (
           <button type="button" className="tn__btn tn__btn--primary" onClick={onOpenWallet}>
@@ -494,7 +503,10 @@ export function ValidatorsPanel({
 
       {/* Guide */}
       <div className="tn__section">
-        <h4 className="tn__h4">Run a validator node</h4>
+        <h4 className="tn__h4">Run a validator node yourself</h4>
+        <p className="tn__muted tn__small">
+          The Hub can run the node for you (above). To run it on a server or another machine instead:
+        </p>
         <ol className="tn__steps tn__muted">
           <li>
             <strong>Hardware.</strong> At least 2 vCPU, 2 GB RAM and a 10 GB SSD (4 vCPU, 4 GB and 50 GB recommended).

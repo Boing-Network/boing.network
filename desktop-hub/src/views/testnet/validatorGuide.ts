@@ -1,7 +1,8 @@
 /**
  * Validator setup commands, mirrored from the website's operator guide
  * (website/src/pages/testnet/operators/validator.astro and website/src/config/testnet.ts).
- * Keep the release tag, bootnodes and consensus env in sync with those files.
+ * Keep the release tag, bootnodes and consensus env in sync with those files and with the Hub's
+ * built-in node runner (src-tauri/src/node_runner.rs: NODE_RELEASE, BOOTNODES, NODE_ENV).
  */
 export const NODE_RELEASE = "testnet-v0.1.25";
 export const NODE_RELEASE_URL = `https://github.com/Boing-Network/boing.network/releases/tag/${NODE_RELEASE}`;

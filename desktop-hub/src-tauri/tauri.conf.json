@@ -71,7 +71,7 @@
         "installerHooks": "./windows/installer-hooks.nsh"
       }
     },
-    "longDescription": "All-in-one desktop hub for the Boing Network ecosystem: built-in Observer (block explorer), Wallet and Finance (DEX), plus the Testnet site.",
+    "longDescription": "All-in-one desktop hub for the Boing Network ecosystem: built-in Observer (block explorer), Wallet and Finance (DEX), plus the Testnet portal with a one-click testnet validator node.",
     "shortDescription": "Boing Network desktop hub",
     "category": "Finance",
     "copyright": "",
