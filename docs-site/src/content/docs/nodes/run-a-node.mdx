@@ -43,13 +43,13 @@ other people.
    </TabItem>
    <TabItem label="Release zip">
 
-   Use **`testnet-v0.1.24`** or newer from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
+   Use **`testnet-v0.1.25`** (adds `--chain-id`; `testnet-v0.1.24` still works with `BOING_CHAIN_ID=6913` set) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
    Older releases fork from the chain at one of the activation heights (see [Troubleshooting](/nodes/troubleshooting/)).
 
    ```bash
-   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.24/release-linux-x86_64.zip
+   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.25/release-linux-x86_64.zip
    sha256sum release-linux-x86_64.zip
-   # testnet-v0.1.24 linux: c794228243e4f7308722e3f299b346e985c12ff3c82270b879ad4d0176bb54a0
+   # testnet-v0.1.25 linux: e9924c2bb85dd458b850e84b6454a16a6bea1e8bc9edae8185f4cf6899d27bcf
    unzip release-linux-x86_64.zip
    mv boing-node-linux-x86_64 boing-node
    mv boing-linux-x86_64 boing

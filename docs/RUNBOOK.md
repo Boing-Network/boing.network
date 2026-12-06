@@ -284,7 +284,7 @@ For security incidents and vulnerabilities:
 1. Ensure port 8545 (or `--rpc-port`) is free.
 2. Check `RUST_LOG=debug` for errors.
 3. On Windows: ensure no firewall blocking; try WSL if TCP binding fails.
-4. A fresh node stuck at height 0 with "does not chain to our tip" or "Block must carry one signature per transaction": set `BOING_CHAIN_ID=6913` in the environment before starting (testnet-v0.1.24 and earlier have no `--chain-id` flag; the testnet preset only activates from that variable).
+4. A fresh node stuck at height 0 with "does not chain to our tip" or "Block must carry one signature per transaction": pass `--chain-id 6913` (testnet-v0.1.25+) or set `BOING_CHAIN_ID=6913` in the environment (the only option on testnet-v0.1.24 and earlier). If both are set they must agree.
 5. The node does not pick another port when 8545 or 4001 is taken; it exits. Pass `--rpc-port` / `--p2p-listen` explicitly.
 
 ### Stopping a node

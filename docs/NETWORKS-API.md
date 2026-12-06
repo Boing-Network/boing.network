@@ -53,9 +53,9 @@ After a new `boing-node` GitHub release tag (replace the tag with the one you pu
 
 ```bash
 cd website
-node scripts/network-listings-release-sql.mjs testnet-v0.1.24
+node scripts/network-listings-release-sql.mjs testnet-v0.1.25
 # Optional: apply (use CLOUDFLARE_API_TOKEN if OAuth fails on D1 import)
-node scripts/network-listings-release-sql.mjs testnet-v0.1.24 --apply
+node scripts/network-listings-release-sql.mjs testnet-v0.1.25 --apply
 ```
 
 Canonical hand-maintained SQL: [website/migrations/insert-boing-devnet-listing.sql](../website/migrations/insert-boing-devnet-listing.sql). For new tags, regenerate with **`node scripts/network-listings-release-sql.mjs <tag>`** (see [TESTNET.md](TESTNET.md) §9.1).
@@ -65,7 +65,7 @@ Canonical hand-maintained SQL: [website/migrations/insert-boing-devnet-listing.s
 ## Command template notes
 
 - Use kebab-case flags only (`--p2p-listen`, `--data-dir`, `--rpc-port`, `--bootnodes`, `--faucet-enable`, `--validator`). Underscore forms are **rejected** by current `boing-node` (clap).
-- Example: `boing-node-windows-x86_64.exe --data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640` (the last three flags are testnet 6913 consensus settings a fresh node needs to sync; the environment variable `BOING_CHAIN_ID=6913` must also be set before starting the node (the template does not set it, and without it a fresh node connects but stays at height 0); add `--validator` for a validator; do not add `--faucet-enable` on a community node (it is only for the hosted node behind the public faucet); Linux/macOS use `boing-node-linux-x86_64` / `boing-node-macos-aarch64`).
+- Example (testnet-v0.1.25+): `boing-node-windows-x86_64.exe --chain-id 6913 --data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640` (the last three flags are testnet 6913 consensus settings a fresh node needs to sync; `--chain-id 6913` loads the testnet preset; without it, or `BOING_CHAIN_ID=6913` on older binaries, a fresh node connects but stays at height 0. The template and `node_download_url` must move together, because testnet-v0.1.24 and older reject `--chain-id`; add `--validator` for a validator; do not add `--faucet-enable` on a community node (it is only for the hosted node behind the public faucet); Linux/macOS use `boing-node-linux-x86_64` / `boing-node-macos-aarch64`).
 - **Windows:** build with `--no-default-features` to disable mDNS (see [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md)).
 - **Rate limits:** for a **local** node behind heavy wallet/indexer traffic, operators may set env **`BOING_RATE_PROFILE=dev`** or pass **`--dev-rate-limits`** (see [RUNBOOK.md](RUNBOOK.md) §2). Do **not** use the dev profile for **public** RPC hosts.
 - **Firewall:** open TCP 4001 for P2P; 8545 only if you expose RPC.

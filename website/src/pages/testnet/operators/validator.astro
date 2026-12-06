@@ -175,7 +175,7 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \\
       <h3 id="unjail">Unjail</h3>
       <p>Jailed for missing more than 10% of your scheduled proposals? Your bond is kept. Fix the node first, then:</p>
       <CodeBlock code={unjail} label="Unjail command" />
-      <p>No <code>--faucet-enable</code> or <code>--validators</code> needed: with <code>BOING_CHAIN_ID=6913</code> the node applies the testnet network preset (genesis allocations, historical fee rules, anchor validator) and replays from genesis with identical roots.</p>
+      <p>No <code>--faucet-enable</code> or <code>--validators</code> needed: with <code>BOING_CHAIN_ID=6913</code> (or <code>--chain-id 6913</code> from testnet-v0.1.25) the node applies the testnet network preset (genesis allocations, historical fee rules, anchor validator) and replays from genesis with identical roots.</p>
     </section>
 
     <section class="section" id="monitoring">

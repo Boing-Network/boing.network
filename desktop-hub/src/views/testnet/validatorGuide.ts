@@ -3,7 +3,7 @@
  * (website/src/pages/testnet/operators/validator.astro and website/src/config/testnet.ts).
  * Keep the release tag, bootnodes and consensus env in sync with those files.
  */
-export const NODE_RELEASE = "testnet-v0.1.24";
+export const NODE_RELEASE = "testnet-v0.1.25";
 export const NODE_RELEASE_URL = `https://github.com/Boing-Network/boing.network/releases/tag/${NODE_RELEASE}`;
 /**
  * Official bootnodes (keep in sync with website/src/config/testnet.ts). Since 2026-12-06 a dedicated
@@ -24,8 +24,8 @@ export const GUIDE = {
 unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv boing-linux-x86_64 boing && chmod +x boing-node boing`,
   getDocker: `git clone https://github.com/Boing-Network/boing.network && cd boing.network
 docker build -t boing-node .`,
-  syncBinary: `export BOING_CHAIN_ID=6913 BOING_VALIDATOR_SET=open BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
-./boing-node \\
+  syncBinary: `export BOING_VALIDATOR_SET=open BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
+./boing-node --chain-id 6913 \\
   --data-dir ./boing-data \\
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \\
   --bootnodes ${boot} \\
