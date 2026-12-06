@@ -281,7 +281,10 @@ fn check_ports(rpc_port: u16, p2p_port: u16) -> Result<(), String> {
     if rpc_port == p2p_port {
         return Err("The RPC and P2P ports must differ.".into());
     }
-    if TcpListener::bind(("127.0.0.1", rpc_port)).is_err() {
+    // The node binds RPC on all interfaces (0.0.0.0), so check the same address it will use.
+    if TcpListener::bind(("0.0.0.0", rpc_port)).is_err()
+        || TcpListener::bind(("127.0.0.1", rpc_port)).is_err()
+    {
         return Err(format!(
             "Port {rpc_port} (RPC) is already in use, probably by another node on this computer. Stop it, or pick another RPC port under Ports."
         ));
@@ -614,6 +617,39 @@ pub fn node_stop(app: AppHandle, state: State<'_, NodeState>) -> Result<(), Stri
     let mut settings = load_settings(&root);
     settings.autostart = false;
     save_settings(&root, &settings)
+}
+
+/// `boing_health` from the local node, fetched here rather than in the webview: the node's CORS list
+/// doesn't include the Hub's origin (`http://tauri.localhost`), so a webview fetch is blocked.
+/// Returns null while the node isn't answering.
+#[tauri::command]
+pub async fn node_health(state: State<'_, NodeState>) -> Result<Option<serde_json::Value>, String> {
+    let port = {
+        let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+        refresh(&mut inner);
+        if inner.child.is_none() {
+            return Ok(None);
+        }
+        inner.rpc_port
+    };
+    let client = http_client()?;
+    let body =
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "boing_health", "params": []});
+    let resp = match client
+        .post(format!("http://127.0.0.1:{port}/"))
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(4))
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => r,
+        _ => return Ok(None),
+    };
+    let v: serde_json::Value = match resp.json().await {
+        Ok(v) => v,
+        Err(_) => return Ok(None),
+    };
+    Ok(v.get("result").cloned())
 }
 
 /// Last `max_bytes` of the node log (about the last few hundred lines).

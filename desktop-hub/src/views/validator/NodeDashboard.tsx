@@ -76,7 +76,7 @@ export function NodeDashboard({
     try {
       const i = await nodeApi.info();
       setInfo(i);
-      setHealth(i.running ? await fetchLocalHealth(i.rpcPort) : null);
+      setHealth(i.running ? await fetchLocalHealth() : null);
     } catch (e) {
       setError(String(e));
     }
@@ -425,8 +425,8 @@ export function NodeDashboard({
             </>
           )}
           <p className="tn__muted tn__small">
-            Other nodes reach yours on TCP {info.p2pPort}; allow it if your firewall asks. Your node's RPC listens on
-            127.0.0.1:{info.rpcPort}.{" "}
+            Other nodes reach yours on TCP {info.p2pPort}; allow it if your firewall asks. Its RPC uses port{" "}
+            {info.rpcPort}; keep that port closed to the internet.{" "}
             {!info.running && !ports && (
               <button
                 type="button"
