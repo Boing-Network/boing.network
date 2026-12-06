@@ -5,7 +5,8 @@ All-in-one **desktop application** for the Boing Network ecosystem, built with *
 - **Observer** — Built-in block explorer: latest blocks and transactions, search, block, transaction and account pages (`src/views/observer/`). The full explorer with faucet and QA tools stays at [boing.observer](https://boing.observer).
 - **Wallet** — Built-in wallet (`src/views/wallet/`, `src-tauri/src/wallet.rs`): create or import a recovery phrase or private key, several accounts, send and receive BOING and tokens, a token list with watched tokens, history. The same recovery phrase opens the same accounts in [Boing Express](https://boing.express).
 - **Finance** — Built-in DEX screens (`src/views/finance/`, `src/lib/dex.ts`): swap with the wallet's account (BOING is wrapped automatically), add and remove liquidity (again wrapping BOING automatically), pools with reserves and your LP share, and a portfolio of token balances and LP positions. Pool creation, bridge and token tools stay at [boing.finance](https://boing.finance).
-- **Testnet** — Built-in testnet portal (`src/views/testnet/`, `src/lib/portal.ts`): network status, faucet, Passport quests and badges, a built-in validator node (see below), validator registration and management (bond, unjail, deregister, claim) with a manual node setup guide, developer quickstart and dApp registration, and the testnet profile. Portal actions are signed with the Hub wallet against the boing.network portal API; validator actions are on-chain transactions.
+- **Validator** — The user's own testnet validator (`src/views/validator/`): run the node from the Hub, register it, and manage it (bond, unjail, deregister, claim). See below.
+- **Testnet** — Built-in testnet portal (`src/views/testnet/`, `src/lib/portal.ts`): network status, faucet, Passport quests and badges, the public validator set ranked as a leaderboard with a manual server setup guide, developer quickstart and dApp registration, and the testnet profile. Portal actions are signed with the Hub wallet against the boing.network portal API; validator actions are on-chain transactions.
 
 Users get a single window with a sidebar to switch between these apps. Every app is built into the Hub: they read the chain RPC directly through `@boing-network/boing-sdk`, and Testnet also calls the boing.network portal API (which allows CORS from the Hub's origins). No website is embedded; links to the Boing sites open in the system browser.
 
@@ -13,7 +14,7 @@ Users get a single window with a sidebar to switch between these apps. Every app
 
 ## Built-in validator node
 
-**Testnet → Validators → Your validator node** runs a testnet validator from the Hub (`src-tauri/src/node_runner.rs`, `src/views/testnet/NodeDashboard.tsx`, `src/lib/node.ts`):
+The **Validator** app in the sidebar runs a testnet validator from the Hub (`src-tauri/src/node_runner.rs`, `src/views/validator/`, `src/lib/node.ts`). Testnet → Validators stays public: the validator set as a leaderboard and the server guide.
 
 - **Install node** downloads the official `boing-node` from the `NODE_RELEASE` GitHub release (Linux x86-64, macOS Apple silicon, Windows x86-64), checks it against the release `SHA256SUMS` and stores it under the app data dir (`node/bin/<release>/`). Chain data is in `node/data/`, output in `node/node.log` (rotated at 20 MB).
 - **Start validator node** creates a node key on first use, keeps it in the OS credential store (never on disk or in webview storage), and starts `boing-node --validator --chain-id 6913` with the bootnode and open-validator settings from the validator guide, the key passed through the environment. RPC is on `127.0.0.1:8545`, P2P on TCP 4001. **Register this node** fills the registration form with that key.

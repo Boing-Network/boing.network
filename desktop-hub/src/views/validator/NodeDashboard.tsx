@@ -13,7 +13,7 @@ import {
   type LocalHealth,
   type NodeInfo,
 } from "../../lib/node";
-import { CopyText } from "./CodeBlock";
+import { CopyText } from "../testnet/CodeBlock";
 
 const REWARD_POOL_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-STAKING-REWARD-POOL.md";
 const TOKENOMICS_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md";

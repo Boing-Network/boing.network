@@ -44,7 +44,7 @@ export function HubFooter({
 
   return (
     <div className="hub-footer">
-      <span className="hub-footer-text">Alt+1–6 · Esc Home</span>
+      <span className="hub-footer-text">Alt+1–7 · Esc Home</span>
       <div className="hub-footer-links">
         <button
           type="button"
