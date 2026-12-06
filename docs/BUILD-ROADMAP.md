@@ -4,7 +4,7 @@
 
 > 👋 **Everyday users:** testnet is live. A **mainnet beta** (chain 6914, one validator, published limits) is targeted for **mid-January 2027**. Full mainnet is still ahead. Track phases here; day-to-day use is [wallet](https://boing.express) + [explorer](https://boing.observer).  
 > 🛠️ **Developers:** Foundation and networking crates are in-tree. Remaining work is listed by phase — do not treat TBD vision docs as shipped.  
-> 🛰️ **Operators:** public RPC + Fly cluster are the current hosted path ([FLY-IO.md](FLY-IO.md)).
+> 🛰️ **Operators:** since 2026-12-05 the hosted validator, public RPC, explorer, indexers, website and docs run on our own server behind Cloudflare. The Fly machine is stopped and kept for rollback ([FLY-IO.md](FLY-IO.md)).
 
 **Priorities:** Security → Scalability → Decentralization → Authenticity → Transparency → True QA  
 **Goal:** Build an independent, efficient L1 with protocol-level quality assurance.  
@@ -37,9 +37,9 @@ flowchart LR
 
 - [ ] Key ceremony: generate and back up mainnet keys offline, then commit the filled genesis file
 - [ ] Name the on-call roster and schedule the pre-genesis freeze window
-- [ ] Redeploy the testnet bootnode (waiting on a Fly.io invoice)
+- [x] Move the testnet validator, faucet, public RPC, explorer, indexers, website and docs off Fly.io and Cloudflare Workers/Pages to our own server (2026-12-05)
+- [x] Publish a public testnet bootnode again: `bootnode.boing.network` (2026-12-06)
 - [ ] Enable consensus v2 on the public testnet (`BOING_TESTNET_CONSENSUS_V2_FROM` is still unset), so it runs under real traffic before mainnet
-- [ ] Stay inside the Cloudflare free plan: Workers request volume (the D1 reads fix for the credibility indexer is merged in #205)
 - [ ] LP vault v3 (no code in this repo yet)
 
 **No external audit is planned.** The beta replaces it with the internal review, the bug bounty and the rails in [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §1: one static validator, trusted-peer block sync, slashing off, governance / Blake3 / media blobs / Base bridge off, and pool v12 only for the DEX. Go / no-go gates: [MAINNET-READINESS.md](MAINNET-READINESS.md).
@@ -80,7 +80,7 @@ boing-network/
 │   └── boing-node/         # Node binary
 ├── docs/                   # All project documentation
 ├── fuzz/                   # Cargo-fuzz harness (boing-primitives)
-└── website/                # boing.network site (Astro + Cloudflare)
+└── website/                # boing.network site (Astro + Pages Functions, served from our own server)
 ```
 
 ---
@@ -382,7 +382,9 @@ boing-network/
 - [ ] Testnet incentive program (future; not currently running; sustainability-first): use [TESTNET.md](TESTNET.md) Part 3 for readiness checklist, incentive design (validators, developers, users), and 2–4 week duration.
 - [x] Validator onboarding (open registration on testnet; [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md))
 - [x] boing.finance integration (testnet)
-- [ ] Testnet bootnode redeploy (waiting on a Fly.io invoice)
+- [x] Testnet hosting moved off Fly.io and Cloudflare Workers/Pages to our own server (2026-12-05)
+- [x] Public testnet bootnode republished at `bootnode.boing.network` (2026-12-06)
+- [x] Boing Bot slash commands in Discord: `/passport`, `/leaderboard`, `/network`, `/link` (#263)
 - [ ] Community engagement: grant programs, hackathons, educational content
 
 ### 7.2 Mainnet beta (chain 6914, targeted mid-January 2027)
@@ -396,7 +398,7 @@ boing-network/
 - [ ] Key ceremony and filled genesis file
 - [ ] On-call roster and freeze window
 - [x] Cloudflare D1 free-tier reads fix for the credibility indexer (#205)
-- [ ] Cloudflare Workers request volume kept inside the free plan
+- [x] Cloudflare Workers request volume (no longer applies: the RPC gateway and indexers moved to our own server, 2026-12-05)
 - [ ] LP vault v3
 - [ ] Token distribution at genesis (allocations locked in BN-155; accounts created at the key ceremony)
 - [ ] Mainnet beta genesis

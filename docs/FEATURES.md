@@ -23,10 +23,10 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 
 | Fact | Value |
 |------|--------|
-| Public RPC | `https://testnet-rpc.boing.network/` (Cloudflare Worker → Fly **`boing-testnet-1` only**) |
+| Public RPC | `https://testnet-rpc.boing.network/` (since **2026-12-05**: Cloudflare → RPC gateway on our own server → the hosted node; formerly Worker → Fly `boing-testnet-1`) |
 | Chain | **6913** / Boing Testnet |
 | Tip (probe) | **1522** |
-| Bootnode | `/ip4/169.155.48.188/tcp/4001` ([FLY-IO.md](FLY-IO.md)) |
+| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since **2026-12-06**; Fly `/ip4/169.155.48.188/tcp/4001` retired **2026-12-04**) |
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@0.6.0`** (`client_hints`; tag `boing-sdk/v0.6.0`) |
 | Recommended wallet | Boing Express **0.1.26** (`client_hints`; min advisory **0.1.18**) |
@@ -187,9 +187,11 @@ Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILIT
 
 | Feature | Status | When / evidence | Confidence |
 |---------|--------|-----------------|------------|
-| Fly `boing-testnet-1` hosted node | live | [FLY-IO.md](FLY-IO.md) | high |
+| Hosted node on our own server (validator, faucet, RPC) | live | since **2026-12-05**; Fly `boing-testnet-1` stopped, kept for rollback ([FLY-IO.md](FLY-IO.md)) | high |
+| Public testnet bootnode | live | dedicated non-validator bootnode at `bootnode.boing.network` since **2026-12-06** | high |
 | `boing-testnet-2` retirement | done | **2026-10-24** | high |
-| Public RPC gateway Worker | live | FLY-IO; edge policy enforce since **2026-10-28** | high |
+| Public RPC gateway | live | `workers/public-rpc-gateway` code, run on our own server since **2026-12-05** (no Workers daily request cap); edge policy enforce since **2026-10-28** | high |
+| Boing Bot Discord slash commands (`/passport`, `/leaderboard`, `/network`, `/link`) | live | #263, **2026-12-05** | high |
 | Fresh-node genesis→tip sync presets | shipped | `testnet-v0.1.19` **2026-10-28** (micro 1188, blobs 1200, PHASE7 1306, …) | high |
 | P2P signed-tx gossip + per-IP caps | done | NEXT-STEPS; RUNBOOK | high |
 | Desktop Network Hub | latest tag `desktop-hub/v0.1.27` **2026-04-07** | tags; Authenticode still docs/readiness | high |

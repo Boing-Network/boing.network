@@ -5,13 +5,19 @@
  */
 export const NODE_RELEASE = "testnet-v0.1.24";
 export const NODE_RELEASE_URL = `https://github.com/Boing-Network/boing.network/releases/tag/${NODE_RELEASE}`;
-export const BOOTNODES = ["/ip4/169.155.48.188/tcp/4001"];
+/**
+ * Official bootnodes (keep in sync with website/src/config/testnet.ts). Since 2026-12-06 a dedicated
+ * bootnode at bootnode.boing.network; the old Fly address /ip4/169.155.48.188/tcp/4001 is dead.
+ */
+export const BOOTNODES: string[] = ["/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA"];
+/** True while no public bootnode is published. */
+export const PEER_JOIN_PAUSED = BOOTNODES.length === 0;
 export const PUBLIC_RPC = "https://testnet-rpc.boing.network/";
 export const DISCORD_URL = "https://discord.gg/K3w9nbUw4N";
 export const GUIDE_URL = "https://boing.network/testnet/operators/validator";
 export const OPERATOR_MANUAL_URL = "https://boing.network/pdfs/BOING-NODE-OPERATOR-MANUAL.pdf";
 
-const boot = BOOTNODES.join(",");
+const boot = BOOTNODES.length > 0 ? BOOTNODES.join(",") : "<bootnode-multiaddr>";
 
 export const GUIDE = {
   getBinary: `curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/${NODE_RELEASE}/release-linux-x86_64.zip

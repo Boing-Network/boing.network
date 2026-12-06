@@ -125,11 +125,11 @@ PDFs on the site (`website/public/pdfs/`) are built with `npm run build:pdfs` in
 | [TESTNET.md](TESTNET.md) | Join testnet; **§9.1** node zip release checklist |
 | [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md) | **Run a node:** hardware, binaries, sync settings, open validator registration, bond, liveness |
 | [PUBLIC-RPC-WAF-GUIDANCE.md](PUBLIC-RPC-WAF-GUIDANCE.md) | WAF / edge guidance for public RPC |
-| [RUNBOOK.md](RUNBOOK.md) §9 | Operations watchlist (1500 soak, gateway edge, CF Free limits) |
+| [RUNBOOK.md](RUNBOOK.md) §9 | Operations watchlist (1500 soak, gateway edge; CF Free limits no longer apply to public RPC) |
 | [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md) | Blob download ACL (Phase 34) |
 | [NODE-OPERATOR-COMMANDS.md](NODE-OPERATOR-COMMANDS.md) | Copy/paste RPC smoke and tutorial `npm run` commands |
-| [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md) | Home-lab bootnodes appendix; public RPC is Fly + Worker |
-| [FLY-IO.md](FLY-IO.md) | Hosted Fly `boing-testnet-1` + public RPC Worker + **upgrade checklist** |
+| [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md) | Home-lab / tunnel appendix |
+| [FLY-IO.md](FLY-IO.md) | Former hosted Fly `boing-testnet-1` + RPC Worker setup (stopped 2026-12-05, kept for rollback) |
 | [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) | H10 — companion / dual / 4-validator path; do not claim HA at n=1 |
 | [MAINNET-READINESS.md](MAINNET-READINESS.md) | In-repo go/no-go + residual checklist (pair with Project scorecard) |
 | [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) | Mainnet beta (6914): rails, key ceremony, infra, halt / cutover, launch-day sequence, bug bounty |

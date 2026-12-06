@@ -65,7 +65,7 @@ The last pillar is last because it is a *product* of the others working. It is n
 
 Hosted testnet bootnode (libp2p multiaddr):
 
-- `/ip4/169.155.48.188/tcp/4001`
+- `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`
 
 Public JSON-RPC is `https://testnet-rpc.boing.network/`. Those are conveniences for joining, not a chokepoint for consensus.
 

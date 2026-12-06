@@ -1,3 +1,6 @@
+# Since 2026-12-05 this runs on our own server, not on Cloudflare. A push to main only
+# builds/checks here; the deploy step runs only when started by hand (Actions → Run workflow),
+# as a rollback to the old Cloudflare deployment. Production updates come from a rebuild on the server.
 # Deploy Cloudflare Worker `boing-native-dex-indexer` (D1 directory + indexer JSON).
 # Requires repository secret CLOUDFLARE_API_TOKEN (same as Pages deploy). Secrets set
 # in the Cloudflare dashboard for the Worker (e.g. DIRECTORY_SYNC_SECRET) are not
@@ -41,8 +44,16 @@ jobs:
         run: npm ci
         working-directory: boing-sdk
 
-      - name: Install and deploy
-        run: npm ci && npx wrangler deploy
+      - name: Install
+        run: npm ci
+
+      - name: Bundle check (push)
+        if: github.event_name != 'workflow_dispatch'
+        run: npx wrangler deploy --dry-run
+
+      - name: Deploy (manual rollback only)
+        if: github.event_name == 'workflow_dispatch'
+        run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # Same account as `.github/workflows/deploy-pages.yml` (Workers + Pages).

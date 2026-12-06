@@ -46,7 +46,7 @@ Migration `website/migrations/2026-11-03-testnet-passport-stage1.sql`: `portal_t
 
 ## Stage 2 — credibility indexer (shipped 2026-11-04, rules 1.1.0)
 
-Worker `boing-credibility-indexer` (`workers/credibility-indexer`, every 15 min via a service binding from boing-native-dex-indexer's cron (Free plan 5-cron cap)) writes to D1:
+Worker `boing-credibility-indexer` (`workers/credibility-indexer`, every 15 min; formerly via a service binding from boing-native-dex-indexer's cron on Cloudflare, since 2026-12-05 on its own schedule in the indexer host on our own server) writes to D1:
 `passport_signals`, `passport_badges`, `passport_tiers`, `validator_uptime_samples`, `passport_snapshots`, `indexer_state`
 (migration `website/migrations/2026-11-04-testnet-passport-stage2.sql`).
 
@@ -63,7 +63,7 @@ APIs: `GET /api/passport/profile?account_id_hex=`, `GET /api/passport/leaderboar
 
 `/testnet/passport` (profile: tiers, progress, badges) and `/testnet/passport/leaderboard` (per-track, tier-ordered, shortened addresses).
 
-## Stage 4 — Discord (shipped 2026-11-04, disabled until configured)
+## Stage 4 — Discord (shipped 2026-11-04; linking, role sync and Boing Bot slash commands live since 2026-12-05)
 
 **Linking (Pages Functions).** `POST /api/passport/discord/start` (portal password or signed `Authorize Boing Portal` message, action `discord_link`)
 creates a single-use 10-minute OAuth state in D1 `discord_oauth_states`, bound to the Boing account and to the browser via an HttpOnly cookie,
@@ -81,11 +81,15 @@ Members not in the guild are retried every 6 h. Roles must be created by an admi
 
 | Where | Name | Kind |
 |---|---|---|
-| Pages project `boing-network` (Production) | `DISCORD_CLIENT_ID` | variable |
-| Pages project `boing-network` (Production) | `DISCORD_CLIENT_SECRET` | secret |
-| Pages project `boing-network` (optional) | `DISCORD_REDIRECT_URI` | variable (default `https://boing.network/api/passport/discord/callback`) |
-| Worker `boing-credibility-indexer` | `DISCORD_BOT_TOKEN` | secret (`wrangler secret put`) |
-| Worker `boing-credibility-indexer` | `DISCORD_GUILD_ID`, `DISCORD_ROLE_BRONZE`, `DISCORD_ROLE_SILVER`, `DISCORD_ROLE_GOLD` (+ optional per-track) | variables (dashboard; `keep_vars = true`) |
+Since 2026-12-05 the website and the credibility indexer run on our own server (one local workerd host, shared local D1), not on Cloudflare Pages/Workers. The names below are unchanged; plain variables live in the host's config and secrets in its secrets env file (see the server README). The "Pages project" / "Worker" column shows where they lived before.
+
+| Where | Name | Kind |
+|---|---|---|
+| Website (formerly Pages project `boing-network`) | `DISCORD_CLIENT_ID` | variable |
+| Website (formerly Pages project `boing-network`) | `DISCORD_CLIENT_SECRET` | secret |
+| Website (optional) | `DISCORD_REDIRECT_URI` | variable (default `https://boing.network/api/passport/discord/callback`) |
+| Credibility indexer (formerly Worker `boing-credibility-indexer`) | `DISCORD_BOT_TOKEN` | secret |
+| Credibility indexer | `DISCORD_GUILD_ID`, `DISCORD_ROLE_BRONZE`, `DISCORD_ROLE_SILVER`, `DISCORD_ROLE_GOLD` (+ optional per-track) | variables |
 
 Discord developer portal → OAuth2 → Redirects: `https://boing.network/api/passport/discord/callback`.
 
@@ -96,10 +100,10 @@ Discord developer portal → OAuth2 → Redirects: `https://boing.network/api/pa
 
 | Where | Name | Kind |
 |---|---|---|
-| Website (`website/wrangler.toml` vars) | `DISCORD_PUBLIC_KEY` | variable (Developer Portal → General Information → Public Key; not a secret) |
+| Website (plain vars in the server's host config) | `DISCORD_PUBLIC_KEY` | variable (Developer Portal → General Information → Public Key; not a secret) |
 | Website (optional) | `PUBLIC_SITE_URL`, `BOT_RPC_URL` / `TESTNET_RPC_URL` | variables (defaults `https://boing.network`, public testnet RPC; the reply always shows the public RPC URL) |
 
-Setup: deploy the website, set Developer Portal → General Information → Interactions Endpoint URL to
+Setup: rebuild the website on the server, set Developer Portal → General Information → Interactions Endpoint URL to
 `https://boing.network/api/discord/interactions` (Discord sends a signed PING to check it), then register the commands with
 `DISCORD_CLIENT_ID=… DISCORD_BOT_TOKEN=… node website/scripts/discord-register-commands.mjs` (add `--guild <id>` to test in one
 server instantly; global commands can take up to an hour to appear). `--dry-run` prints the definitions.

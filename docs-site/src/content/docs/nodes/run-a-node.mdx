@@ -98,7 +98,7 @@ other people.
    ./boing-node \
      --data-dir ./boing-data \
      --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-     --bootnodes /ip4/169.155.48.188/tcp/4001 \
+     --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
      --rpc-port 8545
    ```
 
@@ -109,7 +109,7 @@ other people.
    ./boing-node \
      --data-dir ./boing-data \
      --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-     --bootnodes /ip4/169.155.48.188/tcp/4001 \
+     --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
      --rpc-port 8545
    ```
 
@@ -124,7 +124,7 @@ other people.
      -e BOING_VALIDATOR_SET=open \
      -e BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 \
      -e BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640 \
-     -e BOING_BOOTNODES=/ip4/169.155.48.188/tcp/4001 \
+     -e BOING_BOOTNODES=/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
      boing-node
    ```
 
@@ -175,7 +175,7 @@ Environment=BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
 ExecStart=/usr/local/bin/boing-node \
   --data-dir /var/lib/boing-node \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545
 Restart=always
 RestartSec=5

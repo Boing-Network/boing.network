@@ -91,8 +91,11 @@ function maybeUpgradeStaleOfficialBoingZipUrl(url) {
   return { url: next, sha256: pinned };
 }
 
-/** Default bootnodes (keep in sync with website/src/config/testnet.ts fallbacks). */
-const DEFAULT_BOOTNODES = ['/ip4/169.155.48.188/tcp/4001'];
+/**
+ * Default bootnodes (keep in sync with website/src/config/testnet.ts fallbacks).
+ * Since 2026-12-06: dedicated bootnode at bootnode.boing.network (the Fly address 169.155.48.188 is dead).
+ */
+const DEFAULT_BOOTNODES = ['/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA'];
 
 const DEVNET_BASE = {
   rpc_url: 'https://testnet-rpc.boing.network/',

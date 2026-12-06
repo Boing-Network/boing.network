@@ -26,9 +26,15 @@ Step-by-step version: [Get started](/start/get-started/).
 ## Node operators
 
 1. [Run a full node](/nodes/run-a-node/) with the four testnet consensus settings and the
-   [official bootnode](/nodes/bootnodes/) `/ip4/169.155.48.188/tcp/4001`.
+   [official bootnode](/nodes/bootnodes/) `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`.
 2. Once it is in sync, [become a validator](/nodes/validator/) with a 100 BOING bond.
 3. If something goes wrong, check [Troubleshooting](/nodes/troubleshooting/).
+
+## Discord
+
+Join the [Boing Discord](https://discord.gg/K3w9nbUw4N). Boing Bot answers `/passport` (your Testnet Passport tiers
+and progress), `/leaderboard` (top holders per track), `/network` (testnet status and links) and `/link` (link
+your Discord to your [Testnet Passport](https://boing.network/testnet/passport), needed for Gold tiers and tier roles).
 
 ## Incentives
 

@@ -115,8 +115,10 @@ your **AccountId** and node P2P multiaddr (`/ip4/<public-ip>/tcp/4001`):
 Official bootnode (also on <https://boing.network/bootnodes>):
 
 ```
-/ip4/169.155.48.188/tcp/4001
+/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA
 ```
+
+Use the DNS form; the server's IP can change. The old `/ip4/169.155.48.188/tcp/4001` is retired.
 
 **Binary:**
 
@@ -131,7 +133,7 @@ export BOING_CHAIN_ID=6913 BOING_VALIDATOR_SET=open BOING_OPEN_VALIDATOR_ACTIVAT
 ./boing-node \
   --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545
 ```
 
@@ -143,7 +145,7 @@ docker run -d --name boing-node --restart unless-stopped \
   -v boing-data:/data \
   -e BOING_CHAIN_ID=6913 -e BOING_VALIDATOR_SET=open -e BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 \
   -e BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640 \
-  -e BOING_BOOTNODES=/ip4/169.155.48.188/tcp/4001 \
+  -e BOING_BOOTNODES=/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   boing-node
 ```
 
@@ -274,7 +276,7 @@ BOING_VALIDATOR_KEY=<32-byte node key hex>
 set -a; . ./validator.env; set +a
 ./boing-node --validator --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
-  --bootnodes /ip4/169.155.48.188/tcp/4001 \
+  --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545
 ```
 

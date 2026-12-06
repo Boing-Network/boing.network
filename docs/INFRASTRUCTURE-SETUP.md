@@ -1,7 +1,7 @@
 # Boing Testnet — Infrastructure Setup Guide
 
 > **Role:** Home-lab / private-tunnel appendix of the operator hub ([TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md)).
-> **Public production RPC** is Cloudflare Worker → Fly — see [FLY-IO.md](FLY-IO.md). Do **not** point `testnet-rpc.boing.network` at a home tunnel.
+> **Public production RPC** has been served from our own server through a Cloudflare Tunnel since 2026-12-05 (formerly Cloudflare Worker → Fly, see [FLY-IO.md](FLY-IO.md)). The layout below is still the generic home-lab guide.
 
 
 > 👋 **Everyday users:** this is a specialist document. Start at [README.md](README.md) for user / developer / operator paths.
@@ -55,7 +55,7 @@ Production website env should keep pointing at the **hosted** edge (not your hom
 | Variable | Value |
 |----------|-------|
 | `PUBLIC_TESTNET_RPC_URL` | `https://testnet-rpc.boing.network/` |
-| `PUBLIC_BOOTNODES` | Hosted: `/ip4/169.155.48.188/tcp/4001` — or your lab multiaddrs for a private net |
+| `PUBLIC_BOOTNODES` | Hosted: `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` — or your lab multiaddrs for a private net |
 
 Set via **GitHub → Settings → Secrets and variables → Actions → Variables**, then push to `main`.
 
@@ -229,7 +229,7 @@ For the **hosted** public network, website env stays on the Worker URL and hoste
 | Config | Location | Value |
 |--------|----------|-------|
 | `PUBLIC_TESTNET_RPC_URL` | Website env / GitHub Actions / Cloudflare Pages | `https://testnet-rpc.boing.network/` |
-| `PUBLIC_BOOTNODES` | Website env / GitHub Actions / Cloudflare Pages | `/ip4/169.155.48.188/tcp/4001` |
+| `PUBLIC_BOOTNODES` | Website build env on our server | unset (uses the fallback in `website/src/config/testnet.ts`) |
 
 **TESTNET.md** §6: Bootnode table; set env vars for production deploy.
 

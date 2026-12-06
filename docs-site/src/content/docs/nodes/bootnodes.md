@@ -10,14 +10,17 @@ A **bootnode** is a stable peer your node dials first to find the rest of the ne
 
 | Multiaddr | Host | Status |
 |-----------|------|--------|
-| `/ip4/169.155.48.188/tcp/4001` | Fly.io `boing-testnet-1` | **Live** |
+| `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` | Dedicated bootnode run by the Boing team (not a validator, no RPC) | **Live** since 2026-12-06 |
 
 ```bash
---bootnodes /ip4/169.155.48.188/tcp/4001
+--bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA
 ```
 
+Use the DNS form: the server's IP address can change. The short form `/dns4/bootnode.boing.network/tcp/4001`
+(without `/p2p/…`) also works.
+
 The same list is published as JSON by the website at
-[boing.network/api/networks](https://boing.network/api/networks) (format in
+[boing.network/api/networks](https://boing.network/api/networks) (`meta.official_bootnodes`, format in
 [NETWORKS-API.md](https://github.com/Boing-Network/boing.network/blob/main/docs/NETWORKS-API.md)) and on
 [boing.network/bootnodes](https://boing.network/bootnodes).
 
@@ -27,12 +30,13 @@ Remove these from your configuration. Dialing them only adds a failed connection
 
 | Multiaddr | Host | Retired |
 |-----------|------|---------|
-| `/ip4/109.105.220.118/tcp/4001` | `boing-testnet-2` | 2026-10-24 |
+| `/ip4/169.155.48.188/tcp/4001` | Fly.io `boing-testnet-1` | 2026-12-04 (machine stopped) |
+| `/ip4/109.105.220.118/tcp/4001` | Fly.io `boing-testnet-2` | 2026-10-24 |
 
 ## Check that you can reach it
 
 ```bash
-nc -vz 169.155.48.188 4001
+nc -vz bootnode.boing.network 4001
 ```
 
 A successful TCP connect means your network allows the connection. From a checkout of the repository,

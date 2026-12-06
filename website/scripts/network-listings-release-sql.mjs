@@ -6,9 +6,12 @@
  *   node scripts/network-listings-release-sql.mjs testnet-v0.1.8
  *   node scripts/network-listings-release-sql.mjs testnet-v0.1.8 --apply
  *
- * --apply writes a temp .sql file and runs wrangler d1 execute --remote --file.
- * Prefer **CLOUDFLARE_API_TOKEN** (Dashboard → API Tokens, include D1 edit) if `wrangler login`
- * OAuth hits Authentication error [10000] on D1 import.
+ * Since 2026-12-05 the live `boing-network-db` is the local copy on our own server, not Cloudflare D1.
+ * Run without --apply and apply the printed SQL to that database on the server. --apply still targets
+ * the old cloud D1 (`--remote`) and is refused unless BOING_LISTINGS_APPLY_CLOUD_D1=1 (rollback only).
+ *
+ * Bootnodes: BOING_BOOTNODES (comma-separated) overrides the official bootnode used in the templates;
+ * set it to an empty string to leave `--bootnodes` out.
  *
  * Requires a *published* GitHub release for that tag (drafts return 404 on public download URLs).
  * Release tagging workflow: docs/TESTNET.md §9.
@@ -29,10 +32,15 @@ const WEBSITE_ROOT = join(__dirname, '..');
 
 /** Canonical org/repo for GitHub API + download URLs (align with `functions/api/networks.js`). */
 const OWNER_REPO = 'Boing-Network/boing.network';
-/** Hosted bootnode (`boing-testnet-1`); keep in sync with `DEFAULT_BOOTNODES` in `functions/api/networks.js`. `boing-testnet-2` was retired 2026-10-24. */
-const BOOTNODES_CLI = '/ip4/169.155.48.188/tcp/4001';
+/**
+ * Official bootnodes for the templates; keep in sync with `DEFAULT_BOOTNODES` in `functions/api/networks.js`.
+ * The Fly `boing-testnet-1` address 169.155.48.188 is dead; bootnode.boing.network replaced it on 2026-12-06.
+ */
+const OFFICIAL_BOOTNODES = '/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA';
+const BOOTNODES_CLI = (process.env.BOING_BOOTNODES ?? OFFICIAL_BOOTNODES).split(',').map((s) => s.trim()).filter(Boolean).join(',');
+const BOOTNODES_FLAG = BOOTNODES_CLI ? ` --bootnodes ${BOOTNODES_CLI}` : '';
 /** Testnet 6913 consensus flags a fresh node needs to replay history (open validator set from 400, name registry from 640); not in the preset. Same values as docs/TESTNET-VALIDATOR-GUIDE.md. */
-const CMD_SUFFIX = `--data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes ${BOOTNODES_CLI} --rpc-port 8545 --faucet-enable --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640`;
+const CMD_SUFFIX = `--data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001${BOOTNODES_FLAG} --rpc-port 8545 --faucet-enable --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640`;
 
 const ROWS = [
   {
@@ -147,6 +155,13 @@ VALUES (
   }
 
   if (doApply) {
+    if (process.env.BOING_LISTINGS_APPLY_CLOUD_D1 !== '1') {
+      console.error(
+        '--apply writes the old Cloudflare D1, which is no longer live. Apply the SQL above to boing-network-db on our server instead ' +
+          '(or set BOING_LISTINGS_APPLY_CLOUD_D1=1 for a rollback).'
+      );
+      return 1;
+    }
     const dir = mkdtempSync(join(tmpdir(), 'boing-net-listings-'));
     const sqlPath = join(dir, 'apply.sql');
     const body = resolved

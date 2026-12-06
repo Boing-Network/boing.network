@@ -17,21 +17,29 @@ export const TESTNET_RPC_URL =
 /**
  * Official testnet bootnode multiaddrs. Set PUBLIC_BOOTNODES (comma-separated)
  * at build time to override; otherwise this fallback is used.
- * Hosted: Fly `boing-testnet-1` only (`boing-testnet-2` / 109.105.220.118 retired 2026-10-24).
+ * Since 2026-12-06: a dedicated non-validator bootnode on its own cloud server (DNS name, so the IP can change).
+ * The Fly `boing-testnet-1` address 169.155.48.188 is dead (see RETIRED_BOOTNODES).
+ * Keep in sync with DEFAULT_BOOTNODES in functions/api/networks.js and desktop-hub validatorGuide.ts.
  */
 export const BOOTNODES: string[] =
   env && env.PUBLIC_BOOTNODES
     ? env.PUBLIC_BOOTNODES.split(',').map((s) => s.trim()).filter(Boolean)
-    : [
-        '/ip4/169.155.48.188/tcp/4001', // Fly validator (boing-testnet-1)
-      ];
+    : ['/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA'];
 
-/** Comma-joined bootnodes for `--bootnodes` copy-paste. */
-export const BOOTNODES_CSV = BOOTNODES.join(',');
+/** True when no public bootnode is published (BOOTNODES empty): pages show PeerJoinPausedNotice instead of an address. */
+export const PEER_JOIN_PAUSED = BOOTNODES.length === 0;
 
-/** Whether the testnet is "live" (we have at least one bootnode and a non-local RPC). */
+/** Bootnodes retired from service; shown so operators can remove them from old configs. */
+export const RETIRED_BOOTNODES = [
+  { addr: '/ip4/169.155.48.188/tcp/4001', note: 'Fly boing-testnet-1, stopped 2026-12-04' },
+  { addr: '/ip4/109.105.220.118/tcp/4001', note: 'Fly boing-testnet-2, retired 2026-10-24' },
+] as const;
+
+/** Comma-joined bootnodes for `--bootnodes` copy-paste (a placeholder while peering is paused). */
+export const BOOTNODES_CSV = BOOTNODES.length > 0 ? BOOTNODES.join(',') : '<bootnode-multiaddr>';
+
+/** Whether the public testnet endpoints are live (a non-local public RPC). Bootnodes are tracked separately. */
 export const isTestnetLive =
-  BOOTNODES.length > 0 &&
   !TESTNET_RPC_URL.includes('127.0.0.1') &&
   !TESTNET_RPC_URL.includes('localhost');
 

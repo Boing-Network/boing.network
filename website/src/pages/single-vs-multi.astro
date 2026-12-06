@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import PeerJoinPausedNotice from '../components/PeerJoinPausedNotice.astro';
 import { BOOTNODES_CSV, TESTNET_CHAIN_ID, TESTNET_RPC_URL } from '../config/testnet';
 
 const localNode = `./boing-node --rpc-port 8545 --data-dir ./data
@@ -45,6 +46,7 @@ export BOING_CHAIN_ID=${TESTNET_CHAIN_ID} BOING_VALIDATOR_SET=open \\
       <h2>2. Multi-node (public testnet)</h2>
       <p><strong>Use when:</strong> you want to peer with chain <strong>{TESTNET_CHAIN_ID}</strong>, help soak the network, or become a validator later.</p>
       <p>Pass <code>--p2p-listen</code> and the official <code>--bootnodes</code> address. Open inbound <strong>TCP 4001</strong> if others should dial you.</p>
+      <PeerJoinPausedNotice />
       <CodeBlock code={publicPeer} label="Join the public testnet" />
       <p>
         Next: <a href="/bootnodes">Bootnodes</a> ·

@@ -266,8 +266,8 @@ const checks = [
       box?.setAttribute('data-state', 'down');
     }
   }
-  // Every poll is a request against the Cloudflare Workers free-plan daily budget that the RPC
-  // shares, so poll every 2 minutes and not at all while the tab is hidden.
+  // Poll every 2 minutes and not at all while the tab is hidden: the public RPC rate-limits per IP,
+  // and a status tab left open should not eat into a visitor's own wallet/faucet allowance.
   const POLL_MS = 120_000;
   const refreshAll = () => {
     if (document.hidden) return;

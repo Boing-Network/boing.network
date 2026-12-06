@@ -60,7 +60,7 @@ need to change them.
 
 ## No peers
 
-- Check that you can reach the bootnode: `nc -vz 169.155.48.188 4001`.
+- Check that you can reach the bootnode: `nc -vz bootnode.boing.network 4001`.
 - Check that `--p2p-listen /ip4/0.0.0.0/tcp/4001` is set. Without it, P2P is off.
 - Open inbound TCP 4001 in your firewall and on your router or cloud security group so other nodes can dial you.
 - Remove [retired bootnodes](/nodes/bootnodes/#retired-addresses) from your configuration.
