@@ -6,6 +6,8 @@
 **Criteria:** Project store `docs/mainnet-launch-criteria.md` (six must-pass gates)  
 **Scorecard (detailed evidence):** Project store `docs/mainnet-readiness-scorecard.md` — keep in sync when this file changes.
 
+> **Hosting plan changed (2026-12-06):** mainnet will not run on Fly.io, and the public testnet has run on our own server behind Cloudflare Tunnel since 2026-12-05. Items below that cite Fly apps, `*.fly.dev` or the Cloudflare Worker gateway are historical evidence from the Fly era; the mainnet hosting item is reopened until a new plan is written.
+
 This is the in-repo operator checklist. Scores below are **current** as of the date above against public testnet + shipped `main` code. **Do not invent tokenomics** — open economics stay on BN-155.
 
 ---
@@ -84,7 +86,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 
 ### Already strong on public testnet
 
-- [x] Public RPC: `https://testnet-rpc.boing.network/` (Worker → Fly + origin gate)
+- [x] Public RPC: `https://testnet-rpc.boing.network/` (public-rpc-gateway as a local Node service on our own server, behind Cloudflare Tunnel, since 2026-12-05; Worker → Fly + origin gate before that)
 - [x] `BOING_RATE_PROFILE=mainnet` on hosted validator
 - [x] RUNBOOK monitoring + incident sections
 - [x] Hybrid heavy-ops + Fly origin lockdown runbooks (Project store + `docs/FLY-IO.md`)
@@ -106,7 +108,7 @@ Checklists only; **not executed**. Do **not** rotate live testnet secrets or ena
 - [ ] Mainnet validator / treasury / operator **keys** generated, backed up offline, never in git (ceremony checklist ready; date / custodians = **Nico**)
 - [ ] Named **on-call** + week-1 incident channel (template ready; create Discord/Slack + name roster = **Nico**)
 - [x] External monitoring/alerts: `.github/workflows/mainnet-beta-probe.yml` (gateway health / 1027 cliff, `boing_health`, rail drift, height regression). Quiet-chain stalls are caught by the 6-hourly canary transaction (`mainnet-beta-canary.yml`); nightly verified block archive (`mainnet-block-archive.yml`); incidents post to boing.network/status and a site banner (runbook §5–6)
-- [x] Mainnet RPC hostname + gate plan: `https://rpc.boing.network/` via the gateway's `--env mainnet`, origin gate as on testnet; validator + hot standby Fly configs (`fly.mainnet-1.toml`, `fly.mainnet-standby.toml`)
+- [ ] Mainnet hosting plan: **reopened 2026-12-06**. Mainnet will not run on Fly.io, so the validator + hot standby Fly configs (`fly.mainnet-1.toml`, `fly.mainnet-standby.toml`) and the Worker gateway plan are superseded. The RPC hostname `https://rpc.boing.network/` and the gateway's `--env mainnet` settings still apply; where the validator, standby and gateway run is not decided yet.
 - [x] Second testnet validator path executed (H10 closed 2026-11-12; still not BFT HA) ([SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md))
 - [ ] Freeze window **scheduled and executed** (procedure below + store freeze doc; calendar = **Nico**)
 

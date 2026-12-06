@@ -40,7 +40,7 @@ const OFFICIAL_BOOTNODES = '/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNN
 const BOOTNODES_CLI = (process.env.BOING_BOOTNODES ?? OFFICIAL_BOOTNODES).split(',').map((s) => s.trim()).filter(Boolean).join(',');
 const BOOTNODES_FLAG = BOOTNODES_CLI ? ` --bootnodes ${BOOTNODES_CLI}` : '';
 /** Testnet 6913 consensus flags a fresh node needs to replay history (open validator set from 400, name registry from 640); not in the preset. Same values as docs/TESTNET-VALIDATOR-GUIDE.md. */
-const CMD_SUFFIX = `--data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001${BOOTNODES_FLAG} --rpc-port 8545 --faucet-enable --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640`;
+const CMD_SUFFIX = `--data-dir {dataDir} --p2p-listen /ip4/0.0.0.0/tcp/4001${BOOTNODES_FLAG} --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640`;
 
 const ROWS = [
   {

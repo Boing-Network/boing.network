@@ -36,4 +36,5 @@ services:
       - --p2p-listen=/ip4/0.0.0.0/tcp/4001
       - --bootnodes=/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA
       - --rpc-port=8545
+      # Only the hosted node behind the public faucet uses --faucet-enable; remove it for any other node (the faucet key is public).
       - --faucet-enable
