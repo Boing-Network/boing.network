@@ -7,21 +7,12 @@
 
 .wallet--center {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
 }
 
+/* Setup / unlock screens: full width on the app background, like every other screen. */
 .wallet__card {
   width: 100%;
-  max-width: 440px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 24px;
-}
-
-.wallet__card--wide {
-  max-width: 620px;
 }
 
 .wallet__title {
@@ -344,9 +335,6 @@
   padding: 4px 0 0;
 }
 
-.wallet__send {
-  max-width: 520px;
-}
 
 .wallet__summary {
   display: grid;
@@ -458,7 +446,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 360px;
 }
 
 .wallet__secret {
