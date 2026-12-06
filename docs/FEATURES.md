@@ -30,8 +30,8 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Consensus | `single_round_quorum_commit` (consensus v2 not scheduled) |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since **2026-12-06**; Fly `/ip4/169.155.48.188/tcp/4001` retired **2026-12-04**) |
 | `boing-testnet-2` | **Retired 2026-10-24** |
-| Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm). The node's advisory `client_hints.recommended_sdk` still reports **0.5.41** |
-| Recommended wallet | Boing Express **0.1.26** per `client_hints` (min advisory **0.1.18**) |
+| Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
+| Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
 | Latest node tag | `testnet-v0.1.24` (**2026-11-01**) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
@@ -122,7 +122,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 |---------|--------|-----------------|------------|
 | Core JSON-RPC + method catalog (doc-enforced) | testnet live | [RPC-API-SPEC.md](RPC-API-SPEC.md); `cargo test -p boing-node` coverage | high |
 | `boing_getNetworkInfo` / `boing_health` activation fields | testnet live | live probe 2026-12-06 | high |
-| `client_hints` recommended SDK / wallet | testnet defaults | node defaults 0.6.0 / 0.1.26; the live testnet node sets them via env `BOING_RECOMMENDED_SDK_VERSION` / `BOING_RECOMMENDED_WALLET_VERSION` (0.5.41 / 0.1.26, set 2026-11-10; npm SDK is now 0.7.0) | high |
+| `client_hints` recommended SDK / wallet | testnet defaults | node defaults 0.6.0 / 0.1.26; the live testnet node sets them via env `BOING_RECOMMENDED_SDK_VERSION` / `BOING_RECOMMENDED_WALLET_VERSION` (0.7.0 / 0.1.27 since 2026-12-06) | high |
 | DEX discovery triple | testnet live | tag `testnet-v0.1.9` **2026-04-13** | high |
 | `boing_getTokenMetadata` / `boing_listTokens` | testnet live | commits ~**2026-10-28** | high |
 | Media blob RPC suite + `boing_getBlobAccess` | testnet live (with media activation) | RPC-API-SPEC; Phase 34 | high |

@@ -49,16 +49,10 @@ export const isTestnetLive =
  */
 export const TESTNET_NODE_RELEASE = 'testnet-v0.1.24' as const;
 
-/**
- * Latest tested Boing Express (wallet) release. The node's advisory
- * `client_hints.recommended_wallet_version` may lag behind (0.1.26 on 2026-12-06).
- */
+/** Recommended Boing Express (wallet) version; matches live `client_hints.recommended_wallet_version` (2026-12-06). */
 export const RECOMMENDED_WALLET_VERSION = '0.1.27' as const;
 
-/**
- * Latest `@boing-network/boing-sdk` on npm. The node's advisory
- * `client_hints.recommended_sdk` may lag behind (0.5.41 on 2026-12-06).
- */
+/** Recommended `@boing-network/boing-sdk`; matches live `client_hints.recommended_sdk` (2026-12-06). */
 export const RECOMMENDED_SDK_VERSION = '0.7.0' as const;
 
 /** Explorer / wallet / DEX product URLs for ecosystem cards. */

@@ -284,6 +284,12 @@ For security incidents and vulnerabilities:
 1. Ensure port 8545 (or `--rpc-port`) is free.
 2. Check `RUST_LOG=debug` for errors.
 3. On Windows: ensure no firewall blocking; try WSL if TCP binding fails.
+4. A fresh node stuck at height 0 with "does not chain to our tip" or "Block must carry one signature per transaction": set `BOING_CHAIN_ID=6913` in the environment before starting (testnet-v0.1.24 and earlier have no `--chain-id` flag; the testnet preset only activates from that variable).
+5. The node does not pick another port when 8545 or 4001 is taken; it exits. Pass `--rpc-port` / `--p2p-listen` explicitly.
+
+### Stopping a node
+
+The node has no SIGTERM handler. In Docker it runs as PID 1, so `docker stop` waits for the timeout and then kills it; plan on a forced stop (or start the container with `--init`). After a forced stop the media blob index (`blobs/index.bin`) can fail to load and is reset to empty, with a `corrupt index.bin` warning in the log. Chain data is not affected.
 
 ### Transaction not included
 
