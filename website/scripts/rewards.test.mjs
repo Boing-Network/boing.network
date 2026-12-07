@@ -98,3 +98,10 @@ test('splitVesting, weights and BOING formatting', () => {
   assert.equal(boingToBase('1.5'), 1_500_000_000_000_000_000n);
   assert.equal(formatBoing(1_500_000_000_000_000_000n), '1.5');
 });
+
+test('GET /api/rewards/rules is readable from any origin', async () => {
+  const { onRequestGet } = await import('../functions/api/rewards/rules.js');
+  const res = await onRequestGet();
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  assert.equal((await res.json()).rules_version, REWARDS_RULES.rules_version);
+});
