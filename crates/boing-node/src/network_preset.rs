@@ -87,6 +87,12 @@ pub const BOING_TESTNET_VM_JUMP_STRICT_FROM: u64 = 1_600;
 /// expiry); in-contract `CREATE2` uses the registry's `max_bytecode_size`. Tip at v0.1.24 build: ~1522.
 /// ONE-WAY once reached. Override: `BOING_QA_CANONICAL_ACTIVATION_HEIGHT` (`off` disables).
 pub const BOING_TESTNET_QA_CANONICAL_FROM: u64 = 1_700;
+/// Testnet activation of native vesting (`VestingCreate` / `VestingClaim`, payloads 44/45;
+/// docs/BOING-NATIVE-VESTING.md), shipped in testnet-v0.1.28. Tip on 2026-12-07 was ~175,350 and
+/// blocks are produced only on transactions, so this leaves operators several days to upgrade.
+/// RE-CHECK with `node scripts/compute-activation-height.mjs` before tagging and raise it if the tip
+/// is close. ONE-WAY once reached. Override: `BOING_VESTING_ACTIVATION_HEIGHT` (`off` disables).
+pub const BOING_TESTNET_VESTING_FROM: u64 = 180_000;
 
 /// Genesis block proposer plus the accounts funded at height 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -163,9 +169,8 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // activation height above the tip in a release, like every other rule here.
         vm_gas_upfront_from: None,
         contract_call_gas_limit: None,
-        // Native vesting: off on the public testnet until a release sets an activation height
-        // above the tip (`BOING_VESTING_ACTIVATION_HEIGHT` for rehearsals).
-        vesting_from: None,
+        // Native vesting from testnet-v0.1.28 (`BOING_VESTING_ACTIVATION_HEIGHT` overrides).
+        vesting_from: Some(BOING_TESTNET_VESTING_FROM),
         // Native multisig: off until a release sets a height (`BOING_MULTISIG_ACTIVATION_HEIGHT`
         // for rehearsals).
         multisig_from: None,
@@ -644,6 +649,17 @@ mod preset_scope_tests {
 #[cfg(test)]
 mod vm_hardening_gate_tests {
     use super::*;
+
+    /// Vesting is gated above the tip at the v0.1.28 build (~175,350 on 2026-12-07): every
+    /// replayed testnet block keeps executing with vesting off.
+    #[test]
+    fn testnet_vesting_gate_is_above_live_tip() {
+        let h = boing_testnet_history();
+        assert_eq!(h.vesting_from, Some(BOING_TESTNET_VESTING_FROM));
+        const { assert!(BOING_TESTNET_VESTING_FROM > 175_350) };
+        assert!(!h.vesting_active(BOING_TESTNET_VESTING_FROM - 1));
+        assert!(h.vesting_active(BOING_TESTNET_VESTING_FROM));
+    }
 
     #[test]
     fn testnet_vm_hardening_gate_is_above_replayed_history() {
