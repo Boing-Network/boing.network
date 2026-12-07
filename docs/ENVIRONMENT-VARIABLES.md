@@ -78,6 +78,7 @@ Single reference for the `BOING_*` environment variables read by the Rust worksp
 | `BOING_BLOB_GET_REQUIRE_AUTH` | auto | `1`/`true` forces on; `0`/`false` forces off. When **unset**, enables if `BOING_BLOB_DOWNLOAD_TOKENS` is non-empty **or** `BOING_BLOB_ACL_ACTIVATION_HEIGHT` is set (aligns `boing_getBlob` / `boing_getBlobDasSample` / `boing_getBlobDasLightClientBatch` with private HTTP downloads). |
 | `BOING_BLOB_DOWNLOAD_TOKENS` | unset | Comma-separated shared secrets accepted by `GET /v1/media/blob`. |
 | `BOING_FAUCET_MAX_PER_MINUTE` | `30` (`0` = unlimited) | Testnet faucet rate limit (faucet itself needs `--faucet-enable`; **never on mainnet** - the faucet key is public; with chain id 6914 `--faucet-enable` makes the node refuse to start). |
+| `BOING_SYNC_PIPELINE_MAX` | `32` (max `256`; `1` = one block at a time) | How many blocks a catching-up node requests at once (testnet-v0.1.26+). Higher values help on long round trips. |
 | `BOING_FAUCET_COOLDOWN_SECS` | `86400` (24 h; `0` = disabled) | Per-address faucet cooldown (`boing_faucetRequest`). |
 | `BOING_FAUCET_MAX_PER_HOUR` | `120` (`0` = unlimited) | Node-wide faucet budget per rolling hour: bounds farming with many fresh addresses. |
 | `BOING_FAUCET_VALIDATOR_GRANT` | `102` | Whole BOING an account is topped up to by the one-time validator grant (`boing_faucetValidatorGrant`): the 100 BOING bond plus fees. |

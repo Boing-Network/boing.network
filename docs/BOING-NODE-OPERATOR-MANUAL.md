@@ -26,14 +26,14 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 | Chain id | **6913** (`0x1b01`) |
 | Public RPC | `https://testnet-rpc.boing.network/` |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (use the DNS form; the old `/ip4/169.155.48.188/tcp/4001` is retired) |
-| Node release | **`testnet-v0.1.25`** (current). Always start it with **`--chain-id 6913`** (or `BOING_CHAIN_ID=6913`) |
+| Node release | **`testnet-v0.1.26`** (current; much faster first sync). Always start it with **`--chain-id 6913`** (or `BOING_CHAIN_ID=6913`) |
 | Explorer | [boing.observer](https://boing.observer) |
 | Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours (at most 3 claims per IP address per 24 hours) |
 | Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
-| First sync | About **20 minutes** from the daily snapshot (section 3, *Fast start from a snapshot*). From genesis: about **5 hours** on an SSD near the US East bootnode; **6 to 10 hours** from Europe; **12 to 24+ hours** from Asia, on a hard disk, or with antivirus scanning the data folder |
+| First sync | With **`testnet-v0.1.26`**: about **20 to 30 minutes** from genesis near the US East bootnode, roughly **1 to 2 hours** on distant or slow links. Older releases take **5 to 24+ hours**. The daily snapshot (section 3, *Fast start from a snapshot*) takes a few minutes on Linux and about 20 minutes on Windows |
 
 
-**Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And a node syncing from genesis takes hours, not minutes, to catch up, so let it run or start from the daily snapshot. If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
+**Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And use `testnet-v0.1.26` or newer: older releases take hours to catch up instead of about half an hour. If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
 
 Testnet BOING has no cash value and the chain may be reset.
 
@@ -59,7 +59,7 @@ The Boing Network Hub desktop app (**version 0.1.33** or newer, from [boing.netw
 
 1. Open **Testnet → Validators**, then **Open Validator**.
 2. Choose **Install node**, then **Start validator node**. The Hub creates a node key and keeps it in your system's credential store.
-3. Wait until **Sync** shows **synced** (the first sync takes 5 to 24+ hours depending on your location and disk; see section 2), fund the Hub wallet (section 5.2), then choose **Register this node**.
+3. Wait until **Sync** shows **synced** (see section 3 for how long the first sync takes), fund the Hub wallet (section 5.2), then choose **Register this node**.
 
 Closing the window keeps the Hub and the node running in the tray; **Quit** stops both. The Hub node runs on Linux x86_64, macOS (Apple silicon) and Windows x86_64. The Windows installer is not code-signed yet, so SmartScreen shows a warning: choose **More info → Run anyway**.
 
@@ -67,10 +67,10 @@ A computer that sleeps or loses its connection will miss turns and get jailed (s
 
 ### Option B: release binaries (recommended for servers)
 
-Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.25>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
+Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.26>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
 
 ```bash
-curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.25/release-linux-x86_64.zip
+curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.26/release-linux-x86_64.zip
 unzip release-linux-x86_64.zip
 mv boing-node-linux-x86_64 boing-node
 mv boing-linux-x86_64 boing
@@ -142,11 +142,11 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_health","params":[]}'
 ```
 
-Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced. The first sync from genesis takes about **5 hours** on an SSD near the US East bootnode, **6 to 10 hours** from Europe, and **12 to 24+ hours** from Asia, on a hard disk, or with antivirus scanning the data folder. The node fetches one block at a time, so the round trip to the bootnode sets the pace, and no setting speeds it up. Use an SSD, exclude the data folder from antivirus real-time scanning (Windows Defender), keep the computer awake, and do not put the data folder in OneDrive or Dropbox. Progress is kept across restarts; on Windows a restart near the tip spends 15 to 20 minutes reloading saved blocks before sync resumes. If `head_height` is still **0** after a few minutes, see section 6.
+Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced. With **`testnet-v0.1.26`** the first sync from genesis takes about **20 to 30 minutes** near the US East bootnode (measured: the full chain in under 20 minutes on Linux, about 160 blocks/s on Windows) and roughly **1 to 2 hours** on distant or slow links (estimated). It may pause for a couple of minutes at blocks 1311 to 1317, which hold very large media uploads, then carries on by itself. Older releases fetch one block at a time and take 5 to 24+ hours. `BOING_SYNC_PIPELINE_MAX` sets how many blocks are requested at once (default 32, up to 256; 1 restores the old behaviour). The disk still matters: use an SSD, exclude the data folder from antivirus real-time scanning (Windows Defender), keep the computer awake, and do not put the data folder in OneDrive or Dropbox. Progress is kept across restarts; on Windows a restart near the tip spends 15 to 20 minutes reloading saved blocks before sync resumes. If `head_height` is still **0** after a few minutes, see section 6.
 
 ### Fast start from a snapshot
 
-A verified copy of the testnet chain is published daily (about 09:55 UTC) as the rolling pre-release [`snapshot-testnet`](https://github.com/Boing-Network/boing.network/releases/tag/snapshot-testnet). It is about 280 MB and holds chain data only: no keys, node identity or media blobs. Each day's copy is checked before upload (the released node loads it and reaches the tip with matching hashes). Starting from it takes about 20 minutes on Windows and a few minutes on Linux, instead of hours.
+A verified copy of the testnet chain is published daily (about 09:55 UTC) as the rolling pre-release [`snapshot-testnet`](https://github.com/Boing-Network/boing.network/releases/tag/snapshot-testnet). It is about 280 MB and holds chain data only: no keys, node identity or media blobs. Each day's copy is checked before upload (the released node loads it and reaches the tip with matching hashes). On Linux it is the fastest way to start (a few minutes). On Windows it takes about 20 minutes, close to a `testnet-v0.1.26` sync from genesis near the bootnode, because the first start spends that long reading the saved chain; it helps most on distant or slow links.
 
 **Trust:** using a snapshot means trusting the publisher for history up to its height. Every later block is verified by your own node, and you can compare `block_hash` and `state_root` in `SNAPSHOT.json` with any public node. Syncing from genesis still works if you prefer it.
 
@@ -320,8 +320,8 @@ boing validator unjail --rpc-url https://testnet-rpc.boing.network/
 | Has peers but height stays at 0 | No chain id set | Start with `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) |
 | Height stays at 0; logs show `ping protocol negotiation timed out` and `block_sync_request_failed` | Your network or ISP is filtering traffic to the bootnode | Run the node on a VPS elsewhere, or through a VPN |
 | Zero peers, height stays at 0 | Bootnode not reachable, or firewall blocks 4001 | Check the `--bootnodes` value exactly (use the `bootnode.boing.network` DNS form); open outbound and inbound TCP 4001 |
-| Stops at block 1188 with "state root mismatch" | Binary older than `testnet-v0.1.19` | Install `testnet-v0.1.25`, then resync |
-| Forks or stalls near block 1600 or 1700 | Binary between v0.1.21 and v0.1.23 | Upgrade to `testnet-v0.1.25` |
+| Stops at block 1188 with "state root mismatch" | Binary older than `testnet-v0.1.19` | Install `testnet-v0.1.26`, then resync |
+| Forks or stalls near block 1600 or 1700 | Binary between v0.1.21 and v0.1.23 | Upgrade to `testnet-v0.1.26` |
 | `Address already in use (os error 98)` | Port 8545 (or 4001) is taken, usually by a second copy of the node (for example the Hub's node and a manual one) | Stop the other copy, or change `--rpc-port` / `--p2p-listen` |
 | Height disagrees with the public RPC | Different network settings | Make sure `--chain-id 6913` and the three `BOING_*` settings in section 3 match; do not use `--faucet-enable` |
 | `Method not found` from RPC | Typo, or params not an array | Method names are case-sensitive; send `"params": []` |
@@ -337,7 +337,7 @@ boing validator unjail --rpc-url https://testnet-rpc.boing.network/
 | Item | Value |
 |---|---|
 | Network settings | `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) `BOING_VALIDATOR_SET=open` `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` `BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640` |
-| Node release | `testnet-v0.1.25` · Hub 0.1.33 or newer |
+| Node release | `testnet-v0.1.26` · Hub 0.1.33 or newer |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` |
 | Health | `boing_health` on `http://127.0.0.1:8545` · `GET /live` |
 | Validator bond | 100 BOING plus a small fee · epoch every 100 blocks · jail above 10% missed · 500-block cooldown |
