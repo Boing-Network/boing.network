@@ -88,11 +88,11 @@ pub const BOING_TESTNET_VM_JUMP_STRICT_FROM: u64 = 1_600;
 /// ONE-WAY once reached. Override: `BOING_QA_CANONICAL_ACTIVATION_HEIGHT` (`off` disables).
 pub const BOING_TESTNET_QA_CANONICAL_FROM: u64 = 1_700;
 /// Testnet activation of native vesting (`VestingCreate` / `VestingClaim`, payloads 44/45;
-/// docs/BOING-NATIVE-VESTING.md), shipped in testnet-v0.1.28. Tip on 2026-12-07 was ~175,350 and
-/// blocks are produced only on transactions, so this leaves operators several days to upgrade.
-/// RE-CHECK with `node scripts/compute-activation-height.mjs` before tagging and raise it if the tip
-/// is close. ONE-WAY once reached. Override: `BOING_VESTING_ACTIVATION_HEIGHT` (`off` disables).
-pub const BOING_TESTNET_VESTING_FROM: u64 = 180_000;
+/// docs/BOING-NATIVE-VESTING.md), shipped in testnet-v0.1.28. Chosen 2026-12-07 with the tip at
+/// 175,390: blocks are produced only on transactions (about 330 a day that week), so 2,310 blocks
+/// is roughly one week for operators to upgrade (a busy period shortens it). ONE-WAY once reached.
+/// Override: `BOING_VESTING_ACTIVATION_HEIGHT` (`off` disables).
+pub const BOING_TESTNET_VESTING_FROM: u64 = 177_700;
 
 /// Genesis block proposer plus the accounts funded at height 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -650,13 +650,13 @@ mod preset_scope_tests {
 mod vm_hardening_gate_tests {
     use super::*;
 
-    /// Vesting is gated above the tip at the v0.1.28 build (~175,350 on 2026-12-07): every
+    /// Vesting is gated above the tip at the v0.1.28 build (175,390 on 2026-12-07): every
     /// replayed testnet block keeps executing with vesting off.
     #[test]
     fn testnet_vesting_gate_is_above_live_tip() {
         let h = boing_testnet_history();
         assert_eq!(h.vesting_from, Some(BOING_TESTNET_VESTING_FROM));
-        const { assert!(BOING_TESTNET_VESTING_FROM > 175_350) };
+        const { assert!(BOING_TESTNET_VESTING_FROM > 175_390) };
         assert!(!h.vesting_active(BOING_TESTNET_VESTING_FROM - 1));
         assert!(h.vesting_active(BOING_TESTNET_VESTING_FROM));
     }

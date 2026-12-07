@@ -88,7 +88,7 @@ escrow's balance is always at least the sum of what every schedule has not yet r
 | Network | Vesting |
 |---------|---------|
 | Mainnet beta (6914) | On from genesis, pinned (`BOING_VESTING_ACTIVATION_HEIGHT` is refused) |
-| Public testnet (6913) | From height **180,000** (testnet-v0.1.28, `BOING_TESTNET_VESTING_FROM`). Older nodes stop at the first block after it that holds a vesting transaction, so every node must run v0.1.28+ before then |
+| Public testnet (6913) | From height **177,700** (testnet-v0.1.28, `BOING_TESTNET_VESTING_FROM`). Older nodes stop at the first block after it that holds a vesting transaction, so every node must run v0.1.28+ before then |
 | Chains without a preset (local dev) | On from genesis |
 
 `BOING_VESTING_ACTIVATION_HEIGHT` overrides the preset on non-mainnet networks (`off` turns it off).
