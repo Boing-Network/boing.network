@@ -1,0 +1,39 @@
+# Boing status monitor: https://status.boing.network (JSON feed at /v1/status).
+# Runs on Cloudflare on purpose: it must keep working when our own server is down.
+# See README.md.
+#
+# First deploy:
+#   npx wrangler d1 create boing-status        → paste database_id below
+#   npx wrangler d1 migrations apply boing-status --remote
+#   npx wrangler deploy
+name = "boing-status"
+main = "src/index.ts"
+compatibility_date = "2026-03-06"
+# Probes must go out over the public internet even when the target is a Worker or a proxied
+# hostname on this same account (otherwise same-zone fetches short-circuit or fail with 1042).
+compatibility_flags = ["global_fetch_strictly_public"]
+workers_dev = true
+
+[[routes]]
+pattern = "status.boing.network"
+custom_domain = true
+
+[[d1_databases]]
+binding = "STATUS_DB"
+database_name = "boing-status"
+database_id = "00000000-0000-0000-0000-000000000000" # placeholder: set after `wrangler d1 create boing-status`
+migrations_dir = "migrations"
+
+# One cron schedule. The Workers Free plan allows 5 per account; this is the fifth
+# (boing-api-prod, boing-deploy-registry-indexer, boing-nft-owner-indexer, bountyhub-api use the others).
+[triggers]
+crons = ["*/2 * * * *"]
+
+[vars]
+INTERVAL_SECS = "120"
+# Testnet faucet account: public key of the intentionally public faucet key (docs/TESTNET.md).
+FAUCET_ACCOUNT = "0x1e1a11f9eb8612aee66bdf0286dbb29ca662cadf7d76e384ac19449d62433615"
+
+[observability]
+enabled = true
+head_sampling_rate = 1
