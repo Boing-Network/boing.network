@@ -295,6 +295,125 @@ pub enum PersistenceError {
     Serialization(String),
 }
 
+/// Heights read per round by [`load_heights_parallel`] (bounds memory held before the sink runs).
+const LOAD_BATCH_HEIGHTS: u64 = 2048;
+/// Upper bound for reader threads at startup.
+const LOAD_MAX_THREADS: usize = 16;
+
+/// Reader threads for the startup load: `BOING_PERSIST_LOAD_THREADS` (1 = sequential), else the
+/// machine's parallelism, capped at [`LOAD_MAX_THREADS`].
+fn load_threads() -> usize {
+    parse_load_threads(
+        std::env::var("BOING_PERSIST_LOAD_THREADS").ok().as_deref(),
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1),
+    )
+}
+
+fn parse_load_threads(raw: Option<&str>, available: usize) -> usize {
+    raw.and_then(|s| s.trim().parse::<usize>().ok())
+        .unwrap_or(available)
+        .clamp(1, LOAD_MAX_THREADS)
+}
+
+/// Run `load` for every height in `first..=last` on several threads and pass the results to `sink`
+/// strictly in ascending height order. Stops at the first error (the lowest failing height).
+fn load_heights_parallel<T: Send>(
+    first: u64,
+    last: u64,
+    load: impl Fn(u64) -> Result<T, PersistenceError> + Sync,
+    sink: impl FnMut(u64, T) -> Result<(), PersistenceError>,
+) -> Result<(), PersistenceError> {
+    load_heights_with_threads(first, last, load_threads(), load, sink)
+}
+
+fn load_heights_with_threads<T: Send>(
+    first: u64,
+    last: u64,
+    threads: usize,
+    load: impl Fn(u64) -> Result<T, PersistenceError> + Sync,
+    mut sink: impl FnMut(u64, T) -> Result<(), PersistenceError>,
+) -> Result<(), PersistenceError> {
+    if first > last {
+        return Ok(());
+    }
+    let threads = threads.max(1);
+    let load = &load;
+    let mut lo = first;
+    loop {
+        let hi = lo.saturating_add(LOAD_BATCH_HEIGHTS - 1).min(last);
+        let n = (hi - lo + 1) as usize;
+        let mut slots: Vec<Option<Result<T, PersistenceError>>> = Vec::with_capacity(n);
+        slots.resize_with(n, || None);
+        if threads == 1 || n < threads * 4 {
+            for (i, slot) in slots.iter_mut().enumerate() {
+                *slot = Some(load(lo + i as u64));
+            }
+        } else {
+            let per = n.div_ceil(threads);
+            std::thread::scope(|scope| {
+                for (c, chunk) in slots.chunks_mut(per).enumerate() {
+                    let base = lo + (c * per) as u64;
+                    scope.spawn(move || {
+                        for (i, slot) in chunk.iter_mut().enumerate() {
+                            *slot = Some(load(base + i as u64));
+                        }
+                    });
+                }
+            });
+        }
+        for (i, slot) in slots.into_iter().enumerate() {
+            let value = slot.expect("every height in the batch was loaded")?;
+            sink(lo + i as u64, value)?;
+        }
+        if hi == last {
+            return Ok(());
+        }
+        lo = hi + 1;
+    }
+}
+
+/// Progress lines for a long startup load, at most one every few seconds, so a node reading a large
+/// data dir does not look hung.
+struct LoadProgress {
+    what: &'static str,
+    total: u64,
+    done: u64,
+    started: std::time::Instant,
+    last_log: std::time::Instant,
+}
+
+impl LoadProgress {
+    fn new(what: &'static str, total: u64) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            what,
+            total,
+            done: 0,
+            started: now,
+            last_log: now,
+        }
+    }
+
+    fn tick(&mut self) {
+        self.done += 1;
+        let finished = self.done == self.total;
+        if self.last_log.elapsed() >= std::time::Duration::from_secs(5)
+            || (finished && self.started.elapsed() >= std::time::Duration::from_secs(5))
+        {
+            self.last_log = std::time::Instant::now();
+            tracing::info!(
+                "Loading saved chain: {} {} of {} ({}%)",
+                self.what,
+                self.done,
+                self.total,
+                self.done.saturating_mul(100) / self.total.max(1)
+            );
+        }
+    }
+}
+
 /// Disk-backed persistence for chain and state.
 #[derive(Clone, Debug)]
 pub struct Persistence {
@@ -657,8 +776,21 @@ impl Persistence {
         Ok(())
     }
 
-    /// Load all blocks from disk and build ChainState.
+    /// Load the chain from disk and build ChainState.
+    ///
+    /// Only the newest in-memory window of blocks is read (older heights are never kept resident and
+    /// are served from disk on demand), and the files are read on several threads: a data dir is one
+    /// small file per block, and reading hundreds of thousands of them one at a time took about
+    /// twenty minutes on Windows.
     pub fn load_chain(&self) -> Result<Option<ChainState>, PersistenceError> {
+        self.load_chain_with_window(crate::chain::DEFAULT_IN_MEMORY_BLOCK_WINDOW)
+    }
+
+    /// [`Self::load_chain`] with an explicit in-memory window (0 = keep every block resident).
+    pub fn load_chain_with_window(
+        &self,
+        window: u64,
+    ) -> Result<Option<ChainState>, PersistenceError> {
         let meta_path = self.chain_dir().join(CHAIN_META_FILE);
         if !meta_path.exists() {
             return Ok(None);
@@ -680,24 +812,73 @@ impl Persistence {
         let genesis: Block = Block::from_bincode(&genesis_bytes)
             .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
 
-        let chain = ChainState::from_genesis(genesis.clone());
+        // First height that stays resident once the tip is `meta.height` (see `ChainState` pruning).
+        let first_keep = if window == 0 {
+            1
+        } else {
+            meta.height.saturating_sub(window.saturating_sub(1)).max(1)
+        };
+        let chain = if first_keep > 1 {
+            let anchor = self.load_block_required(first_keep - 1)?;
+            ChainState::resume_from_with_window(genesis, anchor, window)
+        } else {
+            ChainState::from_genesis_with_window(genesis, window)
+        };
 
-        for h in 1..=meta.height {
-            let block_path = blocks_dir.join(format!("{}.bin", h));
-            if !block_path.exists() {
-                return Err(PersistenceError::Serialization(format!(
-                    "Missing block {h}"
-                )));
-            }
-            let block_bytes = read_file_limited(&block_path, MAX_PERSIST_BLOCK_FILE_BYTES)?;
-            let block: Block = Block::from_bincode(&block_bytes)
-                .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-            chain
-                .append(block)
-                .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-        }
+        let total = meta.height.saturating_sub(first_keep).saturating_add(1);
+        let mut progress = LoadProgress::new("blocks", total);
+        load_heights_parallel(
+            first_keep,
+            meta.height,
+            |h| self.load_block_required(h),
+            |_, block| {
+                chain
+                    .append(block)
+                    .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
+                progress.tick();
+                Ok(())
+            },
+        )?;
 
         Ok(Some(chain))
+    }
+
+    fn load_block_required(&self, height: u64) -> Result<Block, PersistenceError> {
+        let block_path = self.blocks_dir().join(format!("{}.bin", height));
+        if !block_path.exists() {
+            return Err(PersistenceError::Serialization(format!(
+                "Missing block {height}"
+            )));
+        }
+        let block_bytes = read_file_limited(&block_path, MAX_PERSIST_BLOCK_FILE_BYTES)?;
+        Block::from_bincode(&block_bytes)
+            .map_err(|e| PersistenceError::Serialization(e.to_string()))
+    }
+
+    /// Load the receipts of every height in `first..=last` (heights without a receipts file are
+    /// skipped), reading the files on several threads and handing them to `sink` in height order.
+    pub fn load_receipts_range(
+        &self,
+        first: u64,
+        last: u64,
+        mut sink: impl FnMut(Vec<ExecutionReceipt>),
+    ) -> Result<(), PersistenceError> {
+        if first > last {
+            return Ok(());
+        }
+        let mut progress = LoadProgress::new("receipts", last - first + 1);
+        load_heights_parallel(
+            first,
+            last,
+            |h| self.load_receipts_for_height(h),
+            |_, list| {
+                if let Some(list) = list {
+                    sink(list);
+                }
+                progress.tick();
+                Ok(())
+            },
+        )
     }
 
     /// Load state from disk.

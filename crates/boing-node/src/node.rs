@@ -513,13 +513,12 @@ impl BoingNode {
                     height,
                     crate::receipt_retention::retention_blocks(),
                 );
-                for h in first_receipt_height..=height {
-                    if let Some(list) = persistence.load_receipts_for_height(h)? {
-                        for r in list {
-                            crate::receipt_retention::index_receipt(&mut node.receipts, r);
-                        }
+                let receipts = &mut node.receipts;
+                persistence.load_receipts_range(first_receipt_height, height, |list| {
+                    for r in list {
+                        crate::receipt_retention::index_receipt(receipts, r);
                     }
-                }
+                })?;
             }
 
             node.persistence = Some(persistence);
