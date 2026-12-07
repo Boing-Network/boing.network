@@ -5,7 +5,7 @@ export const PAGE_HTML = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boing Network Status</title>
-<meta name="description" content="Live status of the Boing Network public testnet, websites and boing.finance, checked every 2 minutes from outside our own server.">
+<meta name="description" content="Live status of the Boing Network public testnet, websites and boing.finance, checked every 2 minutes.">
 <meta property="og:title" content="Boing Network Status">
 <meta property="og:description" content="Live status of the Boing testnet RPC, bootnode, faucet, websites and boing.finance.">
 <link rel="icon" href="https://boing.network/favicon.svg">
@@ -69,7 +69,7 @@ export const PAGE_HTML = `<!DOCTYPE html>
     <nav class="links"><a href="https://boing.network">Website</a><a href="https://boing.observer">Explorer</a><a href="https://boing.finance">Finance</a></nav>
   </header>
   <div id="app"><div class="banner unknown"><div class="dot" style="background:var(--unknown)"></div><h1>Loading status…</h1></div></div>
-  <footer>Checked every 2 minutes from Cloudflare's network, independently of the servers it watches.
+  <footer>Checked every 2 minutes.
     JSON feed: <a href="/v1/status">/v1/status</a></footer>
 </div>
 <div id="tip"></div>

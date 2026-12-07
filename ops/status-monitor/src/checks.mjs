@@ -1,34 +1,24 @@
 /**
- * What the status monitor checks. Every entry is probed from Cloudflare's edge on each cron tick,
- * so the monitor keeps reporting when our own server (validator, RPC, websites) is down.
+ * What the status monitor checks on every tick.
  *
  * Kinds:
- *   rpc    – JSON-RPC `boing_health` on the public endpoint (HTTP status + `ok` + chain id).
- *   chain  – chain head from the `rpc` check; reports when the last new block was seen. Blocks are
+ *   rpc    – JSON-RPC `boing_health` (HTTP status + `ok` + chain id). The check with id "rpc" is
+ *            the primary one: the chain and faucet checks read through it.
+ *   chain  – chain head from the primary RPC; reports when a new block was last seen. Blocks are
  *            only produced when there are transactions, so a quiet chain is not an outage.
  *   faucet – the faucet account still holds enough BOING to pay out a claim (read through the RPC).
  *   tcp    – a TCP connection to a P2P port opens (the bootnode).
  *   http   – a GET returns 2xx/3xx.
+ *
+ * @typedef {"rpc"|"chain"|"faucet"|"tcp"|"http"} CheckKind
+ * @typedef {{ id: string, name: string, group: string, description: string, link?: string,
+ *             kind: CheckKind, target?: string, core?: boolean }} CheckDef
  */
-export type CheckKind = "rpc" | "chain" | "faucet" | "tcp" | "http";
 
-export interface CheckDef {
-  id: string;
-  name: string;
-  group: string;
-  description: string;
-  /** Link shown on the status page. */
-  link?: string;
-  kind: CheckKind;
-  /** http/rpc: URL to probe. tcp: host:port. */
-  target?: string;
-  /** If true, an outage here makes the overall status a "major outage". */
-  core?: boolean;
-}
+export const GROUPS = ["Boing Testnet", "Websites", "boing.finance"];
 
-export const GROUPS = ["Boing Testnet", "Websites", "boing.finance"] as const;
-
-export const CHECKS: CheckDef[] = [
+/** @type {CheckDef[]} */
+export const CHECKS = [
   {
     id: "rpc",
     name: "Public RPC",
@@ -108,6 +98,14 @@ export const CHECKS: CheckDef[] = [
     link: "https://boing.finance",
     kind: "http",
     target: "https://boing.finance/",
+  },
+  {
+    id: "finance-rpc",
+    name: "boing.finance RPC proxy",
+    group: "boing.finance",
+    description: "The app's own path to the testnet (balances, staking, swaps)",
+    kind: "rpc",
+    target: "https://boing.finance/api/boing-rpc",
   },
   {
     id: "finance-api",
