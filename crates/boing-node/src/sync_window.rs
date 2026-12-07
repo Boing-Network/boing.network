@@ -16,6 +16,12 @@ use boing_primitives::Block;
 
 /// Default maximum number of block requests in flight during catch-up.
 pub const DEFAULT_SYNC_PIPELINE_MAX: u64 = 32;
+/// A fetched block at least this large (encoded) makes the window fall back to one request at a
+/// time: several multi-megabyte replies in flight on one connection can starve the keep-alive
+/// ping on a slow link, and the peer connection is then dropped with every outstanding request.
+pub const LARGE_BLOCK_BYTES: u64 = 256 * 1024;
+/// Imported blocks to wait after a large block before the window may grow again.
+pub const LARGE_BLOCK_COOLDOWN: u32 = 16;
 /// Upper bound for `BOING_SYNC_PIPELINE_MAX`.
 pub const SYNC_PIPELINE_MAX_CAP: u64 = 256;
 
@@ -54,6 +60,8 @@ pub struct CatchupWindow {
     buffered: BTreeMap<u64, Block>,
     /// Tip seen at the previous sync tick.
     last_tick_tip: Option<u64>,
+    /// Imports left before the window may grow again after a large block.
+    cooldown: u32,
 }
 
 impl CatchupWindow {
@@ -64,6 +72,17 @@ impl CatchupWindow {
             requested_hi: 0,
             buffered: BTreeMap::new(),
             last_tick_tip: None,
+            cooldown: 0,
+        }
+    }
+
+    /// Record the encoded size of a block a peer just returned (call for every fetched block).
+    /// A large block collapses the window to one request for the next [`LARGE_BLOCK_COOLDOWN`]
+    /// imports, so a run of large blocks is fetched one at a time.
+    pub fn note_block_bytes(&mut self, bytes: u64) {
+        if bytes >= LARGE_BLOCK_BYTES {
+            self.streak = 0;
+            self.cooldown = LARGE_BLOCK_COOLDOWN;
         }
     }
 
@@ -93,7 +112,11 @@ impl CatchupWindow {
 
     /// A catch-up block was imported; `tip` is the new chain height.
     pub fn on_imported(&mut self, tip: u64) {
-        self.streak = self.streak.saturating_add(1);
+        if self.cooldown > 0 {
+            self.cooldown -= 1;
+        } else {
+            self.streak = self.streak.saturating_add(1);
+        }
         self.buffered.retain(|h, _| *h > tip);
     }
 
@@ -234,6 +257,35 @@ mod tests {
         );
         w.on_imported(4);
         assert_eq!(w.next_requests(4), 5..=6, "window grows again from the tip");
+    }
+
+    #[test]
+    fn large_blocks_are_fetched_one_at_a_time() {
+        let mut w = CatchupWindow::new(32);
+        for tip in 1..=6u64 {
+            w.on_imported(tip);
+        }
+        assert_eq!(w.window(), 32);
+        w.note_block_bytes(LARGE_BLOCK_BYTES - 1);
+        assert_eq!(w.window(), 32, "ordinary blocks do not shrink the window");
+        w.note_block_bytes(4 * 1024 * 1024);
+        assert_eq!(w.window(), 1);
+        for i in 0..LARGE_BLOCK_COOLDOWN {
+            w.on_imported(7 + i as u64);
+            assert_eq!(w.window(), 1, "stays at one request during the cooldown");
+        }
+        w.on_imported(100);
+        assert_eq!(w.window(), 2, "then grows again");
+        // Another large block during the cooldown restarts it.
+        w.note_block_bytes(LARGE_BLOCK_BYTES);
+        w.on_imported(101);
+        w.note_block_bytes(LARGE_BLOCK_BYTES);
+        for i in 0..LARGE_BLOCK_COOLDOWN {
+            assert_eq!(w.window(), 1);
+            w.on_imported(102 + i as u64);
+        }
+        w.on_imported(200);
+        assert_eq!(w.window(), 2);
     }
 
     #[test]

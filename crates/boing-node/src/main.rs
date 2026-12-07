@@ -760,6 +760,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
                             // Catch-up pipelining (see `sync_window`): import in order, buffer replies
                             // that arrived ahead of the tip, and keep several requests in flight.
                             let mut win = sync_window_fetch.lock().await;
+                            win.note_block_bytes(bincode::serialized_size(&block).unwrap_or(0));
                             let mut next_block = {
                                 let tip = node_clone.read().await.chain.height();
                                 match win.on_fetched(tip, block) {
