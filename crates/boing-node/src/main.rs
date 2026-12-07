@@ -536,6 +536,11 @@ async fn run(args: Args) -> anyhow::Result<()> {
         rate_limit.connections_per_ip = n;
     }
 
+    // One process per data directory: a second node on the same directory corrupts it. Held until
+    // the process exits.
+    let _data_dir_lock =
+        boing_node::data_dir_lock::acquire(&args.data_dir).map_err(|e| anyhow::anyhow!(e))?;
+
     let node = match &args.p2p_listen {
         Some(addr) => {
             let (mut n, mut p2p_rx) = node::BoingNode::with_p2p_and_validators(
@@ -621,6 +626,8 @@ async fn run(args: Args) -> anyhow::Result<()> {
                 n.enable_bridge(h).map_err(anyhow::Error::msg)?;
             }
             apply_consensus_v2(&mut n)?;
+            n.verify_saved_state_matches_chain_tip()
+                .map_err(|e| anyhow::anyhow!(e))?;
             n.consensus.set_leader_election(leader_election);
             n.maybe_publish_vrf_proof_for_current_round();
             if rate_limit.connections_per_ip > 0 {
@@ -1005,6 +1012,8 @@ async fn run(args: Args) -> anyhow::Result<()> {
                 n.enable_bridge(h).map_err(anyhow::Error::msg)?;
             }
             apply_consensus_v2(&mut n)?;
+            n.verify_saved_state_matches_chain_tip()
+                .map_err(|e| anyhow::anyhow!(e))?;
             n.consensus.set_leader_election(leader_election);
             n.maybe_publish_vrf_proof_for_current_round();
             Arc::new(RwLock::new(n))
