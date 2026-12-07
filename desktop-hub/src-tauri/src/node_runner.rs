@@ -399,7 +399,12 @@ fn stop_processes_under(dir: &Path) -> bool {
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u32>().ok())
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<u32>()
+                .ok()
+        })
         .is_some_and(|n| n > 0)
 }
 
@@ -1005,7 +1010,10 @@ mod tests {
         let mut other = Command::new("/bin/sleep").arg("30").spawn().unwrap();
         assert!(stop_strays(&root));
         assert!(stray.wait().is_ok());
-        assert!(other.try_wait().unwrap().is_none(), "an unrelated process was killed");
+        assert!(
+            other.try_wait().unwrap().is_none(),
+            "an unrelated process was killed"
+        );
         let _ = other.kill();
         let _ = other.wait();
         assert!(!stop_strays(&root));
