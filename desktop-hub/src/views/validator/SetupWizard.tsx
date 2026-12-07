@@ -140,11 +140,11 @@ export function SetupWizard({
                       <strong>Fast start</strong>
                       <span className="tn__badge tn__badge--ok">recommended</span>
                     </span>
-                    <span className="tn__muted tn__small">Ready in under an hour · {formatBytes(snapshot.sizeBytes)} download</span>
+                    <span className="tn__muted tn__small">Ready in about 25 minutes · {formatBytes(snapshot.sizeBytes)} download</span>
                   </button>
                   <button type="button" className="vd__choice vw__choice" disabled={!!busy} onClick={() => void actions.start()}>
                     <strong>Full sync</strong>
-                    <span className="tn__muted tn__small">Checks every block yourself · 5 to 24 hours</span>
+                    <span className="tn__muted tn__small">Checks every block yourself · about 30 minutes or more</span>
                   </button>
                 </div>
               </>
@@ -153,7 +153,7 @@ export function SetupWizard({
                 <p className="vw__lead">
                   {info.hasChainData
                     ? "Your node is stopped. Start it to continue."
-                    : "It downloads the blockchain first, which takes 5 to 24 hours depending on where you are."}
+                    : "It downloads the blockchain first, which takes about 30 minutes, longer from far away or on a slow disk."}
                 </p>
                 <div className="vw__actions">
                   <button type="button" className="tn__btn tn__btn--primary tn__btn--wide" disabled={!!busy} onClick={() => void actions.start()}>
