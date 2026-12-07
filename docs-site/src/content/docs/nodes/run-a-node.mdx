@@ -150,6 +150,12 @@ other people.
 </Steps>
 
 <Aside type="note" title="First sync">
+The first sync from genesis takes about 5 hours on an SSD near the bootnode (US East), 6 to 10 hours from Europe, and
+12 to 24+ hours from Asia, on a hard disk, or with antivirus scanning the data folder. The node fetches one block at a
+time, so the round trip to the bootnode sets the pace, and no setting speeds it up. Use an SSD, exclude the data folder
+from antivirus real-time scanning, keep the machine awake, and keep the data folder out of OneDrive or Dropbox.
+Progress is kept across restarts; on Windows a restart near the tip spends 15 to 20 minutes reloading saved blocks.
+
 Blocks 1311 to 1317 hold large media uploads (up to about 160 MiB each on the wire). Expect the first sync to slow
 down there and to use a few hundred MB of extra memory. If the height stops moving, see
 [Troubleshooting](/nodes/troubleshooting/).

@@ -30,7 +30,7 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 | Explorer | [boing.observer](https://boing.observer) |
 | Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours (at most 3 claims per IP address per 24 hours) |
 | Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
-| First sync | Roughly **6 to 7 hours** from genesis on a typical connection |
+| First sync | About **5 hours** on an SSD near the US East bootnode; **6 to 10 hours** from Europe; **12 to 24+ hours** from Asia, on a hard disk, or with antivirus scanning the data folder |
 
 
 **Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And a fresh node takes hours, not minutes, to catch up, so let it run. If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
@@ -59,7 +59,7 @@ The Boing Network Hub desktop app (**version 0.1.33** or newer, from [boing.netw
 
 1. Open **Testnet → Validators**, then **Open Validator**.
 2. Choose **Install node**, then **Start validator node**. The Hub creates a node key and keeps it in your system's credential store.
-3. Wait until **Sync** shows **synced** (the first sync takes roughly 6 to 7 hours), fund the Hub wallet (section 5.2), then choose **Register this node**.
+3. Wait until **Sync** shows **synced** (the first sync takes 5 to 24+ hours depending on your location and disk; see section 2), fund the Hub wallet (section 5.2), then choose **Register this node**.
 
 Closing the window keeps the Hub and the node running in the tray; **Quit** stops both. The Hub node runs on Linux x86_64, macOS (Apple silicon) and Windows x86_64. The Windows installer is not code-signed yet, so SmartScreen shows a warning: choose **More info → Run anyway**.
 
@@ -142,7 +142,7 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_health","params":[]}'
 ```
 
-Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced. The first sync from genesis takes roughly **6 to 7 hours**. If `head_height` is still **0** after a few minutes, see section 6.
+Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced. The first sync from genesis takes about **5 hours** on an SSD near the US East bootnode, **6 to 10 hours** from Europe, and **12 to 24+ hours** from Asia, on a hard disk, or with antivirus scanning the data folder. The node fetches one block at a time, so the round trip to the bootnode sets the pace, and no setting speeds it up. Use an SSD, exclude the data folder from antivirus real-time scanning (Windows Defender), keep the computer awake, and do not put the data folder in OneDrive or Dropbox. Progress is kept across restarts; on Windows a restart near the tip spends 15 to 20 minutes reloading saved blocks before sync resumes. If `head_height` is still **0** after a few minutes, see section 6.
 
 ---
 
