@@ -33,14 +33,14 @@ RPC port **8545** only needs to be public if you want to serve RPC to others.
 **Release binaries:** `testnet-v0.1.19` is the first release that contains the preset (see the note above). Use
 **`testnet-v0.1.24`** or newer: it carries the block-1500 activations (storage-tree v2, account-tree v3, VM hardening), the block-1600 activations (equivocation slashing, strict JUMPI / NATIVE_TRANSFER) and the block-1700 canonical QA policy with the public QA pool. v0.1.21 nodes fork at 1600; v0.1.22 and v0.1.23 nodes may fork at 1700 (v0.1.23 rejects `Unsure` deploys that v0.1.24 sends to review).
 `testnet-v0.1.20` is withdrawn (fresh nodes drop the 1500 tree activations). Download v0.1.24 from
-<https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.25> (all releases:
+<https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.26> (all releases:
 <https://github.com/Boing-Network/boing.network/releases>). The zip contains `boing-node-<platform>` and
 `boing-<platform>`, so rename them after unzipping (there is no `--version` flag; use `./boing-node --help`):
 
 ```bash
-# testnet-v0.1.25 (replace the tag when a newer testnet release is published):
-curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.25/release-linux-x86_64.zip
-# Expected SHA-256 (testnet-v0.1.25 linux zip): e9924c2bb85dd458b850e84b6454a16a6bea1e8bc9edae8185f4cf6899d27bcf
+# testnet-v0.1.26 (replace the tag when a newer testnet release is published):
+curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.26/release-linux-x86_64.zip
+# Expected SHA-256 (testnet-v0.1.26 linux zip): 6fbedf1a14ed6892182be87ddcc2711308e8b2dfd39220c9946bb07527470588
 sha256sum release-linux-x86_64.zip
 unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv boing-linux-x86_64 boing && chmod +x boing-node boing
 ./boing validator --help

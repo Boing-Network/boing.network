@@ -32,7 +32,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.25` (**2026-12-06**; adds `--chain-id`) |
+| Latest node tag | `testnet-v0.1.26` (**2026-12-07**; pipelined catch-up sync, `boing_faucetValidatorGrant`) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
@@ -212,6 +212,7 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 |------|-----|-----------------------------------|
 | 2026-11-01 | `testnet-v0.1.24` | Public QA pool semantics from block **1700** |
 | 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
+| 2026-12-07 | `testnet-v0.1.26` | Pipelined catch-up sync (`BOING_SYNC_PIPELINE_MAX`, default 32); `boing_faucetValidatorGrant` RPC; same consensus rules |
 | 2026-10-31 | `testnet-v0.1.23` | Canonical on-chain QA policy from **1700** |
 | 2026-10-31 | `testnet-v0.1.22` | Jump-strict / equivocation gate era (**1600**) |
 | 2026-10-30 | `testnet-v0.1.21` / `0.1.20` | Storage/account/VM hardening at **1500** |
