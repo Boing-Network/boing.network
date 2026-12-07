@@ -50,6 +50,24 @@ function statusBadge(v: BoingValidatorInfo): React.ReactElement {
   return <span className={cls}>{v.status}</span>;
 }
 
+/** Short, plain text for a failed validator grant. */
+function grantErrorText(e: unknown): string {
+  const reason = (e as { data?: { reason?: unknown } } | null)?.data?.reason;
+  const code = (e as { code?: unknown } | null)?.code;
+  switch (reason) {
+    case "faucet_grant_used":
+      return "This wallet already got its one-time grant.";
+    case "faucet_grant_not_needed":
+      return "This wallet already has enough BOING.";
+    case "faucet_grant_ip_limit":
+      return "Your network already got a grant this week.";
+    case "faucet_grant_daily_budget":
+      return "Today's grants are used up. Try again tomorrow.";
+  }
+  if (code === -32601) return "Grants aren't available on this network yet.";
+  return explainBoingRpcError(e);
+}
+
 function parseNodeKey(input: string): Uint8Array | null {
   const s = input.trim().replace(/^0x/i, "");
   if (!/^[0-9a-fA-F]{64}$/.test(s)) return null;
@@ -277,6 +295,28 @@ export function ValidatorView({
       setFaucetBusy(false);
     }
   };
+  // One-time validator grant from the faucet (boing_faucetValidatorGrant): tops the wallet up to the bond
+  // plus fees in one go. The daily faucet and Discord stay as fallbacks if it's unavailable or used.
+  const [grantBusy, setGrantBusy] = useState(false);
+  const [grantMsg, setGrantMsg] = useState<string | null>(null);
+  const [grantFailed, setGrantFailed] = useState(false);
+  const requestGrant = async () => {
+    if (!account) return;
+    setGrantBusy(true);
+    setGrantMsg(null);
+    setGrantFailed(false);
+    try {
+      await client.faucetValidatorGrant(account.address);
+      setGrantMsg("On its way. It arrives with the next block, in a few seconds.");
+      window.setTimeout(reload, 4000);
+      window.setTimeout(reload, 10000);
+    } catch (e) {
+      setGrantFailed(true);
+      setGrantMsg(grantErrorText(e));
+    } finally {
+      setGrantBusy(false);
+    }
+  };
   const shortfall = balance != null && !enough ? bond + FEE_HEADROOM - balance : null;
   const faucetDays = shortfall != null ? Number((shortfall + FAUCET_AMOUNT - 1n) / FAUCET_AMOUNT) : 0;
 
@@ -314,6 +354,10 @@ export function ValidatorView({
             claimFaucet,
             faucetBusy,
             faucetMsg,
+            requestGrant,
+            grantBusy,
+            grantMsg,
+            grantFailed,
           }}
           registration={{
             bond: amount(bond, decimals),
@@ -561,23 +605,31 @@ export function ValidatorView({
                   You need {amount(shortfall, decimals)} more testnet BOING (the {amount(bond, decimals)} BOING bond plus
                   about {amount(FEE_HEADROOM, decimals)} for fees). Testnet BOING is free and has no value.
                 </p>
-                <ol className="vd__fund">
-                  <li>
-                    <strong>Fastest:</strong> ask for a validator top-up in the #node channel on{" "}
-                    <button type="button" className="tn__link" onClick={() => void openExternal(DISCORD_URL)}>
-                      Discord
-                    </button>{" "}
-                    and paste your address: <span className="tn__mono">{shortHex(account.address, 8, 6)}</span>{" "}
-                    <CopyText value={account.address} label="Copy address" />
-                  </li>
-                  <li>
-                    <strong>Faucet:</strong> 20 BOING per address once a day
-                    {faucetDays > 1 ? `, so about ${faucetDays} days on its own` : ""}.{" "}
-                    <button type="button" className="tn__btn" disabled={faucetBusy} onClick={() => void claimFaucet()}>
-                      {faucetBusy ? "Requesting…" : "Claim 20 BOING now"}
-                    </button>
-                  </li>
-                </ol>
+                <div className="tn__row" style={{ marginBottom: 8 }}>
+                  <button type="button" className="tn__btn tn__btn--primary" disabled={grantBusy} onClick={() => void requestGrant()}>
+                    {grantBusy ? "Requesting…" : `Get ${amount(bond + FEE_HEADROOM, decimals)} BOING (one-time grant)`}
+                  </button>
+                  {grantMsg && <span className={grantFailed ? "tn__warn tn__small" : "tn__muted tn__small"}>{grantMsg}</span>}
+                </div>
+                {grantFailed && (
+                  <ol className="vd__fund">
+                    <li>
+                      <strong>Faucet:</strong> 20 BOING per address once a day
+                      {faucetDays > 1 ? `, so about ${faucetDays} days on its own` : ""}.{" "}
+                      <button type="button" className="tn__btn" disabled={faucetBusy} onClick={() => void claimFaucet()}>
+                        {faucetBusy ? "Requesting…" : "Claim 20 BOING now"}
+                      </button>
+                    </li>
+                    <li>
+                      Or ask in #node on{" "}
+                      <button type="button" className="tn__link" onClick={() => void openExternal(DISCORD_URL)}>
+                        Discord
+                      </button>{" "}
+                      with your address: <span className="tn__mono">{shortHex(account.address, 8, 6)}</span>{" "}
+                      <CopyText value={account.address} label="Copy address" />
+                    </li>
+                  </ol>
+                )}
                 {faucetMsg && <p className="tn__muted tn__small">{faucetMsg}</p>}
                 <p className="tn__muted tn__small">
                   {node.info?.running ? "Your node keeps syncing meanwhile. " : ""}The balance here updates by itself.

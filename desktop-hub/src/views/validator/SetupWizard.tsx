@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { openExternal } from "../../lib/openExternal";
 import { formatBytes } from "../../lib/node";
-import { shortHex } from "../../lib/format";
 import { CopyText } from "../testnet/CodeBlock";
 import { DISCORD_URL } from "../testnet/validatorGuide";
 import { IS_WINDOWS, NodeHelp, NodeProblems, Progress, SyncStatus, type NodeActions } from "./NodeParts";
@@ -31,6 +30,12 @@ export interface WizardFunding {
   claimFaucet: () => Promise<void>;
   faucetBusy: boolean;
   faucetMsg: string | null;
+  /** One-time validator grant: tops the wallet up to `needed`. */
+  requestGrant: () => Promise<void>;
+  grantBusy: boolean;
+  grantMsg: string | null;
+  /** The grant was refused or isn't available: show the other ways. */
+  grantFailed: boolean;
 }
 
 export interface WizardRegistration {
@@ -188,8 +193,7 @@ export function SetupWizard({
           <>
             <h2 className="vw__title">Get {funding.needed} test BOING</h2>
             <p className="vw__lead">
-              100 BOING is locked as your validator bond (you get it back when you leave), plus a little for fees. Test BOING is
-              free.
+              100 BOING is your validator bond (you get it back when you leave), plus a little for fees. Test BOING is free.
             </p>
             {funding.enough ? (
               <>
@@ -218,29 +222,42 @@ export function SetupWizard({
                   </div>
                   <Progress pct={funding.pct} label="Balance" />
                 </div>
-                <div className="vd__choices">
-                  <div className="vd__choice vd__choice--recommended">
-                    <strong>Ask on Discord</strong>
-                    <span className="tn__muted tn__small">Fastest. Post your address in the #node channel.</span>
-                    <span className="tn__row">
-                      <button type="button" className="tn__btn tn__btn--primary" onClick={() => void openExternal(DISCORD_URL)}>
-                        Open Discord
-                      </button>
-                      {funding.address && <CopyText value={funding.address} label={`Copy address (${shortHex(funding.address, 6, 4)})`} />}
-                    </span>
-                  </div>
-                  <div className="vd__choice">
-                    <strong>Faucet</strong>
-                    <span className="tn__muted tn__small">
-                      20 BOING a day{funding.faucetDays > 1 ? ` · about ${funding.faucetDays} days` : ""}
-                    </span>
-                    <button type="button" className="tn__btn" disabled={funding.faucetBusy} onClick={() => void funding.claimFaucet()}>
-                      {funding.faucetBusy ? "Requesting…" : "Claim 20 BOING"}
-                    </button>
-                  </div>
+                <div className="vw__actions">
+                  <button
+                    type="button"
+                    className="tn__btn tn__btn--primary tn__btn--wide"
+                    disabled={funding.grantBusy}
+                    onClick={() => void funding.requestGrant()}
+                  >
+                    {funding.grantBusy ? "Requesting…" : "Get my BOING"}
+                  </button>
                 </div>
+                {funding.grantMsg && <p className={funding.grantFailed ? "tn__warn tn__small" : "vw__note"}>{funding.grantMsg}</p>}
+                {funding.grantFailed && (
+                  <div className="vd__choices">
+                    <div className="vd__choice">
+                      <strong>Daily faucet</strong>
+                      <span className="tn__muted tn__small">
+                        20 BOING a day{funding.faucetDays > 1 ? ` · about ${funding.faucetDays} days` : ""}
+                      </span>
+                      <button type="button" className="tn__btn" disabled={funding.faucetBusy} onClick={() => void funding.claimFaucet()}>
+                        {funding.faucetBusy ? "Requesting…" : "Claim 20 BOING"}
+                      </button>
+                    </div>
+                    <div className="vd__choice">
+                      <strong>Ask on Discord</strong>
+                      <span className="tn__muted tn__small">Post your address in #node.</span>
+                      <span className="tn__row">
+                        <button type="button" className="tn__btn" onClick={() => void openExternal(DISCORD_URL)}>
+                          Open Discord
+                        </button>
+                        {funding.address && <CopyText value={funding.address} label="Copy address" />}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 {funding.faucetMsg && <p className="vw__note">{funding.faucetMsg}</p>}
-                <p className="vw__note">This page updates by itself when the BOING arrives.</p>
+                <p className="vw__note">One grant per wallet. This page moves on by itself when the BOING arrives.</p>
               </>
             )}
           </>

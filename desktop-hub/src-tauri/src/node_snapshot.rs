@@ -101,7 +101,11 @@ pub async fn node_snapshot_info() -> Result<Option<SnapshotManifest>, String> {
 }
 
 /// Download `m.file` to `dest`, hashing as it goes. Returns the lowercase SHA-256.
-async fn download(app: &AppHandle, m: &SnapshotManifest, dest: &Path) -> Result<String, String> {
+async fn download(
+    m: &SnapshotManifest,
+    dest: &Path,
+    on_progress: impl Fn(u64, Option<u64>),
+) -> Result<String, String> {
     let mut resp = http_client()?
         .get(format!("{SNAPSHOT_BASE}/{}", m.file))
         .send()
@@ -122,7 +126,7 @@ async fn download(app: &AppHandle, m: &SnapshotManifest, dest: &Path) -> Result<
             .map_err(|e| format!("Couldn't save the snapshot (is the disk full?): {e}"))?;
         n += chunk.len() as u64;
         if n - last > 1024 * 1024 {
-            emit(app, "downloading", n, total);
+            on_progress(n, total);
             last = n;
         }
     }
@@ -255,13 +259,14 @@ pub async fn node_snapshot_install(
     let unpacked = root.join("data.snapshot-partial");
     let result = async {
         let mut m = fetch_manifest().await?;
-        let mut sha = download(&app, &m, &archive).await?;
+        let progress = |n, total| emit(&app, "downloading", n, total);
+        let mut sha = download(&m, &archive, progress).await?;
         if sha != m.sha256 {
             // The release is refreshed daily; a download can straddle the swap. Re-read once.
             m = fetch_manifest().await?;
             if sha != m.sha256 {
                 emit(&app, "downloading", 0, Some(m.size_bytes));
-                sha = download(&app, &m, &archive).await?;
+                sha = download(&m, &archive, progress).await?;
             }
             if sha != m.sha256 {
                 return Err(format!(
@@ -298,6 +303,31 @@ pub async fn node_snapshot_install(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// End to end against the published snapshot (network, ~280 MB):
+    /// `BOING_SNAPSHOT_TEST_ROOT=/tmp/x cargo test -p boing-network-hub --lib live_snapshot -- --ignored`
+    #[test]
+    #[ignore]
+    fn live_snapshot_downloads_verifies_and_unpacks() {
+        let root = PathBuf::from(
+            std::env::var("BOING_SNAPSHOT_TEST_ROOT").expect("set BOING_SNAPSHOT_TEST_ROOT"),
+        );
+        fs::create_dir_all(&root).unwrap();
+        let m = tauri::async_runtime::block_on(fetch_manifest()).unwrap();
+        let archive = root.join("snapshot.tar.gz.partial");
+        let sha = tauri::async_runtime::block_on(download(&m, &archive, |_, _| {})).unwrap();
+        assert_eq!(sha, m.sha256, "checksum");
+        let unpacked = root.join("data.snapshot-partial");
+        unpack(&archive, &unpacked, |_, _| {}).unwrap();
+        install_unpacked(&root, &unpacked).unwrap();
+        let _ = fs::remove_file(&archive);
+        assert!(has_chain_data(&root.join("data")));
+        eprintln!(
+            "snapshot height {} unpacked into {}",
+            m.height,
+            root.join("data").display()
+        );
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("boing-snap-test-{name}-{}", std::process::id()));
