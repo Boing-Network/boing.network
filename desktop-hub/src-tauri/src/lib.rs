@@ -217,6 +217,7 @@ pub fn run() {
             node_runner::node_install,
             node_runner::node_start,
             node_runner::node_stop,
+            node_runner::node_stop_stray,
             node_runner::node_set_ports,
             node_runner::node_health,
             node_runner::node_log_tail,

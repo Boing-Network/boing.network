@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnoseLog, estimateMonthlyPoolReward, formatDuration, inCloudSyncedFolder } from "./node";
+import { diagnoseLog, estimateMonthlyPoolReward, formatDuration, inCloudSyncedFolder, loadProgress } from "./node";
 
 describe("estimateMonthlyPoolReward", () => {
   it("pays nothing below 90% uptime", () => {
@@ -44,6 +44,35 @@ describe("diagnoseLog", () => {
     expect(diagnoseLog("WARN P2P: ping to 12D3Koo... timed out")?.title).toMatch(/bootnode/);
     expect(diagnoseLog("No space left on device (os error 28)")?.title).toMatch(/disk/);
     expect(diagnoseLog("INFO P2P: listening on /ip4/0.0.0.0/tcp/4001")).toBeNull();
+  });
+
+  it("offers a fix for a second node on the data folder and for damaged saved data", () => {
+    expect(
+      diagnoseLog("Error: data directory C:\\x\\data is already in use by another boing-node process (pid 4242). Running two")
+        ?.action,
+    ).toBe("stop-other-node");
+    expect(diagnoseLog("Error: saved data in /x/data is inconsistent: the saved account state")?.action).toBe(
+      "reset-from-snapshot",
+    );
+  });
+
+  it("ignores problems from before the Hub last started the node", () => {
+    const old = "bind failed: Address already in use (os error 98)\n";
+    expect(diagnoseLog(old + "\n=== Boing Hub: starting testnet-v0.1.27 (validator) at unix 1 ===\nINFO ok")).toBeNull();
+  });
+});
+
+describe("loadProgress", () => {
+  it("reads the latest loading line of the current run", () => {
+    const log = [
+      "INFO Loading saved chain: blocks 10 of 10 (100%)",
+      "=== Boing Hub: starting testnet-v0.1.27 (validator) at unix 1 ===",
+      "INFO boing_node::persistence: Loading saved chain: blocks 20000 of 100000 (20%)",
+      "INFO boing_node::persistence: Loading saved chain: blocks 57345 of 100000 (57%)",
+    ].join("\n");
+    expect(loadProgress(log)).toEqual({ stage: "blocks", done: 57345, total: 100000, pct: 57 });
+    expect(loadProgress(log + "\nINFO Loading saved chain: receipts 5 of 50 (10%)")?.stage).toBe("receipts");
+    expect(loadProgress("=== Boing Hub: starting x ===\nINFO nothing yet")).toBeNull();
   });
 });
 

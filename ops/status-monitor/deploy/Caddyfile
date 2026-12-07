@@ -1,0 +1,12 @@
+# Caddy in front of the status monitor: HTTPS for status.boing.network with an automatic
+# Let's Encrypt certificate. Needs a DNS-only (not proxied) A record status.boing.network ->
+# this server, and ports 80 and 443 open (Oracle security list + host firewall).
+status.boing.network {
+	encode gzip
+	reverse_proxy boing-status:8790
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

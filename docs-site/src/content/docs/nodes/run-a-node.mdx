@@ -43,13 +43,13 @@ other people.
    </TabItem>
    <TabItem label="Release zip">
 
-   Use **`testnet-v0.1.26`** (much faster first sync; older releases sync one block at a time) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
+   Use **`testnet-v0.1.27`** (fast first sync and startup; older releases are much slower) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
    Older releases fork from the chain at one of the activation heights (see [Troubleshooting](/nodes/troubleshooting/)).
 
    ```bash
-   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.26/release-linux-x86_64.zip
+   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.27/release-linux-x86_64.zip
    sha256sum release-linux-x86_64.zip
-   # testnet-v0.1.26 linux: 6fbedf1a14ed6892182be87ddcc2711308e8b2dfd39220c9946bb07527470588
+   # testnet-v0.1.27 linux: a8470a965dff98509223ca712bd8e55f23d2430e867633cbe14d8848365e3d7f
    unzip release-linux-x86_64.zip
    mv boing-node-linux-x86_64 boing-node
    mv boing-linux-x86_64 boing
@@ -150,13 +150,14 @@ other people.
 </Steps>
 
 <Aside type="note" title="First sync">
-With `testnet-v0.1.26` the first sync from genesis takes about 20 to 30 minutes near the bootnode (US East) and roughly
+With `testnet-v0.1.26` or newer the first sync from genesis takes about 20 to 30 minutes near the bootnode (US East) and roughly
 1 to 2 hours on distant or slow links (estimated). Older releases fetch one block at a time and take 5 to 24+ hours.
 `BOING_SYNC_PIPELINE_MAX` sets how many blocks are requested at once (default 32, up to 256; 1 restores the old
 behaviour). The disk still matters: use an SSD, exclude the data folder from antivirus real-time scanning, keep the
-machine awake, and keep the data folder out of OneDrive or Dropbox. Progress is kept across restarts; on Windows a
-restart near the tip spends 15 to 20 minutes reloading saved blocks. On distant links the
-[daily snapshot](#fast-start-from-a-snapshot) can be quicker.
+machine awake, and keep the data folder out of OneDrive or Dropbox. Progress is kept across restarts. With `testnet-v0.1.27` a
+restart reloads the saved chain in about 2 minutes on Windows (seconds when cached; 12 to 15 seconds on Linux) and logs
+`Loading saved chain: blocks N of M (P%)` every 5 seconds. The [daily snapshot](#fast-start-from-a-snapshot) is the
+quickest way to start.
 
 Blocks 1311 to 1317 hold large media uploads (up to about 160 MiB each on the wire). Expect the first sync to slow
 down or pause for a couple of minutes there and to use a few hundred MB of extra memory. If the height stops moving, see
@@ -165,7 +166,7 @@ down or pause for a couple of minutes there and to use a few hundred MB of extra
 
 ## Fast start from a snapshot
 
-A verified copy of the testnet chain is published daily (about 09:55 UTC) as the rolling pre-release [`snapshot-testnet`](https://github.com/Boing-Network/boing.network/releases/tag/snapshot-testnet). It is about 280 MB and holds chain data only: no keys, node identity or media blobs. Each day's copy is checked before upload (the released node loads it and reaches the tip with matching hashes). On Linux it is the fastest way to start (a few minutes). On Windows it takes about 20 minutes, close to a `testnet-v0.1.26` sync from genesis near the bootnode, because the first start spends that long reading the saved chain; it helps most on distant or slow links.
+A verified copy of the testnet chain is published daily (about 09:55 UTC) as the rolling pre-release [`snapshot-testnet`](https://github.com/Boing-Network/boing.network/releases/tag/snapshot-testnet). It is about 280 MB and holds chain data only: no keys, node identity or media blobs. Each day's copy is checked before upload (the released node loads it and reaches the tip with matching hashes). With `testnet-v0.1.27` or newer it is the fastest way to start: the node loads it in about 2 minutes on Windows (seconds when the files are cached) and about 15 seconds on Linux, then catches up the blocks since the snapshot. Older releases took about 20 minutes on Windows to load it.
 
 **Trust:** using a snapshot means trusting the publisher for history up to its height. Every later block is verified by your own node, and you can compare `block_hash` and `state_root` in `SNAPSHOT.json` with any public node. Syncing from genesis still works if you prefer it.
 
@@ -183,7 +184,7 @@ mkdir C:\boing-data; tar -xzf .\boing-testnet-snapshot.tar.gz -C C:\boing-data
 .\boing-node-windows-x86_64.exe --chain-id 6913 --data-dir C:\boing-data --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640
 ```
 
-On Windows the first start prints nothing for about 20 minutes while it reads the saved chain, then catches up in seconds.
+The first start logs `Loading saved chain: blocks N of M (P%)` every 5 seconds while it reads the snapshot (about 2 minutes on Windows with `testnet-v0.1.27`), then catches up the blocks since the snapshot.
 
 **Linux** (macOS: use `shasum -a 256 -c SHA256SUMS --ignore-missing` and `boing-node-macos-aarch64`):
 

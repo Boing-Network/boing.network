@@ -587,6 +587,56 @@ impl BoingNode {
         Ok(node)
     }
 
+    /// Startup check: the saved account state must be the state *after* the saved chain tip.
+    ///
+    /// Every block header commits to the state root after that block, so the root of the loaded
+    /// state must equal the tip header's `state_root`. They differ when the data directory was
+    /// written by two node processes at once, or when a save was cut short between the chain and
+    /// the state file. A node in that condition can never import (or correctly produce) another
+    /// block: it fails every one with "Invalid receipts root" / "Invalid state root". Refuse to
+    /// start with a message that says how to recover instead.
+    ///
+    /// Call after every consensus activation (tree versions, preset) is configured, because those
+    /// decide how the root is computed. Nodes without a data directory and chains still at genesis
+    /// are not checked. `BOING_SKIP_STATE_CHECK=1` turns the refusal into a warning.
+    pub fn verify_saved_state_matches_chain_tip(&mut self) -> Result<(), String> {
+        let Some(data_dir) = self.persistence.as_ref().map(|p| p.base().to_path_buf()) else {
+            return Ok(());
+        };
+        let height = self.chain.height();
+        if height == 0 {
+            return Ok(());
+        }
+        let Some(tip) = self.chain.get_block_by_height(height) else {
+            return Ok(());
+        };
+        let expected = tip.header.state_root;
+        let computed = self.state.state_root_at_height(height);
+        if computed == expected {
+            return Ok(());
+        }
+        let msg = format!(
+            "saved data in {} is inconsistent: the saved account state does not match the saved \
+             chain tip (height {height}, state root expected {}, computed {}). This happens when \
+             two node processes used the same data directory, or a save was interrupted. The node \
+             cannot sync from this data. To recover: stop every boing-node process, move this \
+             data directory away, and start again from an empty directory or from the published \
+             chain snapshot. Wallets and validator keys are not stored in the chain data and are \
+             not affected.",
+            data_dir.display(),
+            hex::encode(&expected.0[..8]),
+            hex::encode(&computed.0[..8]),
+        );
+        let skip = std::env::var("BOING_SKIP_STATE_CHECK")
+            .map(|v| matches!(v.trim(), "1" | "true" | "yes"))
+            .unwrap_or(false);
+        if skip {
+            tracing::warn!("{msg} (continuing: BOING_SKIP_STATE_CHECK is set)");
+            return Ok(());
+        }
+        Err(msg)
+    }
+
     /// Rebuild `(validator, round) → slash_id` dedupe map from persisted equivocation records.
     fn rebuild_slashed_equivocations_from_registry(&mut self) {
         self.slashed_equivocations.clear();
