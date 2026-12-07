@@ -148,6 +148,7 @@ export type {
   OperatorApplyQaPolicyResult,
   QaRegistryResult,
   FaucetResult,
+  FaucetValidatorGrantResult,
   JsonRpcResponse,
   SyncState,
   NetworkInfo,

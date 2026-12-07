@@ -12,7 +12,7 @@
  * IPs and addresses are stored only as SHA-256 hashes.
  */
 
-export type FaucetGuardConfig = { addressCooldownSecs: number; ipMaxPerDay: number };
+export type FaucetGuardConfig = { addressCooldownSecs: number; ipMaxPerDay: number; grantIpMaxPerWeek: number };
 
 const DAY_SECS = 86_400;
 
@@ -26,6 +26,7 @@ export function faucetGuardConfig(env: Record<string, unknown>): FaucetGuardConf
   return {
     addressCooldownSecs: nonNegInt(env.FAUCET_ADDRESS_COOLDOWN_SECS, DAY_SECS),
     ipMaxPerDay: nonNegInt(env.FAUCET_IP_MAX_PER_DAY, 3),
+    grantIpMaxPerWeek: nonNegInt(env.FAUCET_GRANT_IP_MAX_PER_WEEK, 1),
   };
 }
 
@@ -91,7 +92,12 @@ export async function faucetKeys(ip: string, address: string | null): Promise<Fa
 
 export type FaucetVerdict =
   | { ok: true }
-  | { ok: false; reason: "faucet_address_cooldown" | "faucet_ip_daily_limit"; retryAfter: number; message: string };
+  | {
+      ok: false;
+      reason: "faucet_address_cooldown" | "faucet_ip_daily_limit" | "faucet_grant_ip_limit";
+      retryAfter: number;
+      message: string;
+    };
 
 export function humanWait(secs: number): string {
   const s = Math.max(1, Math.floor(secs));
@@ -156,4 +162,35 @@ export function isFaucetSuccess(text: string): boolean {
   } catch {
     return false;
   }
+}
+
+/*
+ * One-time validator grants (`boing_faucetValidatorGrant`). The node allows one grant per address ever;
+ * the edge adds a per-IP budget (FAUCET_GRANT_IP_MAX_PER_WEEK, default 1 per rolling 7 days; 0 disables)
+ * so one network can't collect grants for many fresh addresses.
+ */
+const WEEK_SECS = 7 * DAY_SECS;
+
+export async function grantIpKey(ip: string): Promise<string> {
+  return `grant-ip/${await sha256Hex(`faucet-grant-ip:${ip}`)}`;
+}
+
+export async function checkGrant(store: GuardStore, cfg: FaucetGuardConfig, ipKey: string, now = Date.now()): Promise<FaucetVerdict> {
+  if (cfg.grantIpMaxPerWeek <= 0) return { ok: true };
+  const recent = ((await store.get(ipKey)) ?? []).filter((t) => now - t < WEEK_SECS * 1000);
+  if (recent.length < cfg.grantIpMaxPerWeek) return { ok: true };
+  const left = (recent[0] + WEEK_SECS * 1000 - now) / 1000;
+  return {
+    ok: false,
+    reason: "faucet_grant_ip_limit",
+    retryAfter: Math.ceil(left),
+    message: `Validator grant limit reached for this network: ${cfg.grantIpMaxPerWeek} per week. Try again in ${humanWait(left)}, or ask on Discord.`,
+  };
+}
+
+export async function recordGrant(store: GuardStore, cfg: FaucetGuardConfig, ipKey: string, now = Date.now()): Promise<void> {
+  if (cfg.grantIpMaxPerWeek <= 0) return;
+  const recent = ((await store.get(ipKey)) ?? []).filter((t) => now - t < WEEK_SECS * 1000);
+  recent.push(now);
+  await store.put(ipKey, recent.slice(-Math.max(cfg.grantIpMaxPerWeek, 1)), WEEK_SECS);
 }

@@ -5,6 +5,7 @@ import {
   buildValidatorRegisterTransaction,
   buildValidatorUnjailTransaction,
   bytesToHex,
+  explainBoingRpcError,
   fetchSigningChainId,
   formatNativeAmount,
   hexToAccountId,
@@ -20,12 +21,21 @@ import { useChain } from "../../lib/chain";
 import { useWallet } from "../../lib/walletContext";
 import { CopyText } from "../testnet/CodeBlock";
 import { NodeDashboard } from "./NodeDashboard";
+import { useHubNode, type HubNode } from "./useHubNode";
+import { useNodeActions } from "./NodeParts";
+import { SetupWizard } from "./SetupWizard";
+import { nodeApi } from "../../lib/node";
 import { useValidatorsReport } from "../testnet/useValidatorsReport";
 import "../testnet/testnet.css";
+import "./validator.css";
 import { openExternal } from "../../lib/openExternal";
 import { shortHex } from "../../lib/format";
 import { previewFirstStep, runSteps, walletErrorText, type TxStep } from "../../lib/wallet";
 import { DISCORD_URL } from "../testnet/validatorGuide";
+
+/** Faucet payout per claim; one claim per address every 24 hours (FaucetPanel, boing_faucetRequest). */
+const FAUCET_AMOUNT = 20n * 10n ** 18n;
+const SETUP_SKIPPED_KEY = "boing-hub-validator-setup-skipped";
 
 /** Rough fee headroom on top of the bond (about 1 BOING per transaction on testnet). */
 const FEE_HEADROOM = 2n * 10n ** 18n;
@@ -38,6 +48,24 @@ function amount(raw: string | bigint | undefined, decimals: number): string {
 function statusBadge(v: BoingValidatorInfo): React.ReactElement {
   const cls = v.status === "active" ? "tn__badge tn__badge--ok" : v.status === "jailed" ? "tn__badge tn__badge--warn" : "tn__badge";
   return <span className={cls}>{v.status}</span>;
+}
+
+/** Short, plain text for a failed validator grant. */
+function grantErrorText(e: unknown): string {
+  const reason = (e as { data?: { reason?: unknown } } | null)?.data?.reason;
+  const code = (e as { code?: unknown } | null)?.code;
+  switch (reason) {
+    case "faucet_grant_used":
+      return "This wallet already got its one-time grant.";
+    case "faucet_grant_not_needed":
+      return "This wallet already has enough BOING.";
+    case "faucet_grant_ip_limit":
+      return "Your network already got a grant this week.";
+    case "faucet_grant_daily_budget":
+      return "Today's grants are used up. Try again tomorrow.";
+  }
+  if (code === -32601) return "Grants aren't available on this network yet.";
+  return explainBoingRpcError(e);
 }
 
 function parseNodeKey(input: string): Uint8Array | null {
@@ -76,9 +104,17 @@ export function ValidatorView({
   const { status, account: selected } = useWallet();
   const account = status?.exists ? selected : null;
   const unlocked = Boolean(status?.unlocked);
-  const onOpenFaucet = () => onOpenTestnet("faucet");
   const decimals = networkInfo?.native_currency?.decimals ?? 18;
   const { report, reload, reloadKey } = useValidatorsReport();
+  const node: HubNode = useHubNode(report);
+  const nodeActions = useNodeActions(node);
+  const [setupSkipped, setSetupSkipped] = useState(() => localStorage.getItem(SETUP_SKIPPED_KEY) === "1");
+  const skipSetup = (skip: boolean) => {
+    if (skip) localStorage.setItem(SETUP_SKIPPED_KEY, "1");
+    else localStorage.removeItem(SETUP_SKIPPED_KEY);
+    setSetupSkipped(skip);
+  };
+  const hubNodeId = node.info?.nodeId ?? null;
   const [acct, setAcct] = useState<AccountState | null>(null);
   // Keep the dashboard and its charts current while the app is open.
   useEffect(() => {
@@ -153,18 +189,17 @@ export function ValidatorView({
       "Claim submitted. The unbonded BOING is back in your balance.",
     );
 
-  // Registration form
+  // Registration form. By default it registers this Hub's own node with the key the Hub keeps for it;
+  // "another node" is for a node on a server, with a pasted key.
+  const [keySource, setKeySource] = useState<"hub" | "manual">("hub");
+  const useHubKey = keySource === "hub" && hubNodeId != null;
   const [nodeKey, setNodeKey] = useState("");
   const [generated, setGenerated] = useState(false);
   const [nodeId, setNodeId] = useState<string | null>(null);
   const [fee, setFee] = useState<string | null>(null);
   const keyBytes = parseNodeKey(nodeKey);
-  const registerRef = useRef<HTMLDivElement>(null);
-  const fillHubNodeKey = (keyHex: string) => {
-    setNodeKey(keyHex.replace(/^0x/i, ""));
-    setGenerated(false);
-    registerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const registerRef = useRef<HTMLDetailsElement>(null);
+  const fundRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -188,12 +223,16 @@ export function ValidatorView({
   const balance = acct ? BigInt(acct.balance) : null;
   const enough = balance != null && balance >= bond + FEE_HEADROOM;
   const registrationOpen = report ? boingOpenRegistrationOpen(report) : false;
-  const nodeTaken = nodeId ? report?.validators.some((v) => v.id.toLowerCase() === nodeId.toLowerCase()) : false;
+  const regNodeId = useHubKey ? hubNodeId : nodeId;
+  const nodeTaken = regNodeId ? report?.validators.some((v) => v.id.toLowerCase() === regNodeId.toLowerCase()) : false;
+  const haveKey = useHubKey || keyBytes != null;
 
   const registerSteps = async (): Promise<TxStep[]> => {
-    if (!account || !keyBytes) throw new Error("Enter a valid node key.");
+    const key = useHubKey ? parseNodeKey(await nodeApi.revealKey()) : keyBytes;
+    if (!account || !key) throw new Error("Enter a valid node key.");
     const chainId = await fetchSigningChainId(client);
-    const { nodeIdHex, nodeSignature } = await signValidatorRegistration(account.address, keyBytes, { chainId });
+    const { nodeIdHex, nodeSignature } = await signValidatorRegistration(account.address, key, { chainId });
+    key.fill(0);
     return [
       {
         label: "Register validator",
@@ -205,7 +244,7 @@ export function ValidatorView({
   useEffect(() => {
     let cancelled = false;
     setFee(null);
-    if (!account || !keyBytes || !enough) return;
+    if (!account || !haveKey || !enough) return;
     registerSteps()
       .then((steps) => previewFirstStep(client, account.address, steps))
       .then((f) => !cancelled && setFee(f))
@@ -213,10 +252,10 @@ export function ValidatorView({
     return () => {
       cancelled = true;
     };
-  }, [nodeKey, account, enough, client]);
+  }, [nodeKey, useHubKey, account, enough, client]);
 
   const register = async () => {
-    if (!account || !keyBytes) return;
+    if (!account || !haveKey) return;
     if (!unlocked) {
       onOpenWallet();
       return;
@@ -228,7 +267,7 @@ export function ValidatorView({
       const steps = await registerSteps();
       await runSteps(client, account, steps);
       setDone(
-        `Validator ${shortHex(nodeId ?? "")} registered with a ${amount(bond, decimals)} BOING bond. It joins the set at the next epoch, so keep the node online.`,
+        `Validator ${shortHex(regNodeId ?? "")} registered with a ${amount(bond, decimals)} BOING bond. It joins the set at the next epoch, so keep the node online.`,
       );
       setNodeKey("");
       setGenerated(false);
@@ -240,9 +279,102 @@ export function ValidatorView({
     }
   };
 
+  const [faucetBusy, setFaucetBusy] = useState(false);
+  const [faucetMsg, setFaucetMsg] = useState<string | null>(null);
+  const claimFaucet = async () => {
+    if (!account) return;
+    setFaucetBusy(true);
+    setFaucetMsg(null);
+    try {
+      const r = await client.faucetRequest(account.address);
+      setFaucetMsg(`${r.message || `Sent ${r.amount} BOING.`} It arrives with the next block.`);
+      window.setTimeout(reload, 4000);
+    } catch (e) {
+      setFaucetMsg(explainBoingRpcError(e));
+    } finally {
+      setFaucetBusy(false);
+    }
+  };
+  // One-time validator grant from the faucet (boing_faucetValidatorGrant): tops the wallet up to the bond
+  // plus fees in one go. The daily faucet and Discord stay as fallbacks if it's unavailable or used.
+  const [grantBusy, setGrantBusy] = useState(false);
+  const [grantMsg, setGrantMsg] = useState<string | null>(null);
+  const [grantFailed, setGrantFailed] = useState(false);
+  const requestGrant = async () => {
+    if (!account) return;
+    setGrantBusy(true);
+    setGrantMsg(null);
+    setGrantFailed(false);
+    try {
+      await client.faucetValidatorGrant(account.address);
+      setGrantMsg("On its way. It arrives with the next block, in a few seconds.");
+      window.setTimeout(reload, 4000);
+      window.setTimeout(reload, 10000);
+    } catch (e) {
+      setGrantFailed(true);
+      setGrantMsg(grantErrorText(e));
+    } finally {
+      setGrantBusy(false);
+    }
+  };
+  const shortfall = balance != null && !enough ? bond + FEE_HEADROOM - balance : null;
+  const faucetDays = shortfall != null ? Number((shortfall + FAUCET_AMOUNT - 1n) / FAUCET_AMOUNT) : 0;
+
   const height = report?.height ?? 0;
   const pending = acct?.pending_unbond ? BigInt(acct.pending_unbond) : 0n;
   const unlockAt = acct?.unbond_unlock_height ?? null;
+
+  const registered = mine.length > 0;
+  const canRunHere = node.desktop && node.info?.supported !== false;
+  const wizard = canRunHere && node.info != null && !registered && !setupSkipped;
+  const needed = bond + FEE_HEADROOM;
+
+  if (wizard) {
+    return (
+      <div className="tn">
+        <header className="tn__header">
+          <div>
+            <h1 className="tn__title">Set up your validator</h1>
+            <p className="tn__muted">Run a Boing testnet validator on this computer in five steps.</p>
+          </div>
+        </header>
+        <SetupWizard
+          node={node}
+          actions={nodeActions}
+          hasWallet={account != null}
+          onOpenWallet={onOpenWallet}
+          onAdvanced={() => skipSetup(true)}
+          funding={{
+            needed: amount(needed, decimals),
+            balance: balance == null ? null : amount(balance, acct?.decimals ?? decimals),
+            pct: balance == null ? 0 : Math.min(100, Number((balance * 100n) / needed)),
+            enough,
+            faucetDays,
+            address: account?.address ?? null,
+            claimFaucet,
+            faucetBusy,
+            faucetMsg,
+            requestGrant,
+            grantBusy,
+            grantMsg,
+            grantFailed,
+          }}
+          registration={{
+            bond: amount(bond, decimals),
+            fee,
+            walletUnlocked: unlocked,
+            registrationOpen: report == null || registrationOpen,
+            busy: busy === "Registering…",
+            error,
+            register: () => {
+              setKeySource("hub");
+              return register();
+            },
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="tn">
@@ -250,8 +382,7 @@ export function ValidatorView({
         <div>
           <h1 className="tn__title">Validator</h1>
           <p className="tn__muted">
-            Run a testnet validator from the Hub, register it with a {amount(bond, decimals)} BOING bond and follow
-            its uptime and blocks. The public validator set and leaderboard are in{" "}
+            Your node and validator. The public leaderboard is in{" "}
             <button type="button" className="tn__link" onClick={() => onOpenTestnet("validators")}>
               Testnet → Validators
             </button>
@@ -260,13 +391,6 @@ export function ValidatorView({
         </div>
       </header>
       <div className="tn__panel">
-      <p className="tn__muted" style={{ marginBottom: 16 }}>
-        Anyone can validate the testnet: run a synced node, then register it here with a{" "}
-        {amount(bond, decimals)} BOING bond from your Hub wallet. You join the set at the next epoch (every{" "}
-        {report?.open?.epoch_len ?? 100} blocks). Missing more than 10% of your proposals jails you; the bond is kept
-        and you can unjail after {report?.open?.jail_cooldown ?? 500} blocks.
-      </p>
-
       {busy && <p className="tn__muted">{busy}</p>}
       {done && (
         <div className="tn__success" role="status">
@@ -275,7 +399,28 @@ export function ValidatorView({
       )}
       {error && <p className="tn__error">{error}</p>}
 
-      <NodeDashboard report={report} decimals={decimals} onRegisterWithNodeKey={fillHubNodeKey} onRefreshReport={reload} />
+      {!node.desktop ? (
+        <p className="tn__muted">Running a node from the Hub needs the desktop app. You can register a node that runs on a server below.</p>
+      ) : node.info?.supported === false ? (
+        <div className="vd__callout">
+          The Hub can't run a node on this computer (it supports Windows, Apple silicon Macs and Linux on x86-64). You can run one
+          on a server and register it below.{" "}
+          <button type="button" className="tn__link" onClick={() => onOpenTestnet("validators")}>
+            Server steps
+          </button>
+        </div>
+      ) : (
+        <>
+          <NodeDashboard node={node} actions={nodeActions} report={report} />
+          {setupSkipped && !registered && (
+            <p className="tn__small" style={{ marginTop: 8 }}>
+              <button type="button" className="tn__link" onClick={() => skipSetup(false)}>
+                Back to guided setup
+              </button>
+            </p>
+          )}
+        </>
+      )}
 
       {/* Your validators */}
       {account && (
@@ -363,8 +508,8 @@ export function ValidatorView({
       )}
 
       {/* Register */}
-      <div className="tn__section" ref={registerRef}>
-        <h4 className="tn__h4">Register a validator</h4>
+      <details className="tn__section vd__register" ref={registerRef} open={!registered}>
+        <summary className="tn__h4">{registered ? "Register another node" : "Register a node"}</summary>
         {!account ? (
           <button type="button" className="tn__btn tn__btn--primary" onClick={onOpenWallet}>
             Set up a wallet first
@@ -373,47 +518,79 @@ export function ValidatorView({
           <div className="tn__card">
             <p className="tn__muted tn__small">
               Your Hub account <strong>{account.label}</strong> is the owner: it pays and holds the bond and signs
-              deregister, unjail and claim. The node key is separate; it only signs blocks and the proof below. It
-              stays in memory and is cleared after registering.
+              deregister, unjail and claim. The node key is separate: it only signs blocks and the proof that you own
+              the node.
             </p>
             {report && !registrationOpen && (
               <p className="tn__warn">Open registration isn't active on this network yet.</p>
             )}
-            <label className="tn__field">
-              <span>Node key (BOING_VALIDATOR_KEY, 32-byte hex)</span>
-              <input
-                type={generated ? "text" : "password"}
-                className="tn__mono"
-                value={nodeKey}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => {
-                  setNodeKey(e.target.value);
-                  setGenerated(false);
-                }}
-                placeholder="Paste the key your node runs with, or generate one"
-              />
-            </label>
-            <div className="tn__row">
-              <button type="button" className="tn__link" onClick={generateKey}>
-                Generate a new node key
-              </button>
-              {generated && <CopyText value={nodeKey} label="Copy key" />}
-            </div>
-            {generated && (
-              <p className="tn__warn tn__small">
-                Save this key in a file only you can read (validator.env below) before registering. The Hub doesn't
-                keep it, and your node needs it to sign blocks.
-              </p>
-            )}
-            {nodeKey && !keyBytes && <p className="tn__error">The node key must be 64 hex characters.</p>}
-            {nodeId && (
-              <div className="tn__row">
-                <span>Node id</span>
-                <span className="tn__mono tn__small">{nodeId}</span>
-                {nodeTaken && <span className="tn__badge tn__badge--warn">already registered</span>}
+            {hubNodeId && (
+              <div className="vd__choices vd__choices--tight" role="radiogroup" aria-label="Which node">
+                <label className={`vd__choice${keySource === "hub" ? " vd__choice--recommended" : ""}`}>
+                  <span className="tn__row">
+                    <input type="radio" name="vd-key-source" checked={keySource === "hub"} onChange={() => setKeySource("hub")} />
+                    <strong>The node running in this Hub</strong>
+                  </span>
+                  <span className="tn__muted tn__small">
+                    Node id <span className="tn__mono">{shortHex(hubNodeId, 10, 8)}</span>. The Hub signs with its stored
+                    key; nothing to copy.
+                  </span>
+                </label>
+                <label className={`vd__choice${keySource === "manual" ? " vd__choice--recommended" : ""}`}>
+                  <span className="tn__row">
+                    <input type="radio" name="vd-key-source" checked={keySource === "manual"} onChange={() => setKeySource("manual")} />
+                    <strong>Another node (on a server)</strong>
+                  </span>
+                  <span className="tn__muted tn__small">Paste or generate the key that node runs with.</span>
+                </label>
               </div>
             )}
+            {useHubKey && !node.synced && (
+              <p className="tn__warn tn__small">
+                {node.info?.running
+                  ? "Your node is still catching up. If you register now it can't take its turns yet, misses them and may get jailed. Waiting until it shows synced is safer."
+                  : "Your node isn't running. Start it above and let it sync before you register, or it will miss its turns and may get jailed."}
+              </p>
+            )}
+            {!useHubKey && (
+              <>
+                <label className="tn__field">
+                  <span>Node key (BOING_VALIDATOR_KEY, 32-byte hex)</span>
+                  <input
+                    type={generated ? "text" : "password"}
+                    className="tn__mono"
+                    value={nodeKey}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => {
+                      setNodeKey(e.target.value);
+                      setGenerated(false);
+                    }}
+                    placeholder="Paste the key your node runs with, or generate one"
+                  />
+                </label>
+                <div className="tn__row">
+                  <button type="button" className="tn__link" onClick={generateKey}>
+                    Generate a new node key
+                  </button>
+                  {generated && <CopyText value={nodeKey} label="Copy key" />}
+                </div>
+                {generated && (
+                  <p className="tn__warn tn__small">
+                    Save this key in your node's validator.env (only you should be able to read it) before registering.
+                    The Hub doesn't keep it, and your node needs it to sign blocks.
+                  </p>
+                )}
+                {nodeKey && !keyBytes && <p className="tn__error">The node key must be 64 hex characters.</p>}
+                {nodeId && (
+                  <div className="tn__row">
+                    <span>Node id</span>
+                    <span className="tn__mono tn__small">{nodeId}</span>
+                  </div>
+                )}
+              </>
+            )}
+            {nodeTaken && <p className="tn__warn tn__small">This node is already registered.</p>}
             <div className="tn__row">
               <span>Bond</span>
               <strong>{amount(bond, decimals)} BOING</strong>
@@ -421,25 +598,50 @@ export function ValidatorView({
                 balance {balance == null ? "…" : `${amount(balance, acct?.decimals ?? decimals)} BOING`}
               </span>
             </div>
-            {balance != null && !enough && (
-              <p className="tn__warn">
-                You need the bond plus about 2 BOING for fees.{" "}
-                <button type="button" className="tn__link" onClick={onOpenFaucet}>
-                  Use the faucet
-                </button>{" "}
-                or ask for a top-up on{" "}
-                <button type="button" className="tn__link" onClick={() => void openExternal(DISCORD_URL)}>
-                  Discord
-                </button>
-                .
-              </p>
+            {shortfall != null && (
+              <div className="vd__callout" ref={fundRef}>
+                <strong>Fund your wallet</strong>
+                <p className="tn__small" style={{ margin: "4px 0 8px" }}>
+                  You need {amount(shortfall, decimals)} more testnet BOING (the {amount(bond, decimals)} BOING bond plus
+                  about {amount(FEE_HEADROOM, decimals)} for fees). Testnet BOING is free and has no value.
+                </p>
+                <div className="tn__row" style={{ marginBottom: 8 }}>
+                  <button type="button" className="tn__btn tn__btn--primary" disabled={grantBusy} onClick={() => void requestGrant()}>
+                    {grantBusy ? "Requesting…" : `Get ${amount(bond + FEE_HEADROOM, decimals)} BOING (one-time grant)`}
+                  </button>
+                  {grantMsg && <span className={grantFailed ? "tn__warn tn__small" : "tn__muted tn__small"}>{grantMsg}</span>}
+                </div>
+                {grantFailed && (
+                  <ol className="vd__fund">
+                    <li>
+                      <strong>Faucet:</strong> 20 BOING per address once a day
+                      {faucetDays > 1 ? `, so about ${faucetDays} days on its own` : ""}.{" "}
+                      <button type="button" className="tn__btn" disabled={faucetBusy} onClick={() => void claimFaucet()}>
+                        {faucetBusy ? "Requesting…" : "Claim 20 BOING now"}
+                      </button>
+                    </li>
+                    <li>
+                      Or ask in #node on{" "}
+                      <button type="button" className="tn__link" onClick={() => void openExternal(DISCORD_URL)}>
+                        Discord
+                      </button>{" "}
+                      with your address: <span className="tn__mono">{shortHex(account.address, 8, 6)}</span>{" "}
+                      <CopyText value={account.address} label="Copy address" />
+                    </li>
+                  </ol>
+                )}
+                {faucetMsg && <p className="tn__muted tn__small">{faucetMsg}</p>}
+                <p className="tn__muted tn__small">
+                  {node.info?.running ? "Your node keeps syncing meanwhile. " : ""}The balance here updates by itself.
+                </p>
+              </div>
             )}
             {fee && <p className="tn__muted tn__small">Network fee about {fee}.</p>}
             <div className="tn__actions">
               <button
                 type="button"
                 className="tn__btn tn__btn--primary"
-                disabled={!keyBytes || !enough || !!nodeTaken || !!busy || (report != null && !registrationOpen)}
+                disabled={!haveKey || !enough || !!nodeTaken || !!busy || (report != null && !registrationOpen)}
                 onClick={() => void register()}
               >
                 {unlocked ? "Sign and register" : "Unlock wallet to register"}
@@ -456,7 +658,7 @@ export function ValidatorView({
             .
           </p>
         )}
-      </div>
+      </details>
 
       </div>
     </div>

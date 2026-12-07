@@ -1128,6 +1128,9 @@ async fn run(args: Args) -> anyhow::Result<()> {
         rpc_addr
     );
     let listener = tokio::net::TcpListener::bind(&rpc_addr).await?;
+    if args.faucet_enable {
+        rpc::set_faucet_grant_ledger_dir(std::path::Path::new(&args.data_dir));
+    }
     let app = rpc::rpc_router(
         node.clone(),
         &rate_limit,

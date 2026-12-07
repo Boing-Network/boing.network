@@ -26,6 +26,8 @@ EDGE_POLICY_MODE = "enforce"
 # Faucet abuse checks (src/faucetGuard.ts), Nov 2026: per-address cooldown and successful claims per IP per rolling day. 0 disables.
 FAUCET_ADDRESS_COOLDOWN_SECS = "86400"
 FAUCET_IP_MAX_PER_DAY = "3"
+# One-time validator grants (boing_faucetValidatorGrant) per IP per rolling 7 days. 0 disables.
+FAUCET_GRANT_IP_MAX_PER_WEEK = "1"
 
 # Workers Logs: persisted, queryable in the dashboard (Workers & Pages > boing-public-rpc-gateway > Logs) and via the telemetry API.
 [observability]

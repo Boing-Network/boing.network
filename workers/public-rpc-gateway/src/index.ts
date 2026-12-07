@@ -18,6 +18,9 @@ import {
 } from "./edgePolicy";
 import {
   checkFaucet,
+  checkGrant,
+  grantIpKey,
+  recordGrant,
   createGuardStore,
   faucetGuardConfig,
   faucetKeys,
@@ -455,7 +458,12 @@ async function proxySubmitFanout(
   });
 }
 
-type Note = { value: string | null; faucet?: { cfg: FaucetGuardConfig; keys: FaucetKeys } };
+type Note = {
+  value: string | null;
+  faucet?: { cfg: FaucetGuardConfig; keys: FaucetKeys };
+  /** Set for an admitted boing_faucetValidatorGrant: the per-IP key to record on success. */
+  grant?: { cfg: FaucetGuardConfig; ipKey: string };
+};
 
 /**
  * Immutable lookups (a block at a given height/hash) whose upstream answer was over MAX_RESPONSE_BYTES.
@@ -589,7 +597,9 @@ async function faucetGate(req: Request, env: Env, body: ArrayBuffer | null, note
   } catch {
     return null;
   }
-  const isFaucet = (v: unknown) => !!v && typeof v === "object" && (v as { method?: unknown }).method === "boing_faucetRequest";
+  const FAUCET_METHODS = ["boing_faucetRequest", "boing_faucetValidatorGrant"];
+  const isFaucet = (v: unknown) =>
+    !!v && typeof v === "object" && FAUCET_METHODS.includes(String((v as { method?: unknown }).method));
   const calls = Array.isArray(parsed) ? parsed : [parsed];
   if (!calls.some(isFaucet)) return null;
   if (env.EDGE_TRUSTED_TOKEN && sameToken(req.headers.get("x-boing-edge-trusted") ?? "", env.EDGE_TRUSTED_TOKEN)) return null;
@@ -608,10 +618,18 @@ async function faucetGate(req: Request, env: Env, body: ArrayBuffer | null, note
   };
 
   if (Array.isArray(parsed)) {
-    return deny(400, null, "faucet_batch", "boing_faucetRequest cannot be sent in a batch; send one request per address.");
+    return deny(400, null, "faucet_batch", "Faucet requests cannot be sent in a batch; send one request per address.");
   }
   try {
-    const call = parsed as { id?: unknown; params?: unknown };
+    const call = parsed as { id?: unknown; params?: unknown; method?: unknown };
+    if (call.method === "boing_faucetValidatorGrant") {
+      const cfg = faucetGuardConfig(env);
+      const ipKey = await grantIpKey(req.headers.get("cf-connecting-ip") ?? "unknown");
+      const verdict = await checkGrant(faucetGuardStore(), cfg, ipKey);
+      if (!verdict.ok) return deny(429, call.id ?? null, verdict.reason, verdict.message, verdict.retryAfter);
+      note.grant = { cfg, ipKey };
+      return null;
+    }
     const address = normalizeAddress(Array.isArray(call.params) ? call.params[0] : null);
     const cfg = faucetGuardConfig(env);
     const keys = await faucetKeys(req.headers.get("cf-connecting-ip") ?? "unknown", address);
@@ -626,10 +644,11 @@ async function faucetGate(req: Request, env: Env, body: ArrayBuffer | null, note
 
 /** Record a successful faucet claim (after the node accepted it). Never throws. */
 async function recordFaucetIfOk(res: Response, note: Note): Promise<void> {
-  if (!note.faucet || res.status !== 200) return;
+  if ((!note.faucet && !note.grant) || res.status !== 200) return;
   try {
     if (isFaucetSuccess(await res.clone().text())) {
-      await recordFaucet(faucetGuardStore(), note.faucet.cfg, note.faucet.keys);
+      if (note.faucet) await recordFaucet(faucetGuardStore(), note.faucet.cfg, note.faucet.keys);
+      if (note.grant) await recordGrant(faucetGuardStore(), note.grant.cfg, note.grant.ipKey);
     }
   } catch {
     /* best effort */

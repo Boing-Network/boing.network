@@ -54,9 +54,11 @@ export const walletApi = {
 
 /** Tauri command errors arrive as plain strings. */
 export function walletErrorText(e: unknown): string {
-  if (typeof e === "string") return e;
-  if (e instanceof Error) return e.message;
-  return String(e);
+  const text = typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
+  // The node's raw reason for an account that has never received BOING.
+  if (/unknown[ _]sender/i.test(text))
+    return "This account has no BOING yet, so the network doesn't know it. Get testnet BOING from the faucet (or a top-up on Discord), wait a few seconds for it to arrive, then try again.";
+  return text;
 }
 
 const ZERO_SIG = new Uint8Array(64);

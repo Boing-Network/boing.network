@@ -39,6 +39,9 @@ tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Chain snapshot fast start (node_snapshot.rs): unpack the published .tar.gz into the data dir.
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
 
 [features]
 default = ["custom-protocol"]
@@ -53,6 +56,7 @@ windows-sys = { version = "0.60", features = [
     "Win32_Security",
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
+    "Win32_System_Power",
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
 ] }

@@ -386,6 +386,12 @@
         "result": { "type": "object" }
       },
       {
+        "name": "boing_faucetValidatorGrant",
+        "summary": "Testnet one-time validator grant: tops an account up to the bond plus fees (when the faucet is enabled).",
+        "params": { "type": "array", "minItems": 1, "maxItems": 1 },
+        "result": { "type": "object" }
+      },
+      {
         "name": "boing_getAccountProof",
         "summary": "State Merkle proof for an account.",
         "params": { "type": "array", "minItems": 1, "maxItems": 1 },

@@ -7,6 +7,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 mod node_runner;
+mod node_snapshot;
 mod operator_token;
 #[cfg(target_os = "windows")]
 mod single_instance_windows;
@@ -221,6 +222,10 @@ pub fn run() {
             node_runner::node_log_tail,
             node_runner::node_key_ensure,
             node_runner::node_key_reveal,
+            node_runner::node_set_keep_awake,
+            node_runner::node_open_data_dir,
+            node_snapshot::node_snapshot_info,
+            node_snapshot::node_snapshot_install,
         ])
         .setup(|app| {
             // On Windows, ensure app data dir exists so WebView2 can create EBWebView (see tauri-apps/tauri#12787)

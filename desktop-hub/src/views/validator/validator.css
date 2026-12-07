@@ -1,0 +1,302 @@
+/* Validator app: setup guide, sync status and help callouts (on top of testnet.css). */
+
+.vd__progress {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.vd__progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-teal);
+  transition: width 0.6s ease;
+}
+
+.vd__progress-fill--busy {
+  width: 30%;
+  animation: vd-busy 1.6s ease-in-out infinite;
+}
+
+@keyframes vd-busy {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd__progress-fill--busy {
+    animation: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+}
+
+.vd__choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.vd__choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.vd__choices--tight .vd__choice {
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.vd__choice--recommended {
+  border-color: var(--accent-teal);
+  background: rgba(0, 217, 255, 0.05);
+}
+
+.vd__callout {
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  margin: 8px 0 12px;
+}
+
+.vd__callout--warn {
+  border-color: rgba(255, 194, 122, 0.5);
+  background: rgba(255, 194, 122, 0.06);
+}
+
+details.tn__card > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+details.tn__card > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.tn__card > summary::before {
+  content: "▸";
+  margin-right: 8px;
+  color: var(--text-tertiary);
+}
+
+details.tn__card[open] > summary::before {
+  content: "▾";
+}
+
+.vd__tiplist,
+.vd__fund {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.vd__toggle {
+  cursor: pointer;
+}
+
+/* Setup wizard: one step per screen. */
+.vw {
+  max-width: 720px;
+  margin: 8px auto 0;
+}
+
+.vw__bar {
+  list-style: none;
+  display: flex;
+  margin: 0 0 18px;
+  padding: 0;
+  gap: 4px;
+}
+
+.vw__dot {
+  flex: 1;
+  position: relative;
+}
+
+.vw__dot + .vw__dot::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border-color);
+  z-index: 0;
+}
+
+.vw__dot--done + .vw__dot::before,
+.vw__dot--done + .vw__dot--current::before {
+  background: rgba(80, 220, 140, 0.5);
+}
+
+.vw__dot button {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.vw__dot button:disabled {
+  cursor: default;
+}
+
+.vw__dot-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+}
+
+.vw__dot-label {
+  font-size: 0.75rem;
+}
+
+.vw__dot--done .vw__dot-mark {
+  border-color: rgba(80, 220, 140, 0.6);
+  background: #13281f;
+  color: #6be3a0;
+}
+
+.vw__dot--current .vw__dot-mark {
+  border-color: var(--accent-teal);
+  background: #0b2a33;
+  color: var(--accent-teal);
+}
+
+.vw__dot--current .vw__dot-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.vw__card {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vw__title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.vw__lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.vw__note {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.8rem;
+}
+
+.vw__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.vw__choice {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+}
+
+.vw__choice:hover:not(:disabled) {
+  border-color: var(--accent-teal);
+}
+
+.vw__choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.vw__foot {
+  text-align: center;
+  font-size: 0.8rem;
+  margin: 14px 0 0;
+}
+
+.vd__status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vd__status-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.vd__status-head--ok {
+  color: #6be3a0;
+}
+
+.vd__status-eta {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+}
+
+.vd__help {
+  margin-top: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.85rem;
+}
+
+.vd__help > summary,
+.vd__register > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.vd__help[open] > summary {
+  margin-bottom: 8px;
+}

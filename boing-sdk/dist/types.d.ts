@@ -551,6 +551,16 @@ export interface QaCheckResponse {
     rule_id?: string;
     message?: string;
 }
+/** `boing_faucetValidatorGrant` result. `amount` is in ledger units (string). */
+export interface FaucetValidatorGrantResult {
+    ok: true;
+    amount: string;
+    target_boing: string;
+    decimals: number;
+    to: string;
+    tip_height: number;
+    message: string;
+}
 export interface FaucetResult {
     ok: true;
     amount: number;
