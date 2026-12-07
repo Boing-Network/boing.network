@@ -83,6 +83,39 @@ impl ChainState {
     /// block maps and head fields out of step in this in-memory cache; [`Self::append`] still
     /// rejects any block that does not chain on the recorded head, and committed state lives in
     /// the state store / persistence, not here. Recovery is logged and the poison flag cleared.
+    /// Chain positioned at `anchor` without the blocks between genesis and it: genesis and `anchor`
+    /// are resident and the tip is `anchor`. Used when reloading from disk, where only the newest
+    /// [`DEFAULT_IN_MEMORY_BLOCK_WINDOW`] blocks are kept in memory anyway; older heights keep being
+    /// served from disk. Blocks appended afterwards are chain-checked as usual.
+    pub fn resume_from(genesis: Block, anchor: Block) -> Self {
+        Self::resume_from_with_window(genesis, anchor, DEFAULT_IN_MEMORY_BLOCK_WINDOW)
+    }
+
+    /// [`Self::resume_from`] with an explicit in-memory window.
+    pub fn resume_from_with_window(genesis: Block, anchor: Block, memory_window: u64) -> Self {
+        let chain = Self::from_genesis_with_window(genesis, memory_window);
+        if anchor.header.height == 0 {
+            return chain;
+        }
+        {
+            let mut inner = chain.write_inner();
+            let hash = anchor.hash();
+            inner
+                .blocks_by_height
+                .insert(anchor.header.height, anchor.clone());
+            inner.blocks_by_hash.insert(hash, anchor.clone());
+            inner.height = anchor.header.height;
+            inner.latest_hash = hash;
+            inner.latest_block = Some(anchor);
+        }
+        chain
+    }
+
+    /// The configured in-memory block window (0 = keep everything).
+    pub fn memory_window(&self) -> u64 {
+        self.read_inner().memory_window
+    }
+
     fn read_inner(&self) -> RwLockReadGuard<'_, ChainStateInner> {
         self.inner.read().unwrap_or_else(|poisoned| {
             tracing::warn!(
