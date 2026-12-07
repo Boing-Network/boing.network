@@ -2,7 +2,7 @@
 
 A step-by-step manual for running a Boing node on the public testnet: install it, sync it, keep it healthy, and (optionally) register it as a testnet validator.
 
-**Status (30 November 2026):** public **testnet** (chain 6913) is live. **Mainnet beta** (chain 6914) is targeted for **mid-January** and runs a **single validator**, so outside validators are not open on mainnet yet.
+**Status (7 December 2026):** public **testnet** (chain 6913) is live. **Mainnet beta** (chain 6914) is targeted for **mid-January 2027** and starts with a **single validator**, so outside validators are not open on mainnet yet.
 
 ### Do you need a node?
 
@@ -11,7 +11,7 @@ A step-by-step manual for running a Boing node on the public testnet: install it
 | Hold BOING, send, swap, use apps | **Only the Boing Express wallet extension (version 0.1.27).** No node. |
 | Build a dApp | The public RPC and the SDK `@boing-network/boing-sdk`. A local node is optional. |
 | Help the network, test upgrades, serve your own RPC | A **peer node** (sections 3 and 4). |
-| Take part in block production on testnet | A **validator** (section 5). Needs a synced peer node first. |
+| Take part in block production on testnet | A **validator** (section 5). Needs a synced peer node first. The **Boing Network Hub** desktop app can install, sync and register one for you (section 2, Option A). |
 
 ### How Boing reaches agreement
 
@@ -26,13 +26,14 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 | Chain id | **6913** (`0x1b01`) |
 | Public RPC | `https://testnet-rpc.boing.network/` |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (use the DNS form; the old `/ip4/169.155.48.188/tcp/4001` is retired) |
-| Node release | **`testnet-v0.1.25`** (recommended; adds `--chain-id`) or `testnet-v0.1.24` with `BOING_CHAIN_ID=6913` set |
+| Node release | **`testnet-v0.1.25`** (current). Always start it with **`--chain-id 6913`** (or `BOING_CHAIN_ID=6913`) |
 | Explorer | [boing.observer](https://boing.observer) |
-| Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours |
+| Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours (at most 3 claims per IP address per 24 hours) |
 | Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
+| First sync | Roughly **6 to 7 hours** from genesis on a typical connection |
 
 
-**Current notice.** A testnet bug fix is being redeployed during the week of 30 November 2026. If your node stalls or disagrees with the public RPC this week, check [boing.network/status](https://boing.network/status) and the Discord announcements, then update to the release named there.
+**Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And a fresh node takes hours, not minutes, to catch up, so let it run. If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
 
 Testnet BOING has no cash value and the chain may be reset.
 
@@ -44,15 +45,27 @@ Testnet BOING has no cash value and the chain may be reset.
 | Memory | 2 GB | 4 GB |
 | Disk | 10 GB SSD | 50 GB SSD (chain data grows) |
 | Network | Public IPv4, inbound TCP 4001 | Static IP, stable uptime |
-| OS | Linux, macOS (Apple silicon), Windows | Linux server or VM |
+| OS | Linux x86_64, macOS (Apple silicon), Windows x86_64 | Linux server or VM |
 
-On Windows, WSL (Ubuntu) is the smoothest route; the commands below then work unchanged.
+There is no node build for Intel Macs; build from source there (Option C). For the command line on Windows, WSL (Ubuntu) is the smoothest route; the commands below then work unchanged.
 
 ---
 
 ## 2. Install the node
 
-### Option A: release binaries (recommended)
+### Option A: Boing Network Hub (easiest, for a desktop or laptop)
+
+The Boing Network Hub desktop app (**version 0.1.33** or newer, from [boing.network/downloads](https://boing.network/downloads)) has a built-in validator dashboard. It downloads the official `testnet-v0.1.25` node from GitHub, checks it against the release checksums, runs it with the right network settings and shows its sync progress, uptime and blocks.
+
+1. Open **Testnet → Validators**, then **Open Validator**.
+2. Choose **Install node**, then **Start validator node**. The Hub creates a node key and keeps it in your system's credential store.
+3. Wait until **Sync** shows **synced** (the first sync takes roughly 6 to 7 hours), fund the Hub wallet (section 5.2), then choose **Register this node**.
+
+Closing the window keeps the Hub and the node running in the tray; **Quit** stops both. The Hub node runs on Linux x86_64, macOS (Apple silicon) and Windows x86_64. The Windows installer is not code-signed yet, so SmartScreen shows a warning: choose **More info → Run anyway**.
+
+A computer that sleeps or loses its connection will miss turns and get jailed (section 5.5). For a validator that stays up, a Linux server with the steps below is the better choice.
+
+### Option B: release binaries (recommended for servers)
 
 Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.25>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
 
@@ -65,11 +78,11 @@ chmod +x boing-node boing
 ./boing-node --help
 ```
 
-Other platforms: `release-macos-aarch64.zip` and `release-windows-x86_64.zip`. There is no `--version` flag; the release tag is the version.
+Other platforms: `release-macos-aarch64.zip` (Apple silicon) and `release-windows-x86_64.zip`. There is no Intel Mac build. There is no `--version` flag; the release tag is the version.
 
 > Do not use releases older than `testnet-v0.1.19`: a fresh node on them stops at block 1188 with a "state root mismatch". `testnet-v0.1.20` is withdrawn.
 
-### Option B: build from source
+### Option C: build from source
 
 ```bash
 # Ubuntu / WSL prerequisites; Rust from https://rustup.rs
@@ -79,7 +92,7 @@ cargo build --release -p boing-node -p boing-cli
 cp target/release/boing-node target/release/boing .
 ```
 
-### Option C: Docker
+### Option D: Docker
 
 ```bash
 git clone https://github.com/Boing-Network/boing.network && cd boing.network
@@ -92,17 +105,17 @@ docker build -t boing-node .
 
 A peer node downloads and checks every block but does not produce blocks.
 
-**Step 1. Set the network settings.** These four values must match the public nodes; the node applies the rest of the testnet preset itself.
+**Step 1. Set the network settings.** These values must match the public nodes; the node applies the rest of the testnet preset itself. The chain id is passed as `--chain-id 6913` in step 2 (setting `BOING_CHAIN_ID=6913` instead works the same).
 
 ```bash
-export BOING_CHAIN_ID=6913 BOING_VALIDATOR_SET=open \
+export BOING_VALIDATOR_SET=open \
        BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400 BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
 ```
 
-**Step 2. Start the node.**
+**Step 2. Start the node.** Do not add `--faucet-enable`: only the official faucet node uses it.
 
 ```bash
-./boing-node \
+./boing-node --chain-id 6913 \
   --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
   --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
@@ -129,7 +142,7 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_health","params":[]}'
 ```
 
-Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced.
+Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced. The first sync from genesis takes roughly **6 to 7 hours**. If `head_height` is still **0** after a few minutes, see section 6.
 
 ---
 
@@ -153,7 +166,7 @@ Environment=BOING_VALIDATOR_SET=open
 Environment=BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400
 Environment=BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640
 Environment=RUST_LOG=info
-ExecStart=/opt/boing/boing-node --data-dir /opt/boing/boing-data \
+ExecStart=/opt/boing/boing-node --chain-id 6913 --data-dir /opt/boing/boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
   --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545
 Restart=always
@@ -209,11 +222,11 @@ Create the node key with **Generate a new node key** in the Express **Validate**
 
 ### 5.2 Fund the bond
 
-You need **100 BOING** for the bond plus a few BOING for fees. The faucet gives 20 BOING per address every 24 hours, so either request over several days or ask for a top-up on Discord (operators channel) with your AccountId and node address (`/ip4/<public-ip>/tcp/4001`).
+You need **100 BOING** for the bond plus a small fee for the registration transaction (keep about 1 BOING extra per transaction). The faucet gives 20 BOING per address every 24 hours, and allows at most 3 claims per IP address per 24 hours, so either request over six days or ask for a top-up on Discord (operators channel) with your AccountId and node address (`/ip4/<public-ip>/tcp/4001`). The owner wallet must hold the BOING before you register; an unfunded wallet is rejected with `unknown_sender`.
 
 ### 5.3 Register
 
-In **Boing Express → Validate** with the owner wallet:
+With the Hub (section 2, Option A), choose **Register this node** once the node is synced; it fills the registration form with the node key, and you confirm to pay the bond from the Hub wallet. Otherwise, in **Boing Express → Validate** with the owner wallet:
 
 1. Unlock the wallet on Boing Testnet and open **Validate**.
 2. Paste (or generate) the node key, check the node id, then choose **Register validator (100 BOING bond)**.
@@ -236,7 +249,7 @@ BOING_VALIDATOR_KEY=<32-byte node key hex>
 
 ```bash
 set -a; . ./validator.env; set +a
-./boing-node --validator --data-dir ./boing-data \
+./boing-node --validator --chain-id 6913 --data-dir ./boing-data \
   --p2p-listen /ip4/0.0.0.0/tcp/4001 \
   --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA \
   --rpc-port 8545
@@ -272,13 +285,17 @@ boing validator unjail --rpc-url https://testnet-rpc.boing.network/
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Stops at block 1188 with "state root mismatch" | Binary older than `testnet-v0.1.19` | Install `testnet-v0.1.24` or newer, then resync |
-| Forks or stalls near block 1600 or 1700 | Binary between v0.1.21 and v0.1.23 | Upgrade to `testnet-v0.1.24` or newer |
-| Zero peers, height stays at 0 | Bootnode not reachable, or firewall blocks 4001 | Check the `--bootnodes` value exactly; open outbound and inbound TCP 4001 |
-| Height disagrees with the public RPC | Different network settings | Make sure all four `BOING_*` settings in section 3 match |
-| Node will not start | Port 8545 or 4001 already in use | Stop the other process or change `--rpc-port` / `--p2p-listen` |
+| Has peers but height stays at 0 | No chain id set | Start with `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) |
+| Height stays at 0; logs show `ping protocol negotiation timed out` and `block_sync_request_failed` | Your network or ISP is filtering traffic to the bootnode | Run the node on a VPS elsewhere, or through a VPN |
+| Zero peers, height stays at 0 | Bootnode not reachable, or firewall blocks 4001 | Check the `--bootnodes` value exactly (use the `bootnode.boing.network` DNS form); open outbound and inbound TCP 4001 |
+| Stops at block 1188 with "state root mismatch" | Binary older than `testnet-v0.1.19` | Install `testnet-v0.1.25`, then resync |
+| Forks or stalls near block 1600 or 1700 | Binary between v0.1.21 and v0.1.23 | Upgrade to `testnet-v0.1.25` |
+| `Address already in use (os error 98)` | Port 8545 (or 4001) is taken, usually by a second copy of the node (for example the Hub's node and a manual one) | Stop the other copy, or change `--rpc-port` / `--p2p-listen` |
+| Height disagrees with the public RPC | Different network settings | Make sure `--chain-id 6913` and the three `BOING_*` settings in section 3 match; do not use `--faucet-enable` |
 | `Method not found` from RPC | Typo, or params not an array | Method names are case-sensitive; send `"params": []` |
 | Chain is not advancing | No transactions on the network | Normal. A faucet request produces a block |
+| `unknown_sender` when registering a validator | The owner wallet has never received BOING | Fund it from the faucet first (section 5.2) |
+| Windows SmartScreen warns about the Hub installer | The installer is not code-signed yet | Choose **More info → Run anyway** |
 | Validator jailed | Node was offline or behind | Section 5.5 |
 
 ---
@@ -287,10 +304,12 @@ boing validator unjail --rpc-url https://testnet-rpc.boing.network/
 
 | Item | Value |
 |---|---|
-| Network settings | `BOING_CHAIN_ID=6913` `BOING_VALIDATOR_SET=open` `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` `BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640` |
+| Network settings | `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) `BOING_VALIDATOR_SET=open` `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` `BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640` |
+| Node release | `testnet-v0.1.25` · Hub 0.1.33 or newer |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` |
 | Health | `boing_health` on `http://127.0.0.1:8545` · `GET /live` |
-| Validator bond | 100 BOING · epoch every 100 blocks · jail above 10% missed · 500-block cooldown |
+| Validator bond | 100 BOING plus a small fee · epoch every 100 blocks · jail above 10% missed · 500-block cooldown |
+| Faucet | 20 BOING per address per 24 h · at most 3 claims per IP per 24 h |
 | Releases | <https://github.com/Boing-Network/boing.network/releases> |
 | Status | <https://boing.network/status> |
 | Help | Discord <https://discord.gg/K3w9nbUw4N> (operators channel) |
