@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "boing-network-hub"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "argon2",
  "bip39",
