@@ -1,79 +1,5 @@
 /* Validator app: setup guide, sync status and help callouts (on top of testnet.css). */
 
-.vd__guide {
-  margin-bottom: 16px;
-}
-
-.vd__steps {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.vd__step {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.vd__step-mark {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  font-weight: 600;
-  border: 1px solid var(--border-color);
-  color: var(--text-tertiary);
-}
-
-.vd__step--done .vd__step-mark {
-  border-color: rgba(80, 220, 140, 0.6);
-  background: rgba(80, 220, 140, 0.12);
-  color: #6be3a0;
-}
-
-.vd__step--current .vd__step-mark {
-  border-color: var(--accent-teal);
-  background: rgba(0, 217, 255, 0.15);
-  color: var(--accent-teal);
-}
-
-.vd__step-title {
-  font-size: 0.9rem;
-  line-height: 24px;
-}
-
-.vd__step--done .vd__step-title,
-.vd__step--todo .vd__step-title {
-  color: var(--text-tertiary);
-}
-
-.vd__step--current .vd__step-title {
-  font-weight: 600;
-}
-
-.vd__step-detail {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
-  margin-top: 2px;
-}
-
-.vd__sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-
 .vd__progress {
   height: 8px;
   border-radius: 999px;
@@ -151,7 +77,6 @@
   background: rgba(255, 194, 122, 0.06);
 }
 
-.vd__tips summary,
 details.tn__card > summary {
   cursor: pointer;
   list-style: none;
@@ -171,10 +96,6 @@ details.tn__card[open] > summary::before {
   content: "▾";
 }
 
-.vd__tips {
-  margin-bottom: 12px;
-}
-
 .vd__tiplist,
 .vd__fund {
   margin: 4px 0 0;
@@ -188,4 +109,194 @@ details.tn__card[open] > summary::before {
 
 .vd__toggle {
   cursor: pointer;
+}
+
+/* Setup wizard: one step per screen. */
+.vw {
+  max-width: 720px;
+  margin: 8px auto 0;
+}
+
+.vw__bar {
+  list-style: none;
+  display: flex;
+  margin: 0 0 18px;
+  padding: 0;
+  gap: 4px;
+}
+
+.vw__dot {
+  flex: 1;
+  position: relative;
+}
+
+.vw__dot + .vw__dot::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border-color);
+  z-index: 0;
+}
+
+.vw__dot--done + .vw__dot::before,
+.vw__dot--done + .vw__dot--current::before {
+  background: rgba(80, 220, 140, 0.5);
+}
+
+.vw__dot button {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.vw__dot button:disabled {
+  cursor: default;
+}
+
+.vw__dot-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+}
+
+.vw__dot-label {
+  font-size: 0.75rem;
+}
+
+.vw__dot--done .vw__dot-mark {
+  border-color: rgba(80, 220, 140, 0.6);
+  background: #13281f;
+  color: #6be3a0;
+}
+
+.vw__dot--current .vw__dot-mark {
+  border-color: var(--accent-teal);
+  background: #0b2a33;
+  color: var(--accent-teal);
+}
+
+.vw__dot--current .vw__dot-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.vw__card {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vw__title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.vw__lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.vw__note {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.8rem;
+}
+
+.vw__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.vw__choice {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+}
+
+.vw__choice:hover:not(:disabled) {
+  border-color: var(--accent-teal);
+}
+
+.vw__choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.vw__foot {
+  text-align: center;
+  font-size: 0.8rem;
+  margin: 14px 0 0;
+}
+
+.vd__status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vd__status-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.vd__status-head--ok {
+  color: #6be3a0;
+}
+
+.vd__status-eta {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--text-tertiary);
+}
+
+.vd__help {
+  margin-top: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.85rem;
+}
+
+.vd__help > summary,
+.vd__register > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.vd__help[open] > summary {
+  margin-bottom: 8px;
 }

@@ -22,6 +22,8 @@ import { useWallet } from "../../lib/walletContext";
 import { CopyText } from "../testnet/CodeBlock";
 import { NodeDashboard } from "./NodeDashboard";
 import { useHubNode, type HubNode } from "./useHubNode";
+import { useNodeActions } from "./NodeParts";
+import { SetupWizard } from "./SetupWizard";
 import { nodeApi } from "../../lib/node";
 import { useValidatorsReport } from "../testnet/useValidatorsReport";
 import "../testnet/testnet.css";
@@ -33,6 +35,7 @@ import { DISCORD_URL } from "../testnet/validatorGuide";
 
 /** Faucet payout per claim; one claim per address every 24 hours (FaucetPanel, boing_faucetRequest). */
 const FAUCET_AMOUNT = 20n * 10n ** 18n;
+const SETUP_SKIPPED_KEY = "boing-hub-validator-setup-skipped";
 
 /** Rough fee headroom on top of the bond (about 1 BOING per transaction on testnet). */
 const FEE_HEADROOM = 2n * 10n ** 18n;
@@ -67,35 +70,6 @@ function buildClaimUnbondTransaction(nonce: bigint, ownerHex: string): Transacti
   };
 }
 
-type StepState = "done" | "current" | "todo";
-
-function Step({
-  n,
-  state,
-  title,
-  children,
-}: {
-  n: number;
-  state: StepState;
-  title: string;
-  children?: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <li className={`vd__step vd__step--${state}`}>
-      <span className="vd__step-mark" aria-hidden="true">
-        {state === "done" ? "✓" : n}
-      </span>
-      <div className="vd__step-body">
-        <div className="vd__step-title">
-          {title}
-          {state === "done" && <span className="vd__sr"> (done)</span>}
-        </div>
-        {state === "current" && children && <div className="vd__step-detail">{children}</div>}
-      </div>
-    </li>
-  );
-}
-
 /**
  * The user's own validator: run the node from the Hub, follow its dashboard, register it and manage it
  * (unjail, deregister, claim). Public validator info and the leaderboard stay in Testnet → Validators.
@@ -115,6 +89,13 @@ export function ValidatorView({
   const decimals = networkInfo?.native_currency?.decimals ?? 18;
   const { report, reload, reloadKey } = useValidatorsReport();
   const node: HubNode = useHubNode(report);
+  const nodeActions = useNodeActions(node);
+  const [setupSkipped, setSetupSkipped] = useState(() => localStorage.getItem(SETUP_SKIPPED_KEY) === "1");
+  const skipSetup = (skip: boolean) => {
+    if (skip) localStorage.setItem(SETUP_SKIPPED_KEY, "1");
+    else localStorage.removeItem(SETUP_SKIPPED_KEY);
+    setSetupSkipped(skip);
+  };
   const hubNodeId = node.info?.nodeId ?? null;
   const [acct, setAcct] = useState<AccountState | null>(null);
   // Keep the dashboard and its charts current while the app is open.
@@ -199,12 +180,8 @@ export function ValidatorView({
   const [nodeId, setNodeId] = useState<string | null>(null);
   const [fee, setFee] = useState<string | null>(null);
   const keyBytes = parseNodeKey(nodeKey);
-  const registerRef = useRef<HTMLDivElement>(null);
+  const registerRef = useRef<HTMLDetailsElement>(null);
   const fundRef = useRef<HTMLDivElement>(null);
-  const scrollToRegister = () => {
-    setKeySource("hub");
-    registerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
 
   useEffect(() => {
     let cancelled = false;
@@ -308,15 +285,52 @@ export function ValidatorView({
   const unlockAt = acct?.unbond_unlock_height ?? null;
 
   const registered = mine.length > 0;
-  const funded = registered || enough;
-  const installed = Boolean(node.info?.installed);
-  const running = Boolean(node.info?.running);
-  // Funding can happen while the node syncs, so steps 2 and 3 can both be current.
-  const stepInstall: StepState = installed ? "done" : "current";
-  const stepSync: StepState = node.synced ? "done" : installed ? "current" : "todo";
-  const stepFund: StepState = funded ? "done" : installed ? "current" : "todo";
-  const stepRegister: StepState = registered ? "done" : node.synced && funded ? "current" : "todo";
-  const stepOnline: StepState = registered ? (running && node.synced ? "done" : "current") : "todo";
+  const canRunHere = node.desktop && node.info?.supported !== false;
+  const wizard = canRunHere && node.info != null && !registered && !setupSkipped;
+  const needed = bond + FEE_HEADROOM;
+
+  if (wizard) {
+    return (
+      <div className="tn">
+        <header className="tn__header">
+          <div>
+            <h1 className="tn__title">Set up your validator</h1>
+            <p className="tn__muted">Run a Boing testnet validator on this computer in five steps.</p>
+          </div>
+        </header>
+        <SetupWizard
+          node={node}
+          actions={nodeActions}
+          hasWallet={account != null}
+          onOpenWallet={onOpenWallet}
+          onAdvanced={() => skipSetup(true)}
+          funding={{
+            needed: amount(needed, decimals),
+            balance: balance == null ? null : amount(balance, acct?.decimals ?? decimals),
+            pct: balance == null ? 0 : Math.min(100, Number((balance * 100n) / needed)),
+            enough,
+            faucetDays,
+            address: account?.address ?? null,
+            claimFaucet,
+            faucetBusy,
+            faucetMsg,
+          }}
+          registration={{
+            bond: amount(bond, decimals),
+            fee,
+            walletUnlocked: unlocked,
+            registrationOpen: report == null || registrationOpen,
+            busy: busy === "Registering…",
+            error,
+            register: () => {
+              setKeySource("hub");
+              return register();
+            },
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="tn">
@@ -324,8 +338,7 @@ export function ValidatorView({
         <div>
           <h1 className="tn__title">Validator</h1>
           <p className="tn__muted">
-            Run a testnet validator from the Hub, register it with a {amount(bond, decimals)} BOING bond and follow
-            its uptime and blocks. The public validator set and leaderboard are in{" "}
+            Your node and validator. The public leaderboard is in{" "}
             <button type="button" className="tn__link" onClick={() => onOpenTestnet("validators")}>
               Testnet → Validators
             </button>
@@ -334,51 +347,6 @@ export function ValidatorView({
         </div>
       </header>
       <div className="tn__panel">
-      {node.desktop && node.info?.supported !== false && (
-        <div className="tn__card vd__guide">
-          <strong>Become a testnet validator in five steps</strong>
-          <ol className="vd__steps">
-            <Step n={1} state={stepInstall} title="Install the node">
-              The Hub downloads the official node and checks it. One click, below.
-            </Step>
-            <Step n={2} state={stepSync} title="Start it and let it catch up">
-              {node.info?.running
-                ? "Your node is catching up with the network. Leave the Hub open or in the tray, and get your BOING (step 3) meanwhile."
-                : "Start your node below. Fast start from a snapshot gets you going in under an hour."}
-            </Step>
-            <Step n={3} state={stepFund} title={`Get ${amount(bond + FEE_HEADROOM, decimals)} testnet BOING for the bond and fees`}>
-              {!account ? (
-                <>
-                  You need a Hub wallet first.{" "}
-                  <button type="button" className="tn__link" onClick={onOpenWallet}>
-                    Set up a wallet
-                  </button>
-                </>
-              ) : (
-                <>
-                  The bond is locked while you validate and comes back when you leave.{" "}
-                  <button type="button" className="tn__link" onClick={() => (fundRef.current ?? registerRef.current)?.scrollIntoView({ behavior: "smooth", block: "center" })}>
-                    How to get it
-                  </button>
-                </>
-              )}
-            </Step>
-            <Step n={4} state={stepRegister} title="Register your node">
-              {node.synced ? "Your node is synced. " : "Wait until your node shows synced, then "}
-              <button type="button" className="tn__link" onClick={scrollToRegister}>
-                register it below
-              </button>
-              . It joins the validator set at the next epoch (every {report?.open?.epoch_len ?? 100} blocks).
-            </Step>
-            <Step n={5} state={stepOnline} title="Keep it online">
-              Your node takes turns proposing blocks. Missing more than 10% of them jails it (the bond is kept and you
-              can unjail after {report?.open?.jail_cooldown ?? 500} blocks), so keep this computer on and the Hub
-              running.
-            </Step>
-          </ol>
-        </div>
-      )}
-
       {busy && <p className="tn__muted">{busy}</p>}
       {done && (
         <div className="tn__success" role="status">
@@ -387,14 +355,28 @@ export function ValidatorView({
       )}
       {error && <p className="tn__error">{error}</p>}
 
-      <NodeDashboard
-        node={node}
-        report={report}
-        decimals={decimals}
-        onRegister={scrollToRegister}
-        onRefreshReport={reload}
-        onOpenServerGuide={() => onOpenTestnet("validators")}
-      />
+      {!node.desktop ? (
+        <p className="tn__muted">Running a node from the Hub needs the desktop app. You can register a node that runs on a server below.</p>
+      ) : node.info?.supported === false ? (
+        <div className="vd__callout">
+          The Hub can't run a node on this computer (it supports Windows, Apple silicon Macs and Linux on x86-64). You can run one
+          on a server and register it below.{" "}
+          <button type="button" className="tn__link" onClick={() => onOpenTestnet("validators")}>
+            Server steps
+          </button>
+        </div>
+      ) : (
+        <>
+          <NodeDashboard node={node} actions={nodeActions} report={report} />
+          {setupSkipped && !registered && (
+            <p className="tn__small" style={{ marginTop: 8 }}>
+              <button type="button" className="tn__link" onClick={() => skipSetup(false)}>
+                Back to guided setup
+              </button>
+            </p>
+          )}
+        </>
+      )}
 
       {/* Your validators */}
       {account && (
@@ -482,8 +464,8 @@ export function ValidatorView({
       )}
 
       {/* Register */}
-      <div className="tn__section" ref={registerRef}>
-        <h4 className="tn__h4">Register a validator</h4>
+      <details className="tn__section vd__register" ref={registerRef} open={!registered}>
+        <summary className="tn__h4">{registered ? "Register another node" : "Register a node"}</summary>
         {!account ? (
           <button type="button" className="tn__btn tn__btn--primary" onClick={onOpenWallet}>
             Set up a wallet first
@@ -624,7 +606,7 @@ export function ValidatorView({
             .
           </p>
         )}
-      </div>
+      </details>
 
       </div>
     </div>
