@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateMonthlyPoolReward, formatDuration } from "./node";
+import { diagnoseLog, estimateMonthlyPoolReward, formatDuration, inCloudSyncedFolder } from "./node";
 
 describe("estimateMonthlyPoolReward", () => {
   it("pays nothing below 90% uptime", () => {
@@ -34,5 +34,24 @@ describe("recordSample", () => {
     h = recordSample(h, { t: 1061, behind: 30, uptime: 98 });
     expect(seriesOf(h, "behind").map((p) => p.y)).toEqual([50, 30]);
     expect(seriesOf(h, "uptime").map((p) => p.y)).toEqual([99, 98]);
+  });
+});
+
+describe("diagnoseLog", () => {
+  it("recognises common first-run failures", () => {
+    expect(diagnoseLog("Error: Os { code: 10048, kind: AddrInUse, message: \"Only one usage...\" }")?.title).toMatch(/port/);
+    expect(diagnoseLog("bind failed: Address already in use (os error 98)")?.title).toMatch(/port/);
+    expect(diagnoseLog("WARN P2P: ping to 12D3Koo... timed out")?.title).toMatch(/bootnode/);
+    expect(diagnoseLog("No space left on device (os error 28)")?.title).toMatch(/disk/);
+    expect(diagnoseLog("INFO P2P: listening on /ip4/0.0.0.0/tcp/4001")).toBeNull();
+  });
+});
+
+describe("inCloudSyncedFolder", () => {
+  it("spots OneDrive and Dropbox paths", () => {
+    expect(inCloudSyncedFolder("C:\\Users\\me\\OneDrive\\Desktop\\boing")).toBe(true);
+    expect(inCloudSyncedFolder("C:\\Users\\me\\OneDrive - Contoso\\data")).toBe(true);
+    expect(inCloudSyncedFolder("/Users/me/Dropbox/node")).toBe(true);
+    expect(inCloudSyncedFolder("C:\\Users\\me\\AppData\\Roaming\\network.boing.hub\\node\\data")).toBe(false);
   });
 });

@@ -1,27 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { formatNativeAmount, type BoingValidatorInfo, type BoingValidatorsReport } from "@boing-network/boing-sdk";
-import { isTauri } from "../../lib/tauri";
 import { shortHex } from "../../lib/format";
 import { openExternal } from "../../lib/openExternal";
 import {
+  FIRST_SYNC_TIMES,
   REWARD_POOL,
+  diagnoseLog,
   estimateMonthlyPoolReward,
-  fetchLocalHealth,
+  formatBytes,
   formatDuration,
+  inCloudSyncedFolder,
   nodeApi,
   type InstallProgress,
-  type LocalHealth,
-  type NodeInfo,
+  type SnapshotProgress,
 } from "../../lib/node";
 import { CopyText } from "../testnet/CodeBlock";
 import { LineChart, SplitBar, compactNumber, type Point } from "../../components/charts/Charts";
 import { loadHistory, recordSample, seriesOf, type HistorySample } from "../../lib/validatorHistory";
+import { DISCORD_URL } from "../testnet/validatorGuide";
+import { SYNC_SLACK, type HubNode } from "./useHubNode";
 
 const REWARD_POOL_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-STAKING-REWARD-POOL.md";
 const TOKENOMICS_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md";
-/** Within this many blocks of the public tip counts as synced. */
-const SYNC_SLACK = 3;
-const POLL_MS = 5000;
+/** No new block for this long while behind looks stuck. */
+const STALL_WARN_S = 10 * 60;
+/** No peers for this long means the bootnode isn't reachable. */
+const NO_PEERS_WARN_S = 3 * 60;
+/** Loading saved blocks normally takes up to ~20 minutes on Windows; past this, point at the log. */
+const LOADING_WARN_S = 45 * 60;
+const IS_WINDOWS = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
 
 const fmtTime = (t: number) =>
   new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -42,71 +49,89 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
   );
 }
 
+function Progress({ pct, label }: { pct: number | null; label?: string }) {
+  return (
+    <div className="vd__progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined} aria-label={label}>
+      <div className={`vd__progress-fill${pct == null ? " vd__progress-fill--busy" : ""}`} style={pct == null ? undefined : { width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function ago(seconds: number): string {
+  return seconds < 60 ? `${Math.max(1, Math.round(seconds))}s` : formatDuration(seconds);
+}
+
+function snapshotAge(createdAt: string): string {
+  const t = Date.parse(createdAt);
+  if (!Number.isFinite(t)) return "";
+  const h = (Date.now() - t) / 3_600_000;
+  return h < 1 ? "less than an hour old" : h < 48 ? `${Math.round(h)} hours old` : `${Math.round(h / 24)} days old`;
+}
+
 /**
- * "Your validator node" dashboard: install and run the official boing-node from the Hub with one click,
- * then follow sync, on-chain status, uptime, blocks proposed and the mainnet reward rules.
+ * "Your node" dashboard: install and run the official boing-node from the Hub, fast-start it from the
+ * published snapshot, and follow its sync with plain-language reassurance and fixes for the common
+ * problems, then its on-chain status, uptime, blocks proposed and the mainnet reward rules.
  */
 export function NodeDashboard({
+  node,
   report,
   decimals,
-  onRegisterWithNodeKey,
+  onRegister,
   onRefreshReport,
+  onOpenServerGuide,
 }: {
+  node: HubNode;
   report: BoingValidatorsReport | null;
   decimals: number;
-  /** Fill the registration form below with the Hub node's key. */
-  onRegisterWithNodeKey: (keyHex: string) => void;
+  /** Scroll to the registration form (which uses this Hub's node key). */
+  onRegister: () => void;
   onRefreshReport: () => void;
+  /** Testnet → Validators, where the manual and server steps are. */
+  onOpenServerGuide: () => void;
 }): React.ReactElement | null {
-  const desktop = isTauri();
-  const [info, setInfo] = useState<NodeInfo | null>(null);
-  const [health, setHealth] = useState<LocalHealth | null>(null);
-  const [progress, setProgress] = useState<InstallProgress | null>(null);
+  const { desktop, info, health, refresh, localHeight, networkHeight, synced, syncPct, eta, snapshot } = node;
+  const [installProgress, setInstallProgress] = useState<InstallProgress | null>(null);
+  const [snapProgress, setSnapProgress] = useState<SnapshotProgress | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showLog, setShowLog] = useState(false);
   const [ports, setPorts] = useState<{ rpc: string; p2p: string } | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [log, setLog] = useState("");
-  const [now, setNow] = useState(() => Date.now() / 1000);
-  const firstHealthy = useRef<{ t: number; h: number } | null>(null);
   const [history, setHistory] = useState<HistorySample[]>(() => loadHistory());
 
-  const refresh = useCallback(async () => {
-    if (!desktop) return;
-    try {
-      const i = await nodeApi.info();
-      setInfo(i);
-      setHealth(i.running ? await fetchLocalHealth() : null);
-    } catch (e) {
-      setError(String(e));
-    }
-    setNow(Date.now() / 1000);
-  }, [desktop]);
-
-  useEffect(() => {
-    void refresh();
-    const t = window.setInterval(() => void refresh(), POLL_MS);
-    return () => window.clearInterval(t);
-  }, [refresh]);
-
   useEffect(() => {
     if (!desktop) return;
-    let un: (() => void) | undefined;
-    void nodeApi.onInstallProgress(setProgress).then((u) => (un = u));
-    return () => un?.();
+    const uns: Array<() => void> = [];
+    void nodeApi.onInstallProgress(setInstallProgress).then((u) => uns.push(u));
+    void nodeApi.onSnapshotProgress(setSnapProgress).then((u) => uns.push(u));
+    return () => uns.forEach((u) => u());
   }, [desktop]);
 
+  // Read the log while it's shown, or while something looks wrong (to name the likely cause).
+  const troubled =
+    Boolean(info?.lastExit && !info.running) ||
+    (node.stalledFor ?? 0) > STALL_WARN_S ||
+    (node.noPeersFor ?? 0) > NO_PEERS_WARN_S ||
+    (node.loadingFor ?? 0) > LOADING_WARN_S;
   useEffect(() => {
-    if (!showLog || !desktop) return;
+    if (!desktop || !(showLog || troubled)) return;
     let stop = false;
     const load = () => nodeApi.logTail().then((t) => !stop && setLog(t)).catch(() => {});
     void load();
-    const t = window.setInterval(load, POLL_MS);
+    const t = window.setInterval(load, 5000);
     return () => {
       stop = true;
       window.clearInterval(t);
     };
-  }, [showLog, desktop]);
+  }, [showLog, troubled, desktop]);
+
+  // When the node stops on its own, open the log so its last lines are right there.
+  const crashed = Boolean(info?.lastExit && !info.running);
+  useEffect(() => {
+    if (crashed) setShowLog(true);
+  }, [crashed]);
 
   // Record history (at most once a minute per series) whenever the inputs change.
   useEffect(() => {
@@ -128,36 +153,34 @@ export function NodeDashboard({
       setError(String(e));
     } finally {
       setBusy(null);
-      setProgress(null);
+      setInstallProgress(null);
+      setSnapProgress(null);
       void refresh();
     }
   };
 
+  const start = () =>
+    act("Starting…", async () => {
+      await nodeApi.ensureKey();
+      await nodeApi.start(true);
+    });
+  const fastStart = (replace: boolean) =>
+    act("Loading snapshot…", async () => {
+      setConfirmReplace(false);
+      await nodeApi.installSnapshot(replace);
+      await nodeApi.ensureKey();
+      await nodeApi.start(true);
+    });
+
   if (!desktop) {
     return (
       <div className="tn__section">
-        <h4 className="tn__h4">Your validator node</h4>
+        <h4 className="tn__h4">Your node</h4>
         <p className="tn__muted">Running a node from the Hub needs the desktop app.</p>
       </div>
     );
   }
   if (!info) return null;
-
-  const networkHeight = report?.height ?? null;
-  const localHeight = health?.head_height ?? null;
-  const synced = localHeight != null && networkHeight != null && localHeight + SYNC_SLACK >= networkHeight;
-  const syncPct =
-    localHeight != null && networkHeight ? Math.min(100, (localHeight / Math.max(networkHeight, 1)) * 100) : null;
-
-  // Catch-up rate since this dashboard first saw the node answering, for a rough ETA.
-  if (localHeight != null && firstHealthy.current == null) firstHealthy.current = { t: now, h: localHeight };
-  if (!info.running) firstHealthy.current = null;
-  let eta: string | null = null;
-  if (firstHealthy.current && localHeight != null && networkHeight != null && !synced) {
-    const dt = now - firstHealthy.current.t;
-    const dh = localHeight - firstHealthy.current.h;
-    if (dt > 30 && dh > 0) eta = formatDuration(((networkHeight - localHeight) / dh) * dt);
-  }
 
   const mine: BoingValidatorInfo | undefined = info.nodeId
     ? report?.validators.find((v) => v.id.toLowerCase() === info.nodeId!.toLowerCase())
@@ -170,35 +193,64 @@ export function NodeDashboard({
 
   const behind = info.running && localHeight != null && networkHeight != null ? Math.max(0, networkHeight - localHeight) : null;
   const uptimeNow = mine && mine.scheduled_proposals > 0 ? mine.uptime_pct : null;
-  const pct = progress?.total ? Math.round((progress.downloaded / progress.total) * 100) : null;
+  const installPct = installProgress?.total ? Math.round((installProgress.downloaded / installProgress.total) * 100) : null;
+  const snapPct = snapProgress?.total ? Math.min(100, Math.round((snapProgress.done / snapProgress.total) * 100)) : null;
+  const restoring = info.restoring || busy === "Loading snapshot…";
+  const hint = troubled || error ? diagnoseLog(log) : null;
+  const portProblem = /port/i.test(error ?? "") || /port/i.test(info.lastExit ?? "") || hint?.title.includes("port");
+  const cloudFolder = inCloudSyncedFolder(info.dataDir);
+  const freshNode = !info.running && !info.hasChainData && !restoring;
+  // Stats and charts are empty noise until the node has run once.
+  const showStats = info.running || info.hasChainData || Boolean(mine);
+
+  const badge = restoring
+    ? ["loading snapshot", "tn__badge--warn"]
+    : info.running
+      ? health == null
+        ? ["starting", "tn__badge--warn"]
+        : synced
+          ? ["running, synced", "tn__badge--ok"]
+          : ["running, catching up", "tn__badge--warn"]
+      : [info.installed ? "stopped" : "not installed", ""];
 
   return (
     <div className="tn__section">
       <div className="tn__row">
-        <h4 className="tn__h4">Your validator node</h4>
+        <h4 className="tn__h4">Your node</h4>
         <span className="tn__spacer" />
-        {info.running ? (
-          <span className={`tn__badge ${synced ? "tn__badge--ok" : "tn__badge--warn"}`}>
-            {health == null ? "starting" : synced ? "running, synced" : "running, syncing"}
-          </span>
-        ) : (
-          <span className="tn__badge">{info.installed ? "stopped" : "not installed"}</span>
-        )}
+        <span className={`tn__badge ${badge[1]}`}>{badge[0]}</span>
       </div>
 
       {error && <p className="tn__error">{error}</p>}
-      {info.lastExit && !info.running && <p className="tn__warn">{info.lastExit}</p>}
+      {info.lastExit && !info.running && !restoring && <p className="tn__warn">{info.lastExit}</p>}
+      {hint && (
+        <div className="vd__callout vd__callout--warn">
+          <strong>{hint.title}</strong> {hint.fix}
+        </div>
+      )}
+      {portProblem && !info.running && !ports && (
+        <p className="tn__small">
+          <button type="button" className="tn__link" onClick={() => setPorts({ rpc: String(info.rpcPort), p2p: String(info.p2pPort) })}>
+            Change the node's ports
+          </button>
+        </p>
+      )}
 
       {!info.supported ? (
-        <p className="tn__warn">
-          There's no {info.release} build for this computer yet (Linux x86-64, macOS Apple silicon and Windows x86-64
-          only). Use the manual steps below.
-        </p>
+        <div className="vd__callout">
+          The Hub can't run a node on this computer yet: there's no {info.release} build for it (the Hub runs the node on
+          Windows x86-64, macOS with Apple silicon and Linux x86-64; Intel Macs aren't supported). You can still run a
+          node on a Linux server or with Docker and register it below.{" "}
+          <button type="button" className="tn__link" onClick={onOpenServerGuide}>
+            See the server steps
+          </button>
+        </div>
       ) : !info.installed ? (
         <div className="tn__card">
           <p className="tn__muted tn__small">
-            The Hub downloads the official {info.release} node from GitHub, checks it against the release checksums
-            and runs it for you. Closing the window keeps the Hub and the node running in the tray; Quit stops both.
+            The Hub downloads the official {info.release} node from GitHub, checks it against the release
+            checksums and runs it for you. Closing the window keeps the Hub and the node running in the tray; Quit stops
+            both.
           </p>
           <div className="tn__actions">
             <button
@@ -208,70 +260,239 @@ export function NodeDashboard({
               onClick={() => void act("Installing…", nodeApi.install)}
             >
               {busy || info.installing
-                ? progress?.stage === "verifying"
+                ? installProgress?.stage === "verifying"
                   ? "Verifying…"
-                  : progress?.stage === "installing"
+                  : installProgress?.stage === "installing"
                     ? "Installing…"
-                    : `Downloading${pct != null ? ` ${pct}%` : "…"}`
-                : `Install node (${info.release})`}
+                    : `Downloading${installPct != null ? ` ${installPct}%` : "…"}`
+                : `Install the node`}
             </button>
           </div>
         </div>
       ) : (
         <>
-          <div className="tn__actions" style={{ marginBottom: 12 }}>
-            {info.running ? (
-              <button type="button" className="tn__btn" disabled={!!busy} onClick={() => void act("Stopping…", nodeApi.stop)}>
-                Stop node
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="tn__btn tn__btn--primary"
-                disabled={!!busy}
-                onClick={() =>
-                  void act("Starting…", async () => {
-                    await nodeApi.ensureKey();
-                    await nodeApi.start(true);
-                  })
-                }
-              >
-                Start validator node
-              </button>
-            )}
-            {busy && <span className="tn__muted">{busy}</span>}
-          </div>
+          {/* Start: fast start from the snapshot when this node has no chain data yet. */}
+          {freshNode && (
+            <div className="tn__card vd__start" style={{ marginBottom: 12 }}>
+              {snapshot ? (
+                <>
+                  <strong>How do you want to start?</strong>
+                  <div className="vd__choices">
+                    <div className="vd__choice vd__choice--recommended">
+                      <div className="tn__row">
+                        <strong>Fast start</strong>
+                        <span className="tn__badge tn__badge--ok">recommended</span>
+                      </div>
+                      <p className="tn__muted tn__small">
+                        Download a recent copy of the chain ({formatBytes(snapshot.sizeBytes)}, block{" "}
+                        {snapshot.height.toLocaleString()}, {snapshotAge(snapshot.createdAt)}) and continue from there.
+                        Usually ready in under an hour.
+                      </p>
+                      <button type="button" className="tn__btn tn__btn--primary" disabled={!!busy} onClick={() => void fastStart(false)}>
+                        Fast start
+                      </button>
+                    </div>
+                    <div className="vd__choice">
+                      <strong>Sync from the beginning</strong>
+                      <p className="tn__muted tn__small">
+                        Download and check every block yourself. A first sync takes {FIRST_SYNC_TIMES}.
+                      </p>
+                      <button type="button" className="tn__btn" disabled={!!busy} onClick={() => void start()}>
+                        Start and sync everything
+                      </button>
+                    </div>
+                  </div>
+                  <p className="tn__muted tn__small">
+                    The snapshot is published by the Boing team and checked against its SHA-256 before use. It has no
+                    keys in it. Your node trusts it for the history up to block {snapshot.height.toLocaleString()} and
+                    checks every block after that itself.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="tn__muted tn__small">
+                    Your node downloads and checks the whole chain first. That takes {FIRST_SYNC_TIMES}
+                    {snapshot === undefined ? "." : ". You can keep using your computer meanwhile."}
+                  </p>
+                  <div className="tn__actions">
+                    <button type="button" className="tn__btn tn__btn--primary" disabled={!!busy} onClick={() => void start()}>
+                      Start my node
+                    </button>
+                  </div>
+                </>
+              )}
+              {IS_WINDOWS && (
+                <p className="tn__muted tn__small">
+                  Windows may ask whether boing-node can use the network. Choose <strong>Allow</strong>, so other nodes
+                  can reach yours.
+                </p>
+              )}
+            </div>
+          )}
 
+          {restoring && (
+            <div className="tn__card">
+              <strong>
+                {snapProgress?.stage === "unpacking" ? "Unpacking the snapshot" : "Downloading the snapshot"}
+                {snapPct != null ? ` ${snapPct}%` : "…"}
+              </strong>
+              <Progress pct={snapPct} label="Snapshot" />
+              <p className="tn__muted tn__small">
+                {snapProgress?.stage === "unpacking"
+                  ? "Writing a few hundred thousand small files; this is the slow part on Windows. The node starts by itself when it's done."
+                  : `${snapProgress ? formatBytes(snapProgress.done) : "0 MB"}${snapProgress?.total ? ` of ${formatBytes(snapProgress.total)}` : ""}. The node starts by itself when it's done.`}
+              </p>
+            </div>
+          )}
+
+          {!freshNode && !restoring && (
+            <div className="tn__actions" style={{ marginBottom: 12 }}>
+              {info.running ? (
+                <button type="button" className="tn__btn" disabled={!!busy} onClick={() => void act("Stopping…", nodeApi.stop)}>
+                  Stop node
+                </button>
+              ) : (
+                <button type="button" className="tn__btn tn__btn--primary" disabled={!!busy} onClick={() => void start()}>
+                  Start my node
+                </button>
+              )}
+              {busy && <span className="tn__muted">{busy}</span>}
+            </div>
+          )}
+
+          {/* Sync status in plain words, so a long first sync never looks like a hang. */}
+          {info.running && (
+            <div className="tn__card vd__sync" style={{ marginBottom: 12 }}>
+              {node.loadingFor != null ? (
+                <>
+                  <strong>Loading the chain from disk… ({formatDuration(node.loadingFor)})</strong>
+                  <Progress pct={null} label="Loading" />
+                  <p className="tn__muted tn__small">
+                    After a restart or a fast start the node reads its saved blocks before it answers. That can take 15 to
+                    20 minutes on Windows and a few minutes elsewhere. It's working, not stuck.
+                  </p>
+                  {node.loadingFor > LOADING_WARN_S && (
+                    <p className="tn__warn tn__small">
+                      This is taking longer than usual. A slow disk or antivirus scanning the data folder are the common
+                      causes; see the tips below and the node log.
+                    </p>
+                  )}
+                </>
+              ) : synced ? (
+                <>
+                  <strong>Synced. Your node is up to date with the network.</strong>
+                  <p className="tn__muted tn__small">
+                    Block {localHeight?.toLocaleString()}.{" "}
+                    {mine
+                      ? "Keep it running so it doesn't miss its turns."
+                      : "You can register it as a validator now (below)."}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="tn__row">
+                    <strong>Catching up with the network{syncPct != null ? `: ${syncPct.toFixed(1)}%` : "…"}</strong>
+                    <span className="tn__spacer" />
+                    {eta && <span className="tn__muted tn__small">about {eta} left</span>}
+                  </div>
+                  <Progress pct={syncPct} label="Sync" />
+                  <p className="tn__muted tn__small">
+                    {localHeight != null && networkHeight != null
+                      ? `Block ${localHeight.toLocaleString()} of ${networkHeight.toLocaleString()}. `
+                      : ""}
+                    {node.stalledFor != null && node.stalledFor < STALL_WARN_S && localHeight
+                      ? `Last new block ${ago(node.stalledFor)} ago. `
+                      : ""}
+                    {eta ? "The estimate settles after a few minutes. " : "Working out how long this will take… "}A first
+                    sync from the beginning takes {FIRST_SYNC_TIMES}.
+                  </p>
+                  {(node.stalledFor ?? 0) > STALL_WARN_S && (node.noPeersFor ?? 0) <= NO_PEERS_WARN_S && (
+                    <p className="tn__warn tn__small">
+                      No new blocks for {formatDuration(node.stalledFor!)}. If it stays like this, stop and start the node.
+                      Still stuck? Ask in the operators channel on{" "}
+                      <button type="button" className="tn__link" onClick={() => void openExternal(DISCORD_URL)}>
+                        Discord
+                      </button>{" "}
+                      with the last lines of the node log.
+                    </p>
+                  )}
+                </>
+              )}
+              {(node.noPeersFor ?? 0) > NO_PEERS_WARN_S && (
+                <p className="tn__warn tn__small">
+                  Your node hasn't connected to any other node for {formatDuration(node.noPeersFor!)}. Some networks
+                  (offices, schools, some ISPs and VPNs) block port 4001. Try turning off a VPN, allowing boing-node in
+                  your firewall, or another network such as a phone hotspot.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Tips while catching up. */}
+          {(info.running || info.hasChainData) && !synced && !restoring && (
+            <details className="tn__card vd__tips" open={!synced}>
+              <summary>
+                <strong>Help your node sync faster</strong>
+              </summary>
+              <ul className="vd__tiplist">
+                <li>
+                  <label className="vd__toggle">
+                    <input
+                      type="checkbox"
+                      checked={info.keepAwake}
+                      onChange={(e) => void act("Saving…", () => nodeApi.setKeepAwake(e.target.checked))}
+                    />{" "}
+                    Keep this computer awake while the node runs
+                  </label>
+                  <span className="tn__muted tn__small">
+                    {" "}
+                    {info.keepAwake
+                      ? info.keepingAwake
+                        ? "(on now; the screen can still turn off)"
+                        : "(turns on when the node runs)"
+                      : "(a sleeping computer stops syncing and misses validator turns)"}
+                  </span>
+                </li>
+                <li>
+                  Close the window instead of quitting: the Hub and the node keep running in the tray. Quit stops both. On
+                  a laptop, keep it plugged in.
+                </li>
+                <li>
+                  Antivirus scanning slows the node a lot. Add the node's data folder as an exclusion
+                  {IS_WINDOWS ? " (Windows Security → Virus & threat protection → Exclusions)" : ""}:{" "}
+                  <button type="button" className="tn__link" onClick={() => void act("Opening…", nodeApi.openDataDir)}>
+                    Open data folder
+                  </button>{" "}
+                  · <CopyText value={info.dataDir} label="Copy its path" />
+                </li>
+                {cloudFolder && (
+                  <li className="tn__warn">
+                    The data folder is inside a cloud-synced folder (OneDrive, Dropbox, Google Drive or iCloud). Pause
+                    syncing for it, or the chain data will sync very slowly.
+                  </li>
+                )}
+                <li>An SSD is much faster than a hard drive. The testnet needs about 10 GB of free space.</li>
+              </ul>
+            </details>
+          )}
+
+          {showStats && (
+            <>
           <div className="tn__grid">
-            <Stat
-              label="Sync"
-              value={
-                !info.running
-                  ? "—"
-                  : localHeight == null
-                    ? "starting…"
-                    : synced
-                      ? "synced"
-                      : syncPct != null
-                        ? `${syncPct.toFixed(1)}%`
-                        : `block ${localHeight.toLocaleString()}`
-              }
-              hint={
-                localHeight != null && networkHeight != null
-                  ? `block ${localHeight.toLocaleString()} of ${networkHeight.toLocaleString()}${eta ? `, about ${eta} left` : ""}`
-                  : info.running
-                    ? "a fresh node takes about 6 to 7 hours to catch up"
-                    : undefined
-              }
-            />
             <Stat
               label="Peers"
               value={health?.p2p ? health.p2p.peer_count : "—"}
-              hint={health?.p2p && health.p2p.bootnodes_connected === 0 ? "not connected to the bootnode yet" : undefined}
+              hint={
+                health?.p2p
+                  ? health.p2p.bootnodes_connected > 0
+                    ? "connected to the bootnode"
+                    : "not connected to the bootnode yet"
+                  : undefined
+              }
             />
             <Stat
               label="Node running for"
-              value={info.running && info.startedAt ? formatDuration(now - info.startedAt) : "—"}
+              value={info.running && info.startedAt ? formatDuration(node.now - info.startedAt) : "—"}
               hint={info.autostart ? "restarts when the Hub opens" : undefined}
             />
             <Stat
@@ -294,7 +515,6 @@ export function NodeDashboard({
               hint={mine ? `bond ${formatNativeAmount(mine.bond, decimals, { maxFractionDigits: 2 })} BOING` : undefined}
             />
           </div>
-
 
           <div className="hc-grid">
             <LineChart
@@ -337,16 +557,7 @@ export function NodeDashboard({
               {info.nodeId && <CopyText value={info.nodeId} label="Copy" />}
               <span className="tn__spacer" />
               {info.nodeId && !mine && (
-                <button
-                  type="button"
-                  className="tn__btn tn__btn--primary"
-                  disabled={!!busy}
-                  onClick={() =>
-                    void act("Loading key…", async () => {
-                      onRegisterWithNodeKey(await nodeApi.revealKey());
-                    })
-                  }
-                >
+                <button type="button" className={`tn__btn${synced ? " tn__btn--primary" : ""}`} disabled={!!busy} onClick={onRegister}>
                   Register this node
                 </button>
               )}
@@ -357,20 +568,21 @@ export function NodeDashboard({
             <p className="tn__muted tn__small">
               The node key is kept in your system's credential store and passed to the node when it starts.
               {!mine && " Register once your node is synced, so it can produce its turns from the next epoch."}
-              {!mine && !synced && info.running && " It's still catching up."}
               {mine && !info.running && " Your validator is registered but this node is stopped, so it's missing its turns."}
             </p>
           </div>
+            </>
+          )}
         </>
       )}
 
       {/* Mainnet beta rewards: real rules only, no promise. */}
-      <div className="tn__card" style={{ marginTop: 12 }}>
-        <div className="tn__row">
+      <details className="tn__card" style={{ marginTop: 12 }}>
+        <summary className="tn__row">
           <strong>BOING to expect at mainnet beta</strong>
           <span className="tn__spacer" />
           <strong>0 BOING</strong>
-        </div>
+        </summary>
         <p className="tn__muted tn__small">
           Testnet BOING has no value and running a testnet validator doesn't earn mainnet BOING. The mainnet beta
           (planned for mid-January 2027) runs only the team's validator, and the staking reward pool pays nothing until
@@ -405,13 +617,37 @@ export function NodeDashboard({
             Tokenomics and testnet
           </button>
         </div>
-      </div>
+      </details>
 
       {info.installed && (
         <div style={{ marginTop: 12 }}>
-          <button type="button" className="tn__link" onClick={() => setShowLog((s) => !s)}>
-            {showLog ? "Hide node log" : "Show node log"}
-          </button>
+          <div className="tn__row">
+            <button type="button" className="tn__link" onClick={() => setShowLog((s) => !s)}>
+              {showLog ? "Hide node log" : "Show node log"}
+            </button>
+            {!info.running && !ports && !restoring && (
+              <button type="button" className="tn__link" onClick={() => setPorts({ rpc: String(info.rpcPort), p2p: String(info.p2pPort) })}>
+                Change ports
+              </button>
+            )}
+            {snapshot && info.hasChainData && !info.running && !restoring && !confirmReplace && (
+              <button type="button" className="tn__link" onClick={() => setConfirmReplace(true)}>
+                Start over from the latest snapshot
+              </button>
+            )}
+          </div>
+          {confirmReplace && snapshot && (
+            <div className="vd__callout">
+              Replace this node's chain data with the snapshot at block {snapshot.height.toLocaleString()}? Its node key,
+              peer identity and validator safety records are kept.{" "}
+              <button type="button" className="tn__btn" disabled={!!busy} onClick={() => void fastStart(true)}>
+                Replace and start
+              </button>{" "}
+              <button type="button" className="tn__link" onClick={() => setConfirmReplace(false)}>
+                Cancel
+              </button>
+            </div>
+          )}
           {showLog && (
             <>
               <pre className="tn__code" style={{ maxHeight: 260, overflow: "auto", whiteSpace: "pre-wrap" }}>
@@ -426,16 +662,7 @@ export function NodeDashboard({
           )}
           <p className="tn__muted tn__small">
             Other nodes reach yours on TCP {info.p2pPort}; allow it if your firewall asks. Its RPC uses port{" "}
-            {info.rpcPort}; keep that port closed to the internet.{" "}
-            {!info.running && !ports && (
-              <button
-                type="button"
-                className="tn__link"
-                onClick={() => setPorts({ rpc: String(info.rpcPort), p2p: String(info.p2pPort) })}
-              >
-                Change ports
-              </button>
-            )}
+            {info.rpcPort}; keep that port closed to the internet.
           </p>
           {ports && !info.running && (
             <div className="tn__row">
