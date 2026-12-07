@@ -17,6 +17,7 @@ import {
   type TransactionInput,
 } from './bincode.js';
 import { bytesToHex, hexToAccountId, validateHex32 } from './hex.js';
+import { blake3 } from '@noble/hashes/blake3';
 
 /** 32-byte Ed25519 seed / secret key (same format as Rust `SigningKey::from_bytes`). */
 export type Ed25519SecretKey32 = Uint8Array;
@@ -166,6 +167,52 @@ export function buildBatchTransaction(input: BuildBatchInput): TransactionInput 
     nonce: input.nonce,
     sender: hexToAccountId(sender),
     payload: { kind: 'batch', calls },
+    accessList: { read: accountVec(read), write: accountVec(write) },
+  };
+}
+
+/** Domain of the keyless vesting escrow account (Rust `VESTING_ESCROW_DOMAIN`). */
+export const VESTING_ESCROW_DOMAIN = 'BOING_VESTING_ESCROW_V1';
+
+/** Keyless account holding every locked vesting balance (Rust `vesting_escrow_account`). */
+export function vestingEscrowAccountHex(): string {
+  return validateHex32(bytesToHex(blake3(new TextEncoder().encode(VESTING_ESCROW_DOMAIN))));
+}
+
+export interface BuildVestingCreateInput {
+  nonce: bigint;
+  senderHex: string;
+  /** Account that alone may claim. */
+  beneficiaryHex: string;
+  /** Base units moved from the sender into escrow now. */
+  amount: bigint;
+  /** Unix seconds (block timestamp) of the first step. */
+  firstUnlockTime: bigint;
+  /** Seconds between steps (`VESTING_MONTH_SECS` for monthly). Ignored when `periodCount` is 1. */
+  periodSecs: bigint;
+  /** Equal steps, 1..=1200. */
+  periodCount: number;
+  /** Defaults to sender + the vesting escrow account (read and write). */
+  accessList?: { read: string[]; write: string[] };
+}
+
+/** Native vesting schedule (`TransactionPayload::VestingCreate`, `docs/BOING-NATIVE-VESTING.md`). */
+export function buildVestingCreateTransaction(input: BuildVestingCreateInput): TransactionInput {
+  const sender = validateHex32(input.senderHex);
+  const escrow = vestingEscrowAccountHex();
+  const read = input.accessList?.read ?? [sender, escrow];
+  const write = input.accessList?.write ?? [sender, escrow];
+  return {
+    nonce: input.nonce,
+    sender: hexToAccountId(sender),
+    payload: {
+      kind: 'vestingCreate',
+      beneficiary: hexToAccountId(validateHex32(input.beneficiaryHex)),
+      amount: input.amount,
+      firstUnlockTime: input.firstUnlockTime,
+      periodSecs: input.periodSecs,
+      periodCount: input.periodCount,
+    },
     accessList: { read: accountVec(read), write: accountVec(write) },
   };
 }

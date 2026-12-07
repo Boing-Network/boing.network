@@ -1,0 +1,52 @@
+# Quest Rewards (docs/QUEST-REWARDS.md): eligibility, allocation and the payout round script, end to end
+# against a temp SQLite database and a fake JSON-RPC node. Never touches a real chain.
+
+name: Quest rewards
+
+on:
+  pull_request:
+    paths:
+      - "scripts/quest-rewards-round*.mjs"
+      - "website/functions/api/portal/_lib/rewards*.js"
+      - "website/functions/api/rewards/**"
+      - "website/src/config/rewards-rules-v1.json"
+      - "website/schema.sql"
+      - "boing-sdk/src/payoutQueue.ts"
+      - "boing-sdk/src/transactionBuilder.ts"
+      - ".github/workflows/quest-rewards.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/quest-rewards-round*.mjs"
+      - "website/functions/api/portal/_lib/rewards*.js"
+      - "website/src/config/rewards-rules-v1.json"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Build boing-sdk
+        run: npm ci && npm run build
+        working-directory: boing-sdk
+
+      - name: Website deps
+        run: npm ci
+        working-directory: website
+
+      - name: Rewards unit tests
+        run: node --test website/scripts/rewards.test.mjs
+
+      - name: Payout round end to end
+        run: node --test scripts/quest-rewards-round.test.mjs

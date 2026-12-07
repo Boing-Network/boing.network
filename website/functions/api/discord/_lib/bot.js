@@ -48,6 +48,7 @@ export const COMMANDS = [
   },
   { name: 'network', description: 'Boing testnet status and useful links' },
   { name: 'link', description: 'Link your Discord to your Boing Testnet Passport' },
+  { name: 'rewards', description: 'Your Quest Rewards status (only you see the reply)' },
 ].map((c) => ({ ...c, type: 1, integration_types: [0], contexts: [0] }));
 
 const hexToU8 = (h) => {
@@ -172,4 +173,41 @@ export function networkEmbed({ site, info, rpcUrl }) {
       linkButton('Passport', passportUrl(site)),
     )],
   });
+}
+
+const REWARD_STATUS = { eligible: 'Eligible', held: 'Held for review', ineligible: 'Not eligible', excluded: 'Excluded after review', paid: '✅ Paid' };
+const REWARD_REASON = {
+  below_min_tier: 'below Bronze', not_registered: 'not registered', no_own_tx: 'no transactions sent',
+  few_active_days: 'active on too few days', duplicate_discord: 'Discord already used', funding_unknown: 'funding still being indexed',
+  funding_review: 'funding review',
+};
+
+export function rewardsUrl(site, accountHex) {
+  const u = new URL('/testnet/passport/rewards/', site);
+  if (accountHex) u.searchParams.set('address', accountHex);
+  return u.toString();
+}
+
+/** /rewards reply (always ephemeral). `rounds` = rowToPublic() rows from functions/api/rewards/check.js. */
+export function rewardsEmbed({ site, accountHex, rules, rounds }) {
+  const fields = rounds.slice(0, 5).map((r) => {
+    const lines = [`${REWARD_STATUS[r.status] || r.status} · **${r.amount_boing} BOING** (${r.immediate_boing} now, ${r.vested_boing} vested)`];
+    if (r.reasons.length) lines.push(`Why: ${r.reasons.map((x) => REWARD_REASON[x] || x).join(', ')}`);
+    if (r.status === 'held' && r.appeal_until) lines.push(`Appeal here before ${r.appeal_until.slice(0, 10)}.`);
+    if (r.vesting_url) lines.push(`[Vesting schedule ${r.vesting_schedule_id}](${r.vesting_url})`);
+    return { name: `Round ${r.round}`, value: lines.join('\n'), inline: false };
+  });
+  const description = rounds.length
+    ? `Account \`${shortHex(accountHex)}\``
+    : (rules.live ? 'Your account is not in a published round yet.' : 'Quest Rewards are a draft and no round has been published yet.');
+  return message({
+    embeds: [{
+      title: rules.live ? 'Quest Rewards' : 'Quest Rewards (draft, not live)',
+      description,
+      color: ACCENT,
+      fields,
+      footer: { text: `Rules v${rules.rules_version}` },
+    }],
+    components: [row(linkButton('Rules and lookup', rewardsUrl(site, accountHex)))],
+  }, { ephemeral: true });
 }

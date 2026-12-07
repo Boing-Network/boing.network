@@ -5,6 +5,7 @@
 import * as ed25519 from '@noble/ed25519';
 import { MAX_BATCH_CALLS, validateBatchCalls, encodeSignedTransaction, signableTransactionHash, signableTransactionHashV2, signableTransactionHashWithTip, signableTransactionHashFull, } from './bincode.js';
 import { bytesToHex, hexToAccountId, validateHex32 } from './hex.js';
+import { blake3 } from '@noble/hashes/blake3';
 /** Derive Boing `AccountId` hex (0x + 64 hex) from a 32-byte Ed25519 secret seed. */
 export async function senderHexFromSecretKey(secretKey32) {
     if (secretKey32.length !== 32)
@@ -107,6 +108,32 @@ export function buildBatchTransaction(input) {
         nonce: input.nonce,
         sender: hexToAccountId(sender),
         payload: { kind: 'batch', calls },
+        accessList: { read: accountVec(read), write: accountVec(write) },
+    };
+}
+/** Domain of the keyless vesting escrow account (Rust `VESTING_ESCROW_DOMAIN`). */
+export const VESTING_ESCROW_DOMAIN = 'BOING_VESTING_ESCROW_V1';
+/** Keyless account holding every locked vesting balance (Rust `vesting_escrow_account`). */
+export function vestingEscrowAccountHex() {
+    return validateHex32(bytesToHex(blake3(new TextEncoder().encode(VESTING_ESCROW_DOMAIN))));
+}
+/** Native vesting schedule (`TransactionPayload::VestingCreate`, `docs/BOING-NATIVE-VESTING.md`). */
+export function buildVestingCreateTransaction(input) {
+    const sender = validateHex32(input.senderHex);
+    const escrow = vestingEscrowAccountHex();
+    const read = input.accessList?.read ?? [sender, escrow];
+    const write = input.accessList?.write ?? [sender, escrow];
+    return {
+        nonce: input.nonce,
+        sender: hexToAccountId(sender),
+        payload: {
+            kind: 'vestingCreate',
+            beneficiary: hexToAccountId(validateHex32(input.beneficiaryHex)),
+            amount: input.amount,
+            firstUnlockTime: input.firstUnlockTime,
+            periodSecs: input.periodSecs,
+            periodCount: input.periodCount,
+        },
         accessList: { read: accountVec(read), write: accountVec(write) },
     };
 }

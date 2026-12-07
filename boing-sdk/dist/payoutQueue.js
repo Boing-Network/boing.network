@@ -14,7 +14,7 @@ import { mergeAccessListWithSimulation } from './accessList.js';
 import { BoingRpcError } from './errors.js';
 import { submitSignedTransactionWithHash } from './submitIdempotent.js';
 import { SimulationFailedError } from './submitFlow.js';
-import { buildContractCallTransaction, buildTransferTransaction, senderHexFromSecretKey, signTransactionInputForClient, } from './transactionBuilder.js';
+import { buildBatchTransaction, buildContractCallTransaction, buildTransferTransaction, buildVestingCreateTransaction, vestingEscrowAccountHex, senderHexFromSecretKey, signTransactionInputForClient, } from './transactionBuilder.js';
 import { validateHex32 } from './hex.js';
 import { transactionIdFromSignedTransactionHex } from './bincode.js';
 import { waitForReceipt } from './callEffect.js';
@@ -68,6 +68,14 @@ export class BoingPayoutQueue {
     contractCall(contractHex, calldata, opts = {}) {
         return this.enqueue({ kind: 'contractCall', contractHex, calldata, ...opts });
     }
+    /** Queue a native batch (up to 16 steps, all or nothing). Resolves once accepted by the mempool. */
+    batch(calls, opts = {}) {
+        return this.enqueue({ kind: 'batch', calls, ...opts });
+    }
+    /** Queue a native vesting schedule funded by this key. The receipt's `return_data` is the schedule id. */
+    vestingCreate(p, opts = {}) {
+        return this.enqueue({ kind: 'vestingCreate', ...p, ...opts });
+    }
     /** Queue any supported request. Jobs run one at a time, in order. A failed job rejects only its own promise. */
     enqueue(req) {
         this.queued++;
@@ -105,6 +113,21 @@ export class BoingPayoutQueue {
         if (req.kind === 'transfer') {
             return buildTransferTransaction({ nonce, senderHex: sender, toHex: req.toHex, amount: req.amount, accessList });
         }
+        if (req.kind === 'batch') {
+            return buildBatchTransaction({ nonce, senderHex: sender, calls: req.calls, accessList });
+        }
+        if (req.kind === 'vestingCreate') {
+            return buildVestingCreateTransaction({
+                nonce,
+                senderHex: sender,
+                beneficiaryHex: req.beneficiaryHex,
+                amount: req.amount,
+                firstUnlockTime: req.firstUnlockTime,
+                periodSecs: req.periodSecs,
+                periodCount: req.periodCount,
+                accessList,
+            });
+        }
         return buildContractCallTransaction({
             nonce,
             senderHex: sender,
@@ -116,6 +139,19 @@ export class BoingPayoutQueue {
     defaultAccessList(req, sender) {
         if (req.accessList)
             return req.accessList;
+        if (req.kind === 'batch') {
+            const ids = [sender.toLowerCase()];
+            for (const c of req.calls) {
+                const id = validateHex32(c.kind === 'transfer' ? c.toHex : c.contractHex).toLowerCase();
+                if (!ids.includes(id))
+                    ids.push(id);
+            }
+            return { read: ids, write: [...ids] };
+        }
+        if (req.kind === 'vestingCreate') {
+            const escrow = vestingEscrowAccountHex();
+            return { read: [sender, escrow], write: [sender, escrow] };
+        }
         const other = validateHex32(req.kind === 'transfer' ? req.toHex : req.contractHex);
         return { read: [sender, other], write: [sender, other] };
     }

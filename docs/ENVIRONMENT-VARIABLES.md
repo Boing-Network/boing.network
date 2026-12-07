@@ -96,6 +96,7 @@ Single reference for the `BOING_*` environment variables read by the Rust worksp
 | `BOING_STRICT_CP_POOL_CREATE2` | example `verify_canonical_cp_pool_create2_drift` | `1` = exit non-zero on drift. |
 | `BOING_REPLAY_BLOCKS` | `testnet_replay` test | Path to a block JSONL fixture. |
 | `BOING_BENCH_ACCOUNTS`, `BOING_BENCH_ITERS`, `BOING_BENCH_TOUCH` | benches | See [PERFORMANCE.md](PERFORMANCE.md). |
+| `BOING_DISTRIBUTOR_SECRET_HEX` | `scripts/quest-rewards-round.mjs pay` | Secret of the round's Quest Rewards distributor key. See [QUEST-REWARDS.md](QUEST-REWARDS.md). |
 
 ## Fly.io image (`deploy/fly/entrypoint.sh`)
 

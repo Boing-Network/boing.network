@@ -1,12 +1,14 @@
 /**
  * POST /api/discord/interactions
- * Discord "Interactions Endpoint URL" for Boing Bot slash commands (/passport, /leaderboard, /network, /link).
+ * Discord "Interactions Endpoint URL" for Boing Bot slash commands (/passport, /leaderboard, /network, /link, /rewards).
  * Every request is verified with DISCORD_PUBLIC_KEY; unsigned or badly signed requests get 401 (Discord tests this).
  * Read-only: looks up public Passport data in D1. Linked accounts are found by the caller's Discord id.
  */
 import {
-  T, R, COMMANDS, message, linkPrompt, passportEmbed, leaderboardEmbed, networkEmbed, verifyDiscordRequest,
+  T, R, COMMANDS, message, linkPrompt, passportEmbed, leaderboardEmbed, networkEmbed, rewardsEmbed, verifyDiscordRequest,
 } from './_lib/bot.js';
+import { rewardsForAccount } from '../rewards/check.js';
+import { REWARDS_RULES } from '../portal/_lib/rewardsRules.js';
 import { PASSPORT_RULES, isTrackId } from '../portal/_lib/quests.js';
 import { nextTierProgress } from '../portal/_lib/passportScore.js';
 
@@ -58,6 +60,16 @@ async function leaderboard(env, it) {
   });
 }
 
+async function rewards(env, it) {
+  const callerId = it.member?.user?.id || it.user?.id;
+  const link = await env.DB.prepare('SELECT account_id_hex FROM discord_links WHERE discord_id = ?').bind(callerId).first();
+  if (!link) return linkPrompt(SITE(env));
+  const account = String(link.account_id_hex).toLowerCase();
+  let rounds = [];
+  try { rounds = await rewardsForAccount(env.DB, account); } catch (_) { /* tables not migrated yet */ }
+  return rewardsEmbed({ site: SITE(env), accountHex: account, rules: REWARDS_RULES, rounds });
+}
+
 async function network(env) {
   let info = null;
   try {
@@ -93,6 +105,9 @@ export async function onRequestPost({ env, request }) {
       case 'leaderboard':
         if (!env.DB) break;
         return json(await leaderboard(env, it));
+      case 'rewards':
+        if (!env.DB) break;
+        return json(await rewards(env, it));
     }
   } catch (_) {}
   return json(message({ content: 'Something went wrong on our side. Please try again in a minute.' }, { ephemeral: true }));

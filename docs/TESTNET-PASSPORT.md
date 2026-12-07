@@ -108,6 +108,12 @@ Setup: rebuild the website on the server, set Developer Portal → General Infor
 `DISCORD_CLIENT_ID=… DISCORD_BOT_TOKEN=… node website/scripts/discord-register-commands.mjs` (add `--guild <id>` to test in one
 server instantly; global commands can take up to an hour to appear). `--dry-run` prints the definitions.
 
+## Quest Rewards (draft)
+
+Mainnet BOING rewards by Passport tier, with funding-graph checks (`passport_funding`, written by the credibility indexer),
+payout rounds and native vesting: see [QUEST-REWARDS.md](QUEST-REWARDS.md). Boing Bot `/rewards` shows the caller's status
+privately (re-run `discord-register-commands.mjs` after deploying).
+
 ## Later
 
-- GitHub/X links, sybil heuristics (funding graph, faucet-only accounts), reviewer queue for manual quests.
+- GitHub/X links, reviewer queue for manual quests.

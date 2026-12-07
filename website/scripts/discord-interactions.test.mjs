@@ -29,6 +29,11 @@ function fakeDb(links = {}) {
       if (sql.includes('FROM passport_badges')) return { results: [{ badge_id: 'first_drip', track: 'user' }, { badge_id: 'first_tx', track: 'user' }] };
       if (sql.includes('GROUP BY tier')) return { results: [{ tier: 'gold', n: 1 }, { tier: 'silver', n: 3 }] };
       if (sql.includes('FROM passport_tiers WHERE track')) return { results: [{ account_id_hex: ACC, tier: 'gold', score: 90 }] };
+      if (sql.includes('FROM payout_items')) return { results: [{
+        round_id: 'r1', round_status: 'published', appeal_until: '2026-12-31T00:00:00Z', status: 'held', reasons: '["cluster:funder:0xdead:7","review_gold"]',
+        tiers: '{"user":"silver"}', amount_base: '1000000000000000000000', immediate_base: '250000000000000000000', vested_base: '750000000000000000000',
+        immediate_tx_hash: null, immediate_status: null, vesting_tx_hash: null, vesting_status: null, vesting_schedule_id: null,
+      }] };
       return { results: [] };
     };
     return stmt;
@@ -83,6 +88,19 @@ test('/leaderboard, /link and unknown commands', async () => {
   assert.equal(link.data.flags, 64);
   const unk = await (await call({ type: 2, data: { name: 'nope' } })).json();
   assert.equal(unk.data.flags, 64);
+});
+
+test('/rewards is private, hides cluster details, and prompts unlinked callers', async () => {
+  const res = await (await call({ type: 2, data: { name: 'rewards' }, member: { user: { id: ME } } })).json();
+  assert.equal(res.data.flags, 64);
+  const e = res.data.embeds[0];
+  assert.match(e.title, /draft/);
+  assert.match(e.fields[0].value, /1000 BOING/);
+  assert.match(e.fields[0].value, /funding review/);
+  assert.doesNotMatch(JSON.stringify(e), /0xdead/);
+  const unl = await (await call({ type: 2, data: { name: 'rewards' }, member: { user: { id: '333333333333333333' } } })).json();
+  assert.equal(unl.data.flags, 64);
+  assert.match(unl.data.components[0].components[0].url, /testnet\/passport/);
 });
 
 test('builders and command definitions are valid for Discord limits', () => {
