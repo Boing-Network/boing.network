@@ -221,7 +221,7 @@ export function SetupWizard({
                 <div className="vd__choices">
                   <div className="vd__choice vd__choice--recommended">
                     <strong>Ask on Discord</strong>
-                    <span className="tn__muted tn__small">Fastest. Post your address in the operators channel.</span>
+                    <span className="tn__muted tn__small">Fastest. Post your address in the #node channel.</span>
                     <span className="tn__row">
                       <button type="button" className="tn__btn tn__btn--primary" onClick={() => void openExternal(DISCORD_URL)}>
                         Open Discord

@@ -179,7 +179,7 @@ export function ValidatorsPanel({
           <button type="button" className="tn__link" onClick={() => void openExternal(OPERATOR_MANUAL_URL)}>
             Node Operator Manual (PDF)
           </button>
-          . Questions go to the operators channel on{" "}
+          . Questions go to the #node channel on{" "}
           <button type="button" className="tn__link" onClick={() => void openExternal(DISCORD_URL)}>
             Discord
           </button>

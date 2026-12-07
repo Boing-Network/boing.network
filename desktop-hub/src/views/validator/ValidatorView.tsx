@@ -563,7 +563,7 @@ export function ValidatorView({
                 </p>
                 <ol className="vd__fund">
                   <li>
-                    <strong>Fastest:</strong> ask for a validator top-up in the operators channel on{" "}
+                    <strong>Fastest:</strong> ask for a validator top-up in the #node channel on{" "}
                     <button type="button" className="tn__link" onClick={() => void openExternal(DISCORD_URL)}>
                       Discord
                     </button>{" "}
