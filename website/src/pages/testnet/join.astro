@@ -227,9 +227,13 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
     align-items: center;
     gap: 0.5rem;
     flex-wrap: wrap;
+    max-width: 100%;
     margin-top: 0.25rem;
   }
   .rpc-copy .rpc-url-display {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-size: 0.9rem;
     padding: 0.35rem 0.5rem;
     background: rgba(0,0,0,0.25);
@@ -243,11 +247,12 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
   .muted { color: var(--text-tertiary); }
   .glance-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
     gap: 1rem;
     margin: 0.75rem 0;
   }
   .glance-item {
+    min-width: 0;
     margin: 0;
     padding: 0.85rem 1rem;
     background: rgba(30,41,59,0.35);
@@ -261,7 +266,9 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
     color: var(--text-tertiary);
     margin-bottom: 0.35rem;
   }
-  .glance-item dd { margin: 0; color: var(--text-secondary); }
+  .glance-item dd { margin: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+  .glance-item dd .rpc-copy { display: flex; align-items: flex-start; }
+  .glance-item dd code { -webkit-box-decoration-break: clone; box-decoration-break: clone; line-height: 1.6; }
   .integrator-details {
     border: 1px solid rgba(34,211,238,0.2);
     border-radius: 0.75rem;
