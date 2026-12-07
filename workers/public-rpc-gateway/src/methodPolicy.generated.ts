@@ -9,6 +9,7 @@ export const METHOD_CLASS: Readonly<Record<string, MethodClass>> = {
   "boing_checkNames": "read",
   "boing_clientVersion": "read",
   "boing_faucetRequest": "faucet",
+  "boing_faucetValidatorGrant": "faucet",
   "boing_getAccount": "read",
   "boing_getAccountProof": "read",
   "boing_getAccountTransactions": "read",

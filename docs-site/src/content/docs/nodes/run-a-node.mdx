@@ -150,10 +150,48 @@ other people.
 </Steps>
 
 <Aside type="note" title="First sync">
+To skip most of this, start from the [daily snapshot](#fast-start-from-a-snapshot). The first sync from genesis takes about 5 hours on an SSD near the bootnode (US East), 6 to 10 hours from Europe, and
+12 to 24+ hours from Asia, on a hard disk, or with antivirus scanning the data folder. The node fetches one block at a
+time, so the round trip to the bootnode sets the pace, and no setting speeds it up. Use an SSD, exclude the data folder
+from antivirus real-time scanning, keep the machine awake, and keep the data folder out of OneDrive or Dropbox.
+Progress is kept across restarts; on Windows a restart near the tip spends 15 to 20 minutes reloading saved blocks.
+
 Blocks 1311 to 1317 hold large media uploads (up to about 160 MiB each on the wire). Expect the first sync to slow
 down there and to use a few hundred MB of extra memory. If the height stops moving, see
 [Troubleshooting](/nodes/troubleshooting/).
 </Aside>
+
+## Fast start from a snapshot
+
+A verified copy of the testnet chain is published daily (about 09:55 UTC) as the rolling pre-release [`snapshot-testnet`](https://github.com/Boing-Network/boing.network/releases/tag/snapshot-testnet). It is about 280 MB and holds chain data only: no keys, node identity or media blobs. Each day's copy is checked before upload (the released node loads it and reaches the tip with matching hashes). Starting from it takes about 20 minutes on Windows and a few minutes on Linux, instead of hours.
+
+**Trust:** using a snapshot means trusting the publisher for history up to its height. Every later block is verified by your own node, and you can compare `block_hash` and `state_root` in `SNAPSHOT.json` with any public node. Syncing from genesis still works if you prefer it.
+
+Stop the node first, and unpack into a new, empty folder (the archive has no wrapper folder).
+
+**Windows (PowerShell):**
+
+```powershell
+cd $HOME\Downloads
+curl.exe -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/boing-testnet-snapshot.tar.gz
+curl.exe -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/SNAPSHOT.json
+# must print True:
+(Get-FileHash .\boing-testnet-snapshot.tar.gz -Algorithm SHA256).Hash.ToLower() -eq (Get-Content .\SNAPSHOT.json | ConvertFrom-Json).sha256
+mkdir C:\boing-data; tar -xzf .\boing-testnet-snapshot.tar.gz -C C:\boing-data
+.\boing-node-windows-x86_64.exe --chain-id 6913 --data-dir C:\boing-data --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640
+```
+
+On Windows the first start prints nothing for about 20 minutes while it reads the saved chain, then catches up in seconds.
+
+**Linux** (macOS: use `shasum -a 256 -c SHA256SUMS --ignore-missing` and `boing-node-macos-aarch64`):
+
+```bash
+curl -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/boing-testnet-snapshot.tar.gz
+curl -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+mkdir -p ~/boing-data && tar -xzf boing-testnet-snapshot.tar.gz -C ~/boing-data
+./boing-node-linux-x86_64 --chain-id 6913 --data-dir ~/boing-data --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640
+```
 
 ## Keep it running
 

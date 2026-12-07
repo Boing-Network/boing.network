@@ -21,10 +21,11 @@ const HOUR = 3_600_000;
 
 describe("faucetGuard logic", () => {
   it("defaults to a 24 h address cooldown and 3 claims per IP per day; 0 disables", () => {
-    expect(faucetGuardConfig({})).toEqual({ addressCooldownSecs: 86_400, ipMaxPerDay: 3 });
+    expect(faucetGuardConfig({})).toEqual({ addressCooldownSecs: 86_400, ipMaxPerDay: 3, grantIpMaxPerWeek: 1 });
     expect(faucetGuardConfig({ FAUCET_ADDRESS_COOLDOWN_SECS: "3600", FAUCET_IP_MAX_PER_DAY: "0" })).toEqual({
       addressCooldownSecs: 3600,
       ipMaxPerDay: 0,
+      grantIpMaxPerWeek: 1,
     });
     expect(faucetGuardConfig({ FAUCET_ADDRESS_COOLDOWN_SECS: "junk" }).addressCooldownSecs).toBe(86_400);
   });
@@ -160,5 +161,24 @@ describe("faucet guard through the gateway (enforce)", () => {
     const second = await req();
     expect(second.status).toBe(200);
     expect(second.headers.get("X-Boing-Edge-Policy")).toBe("would-deny:faucet_address_cooldown");
+  });
+});
+
+describe("validator grant guard", () => {
+  it("allows one grant per IP per week by default", async () => {
+    const { checkGrant, recordGrant, grantIpKey, createGuardStore, faucetGuardConfig } = await import("../src/faucetGuard");
+    const store = createGuardStore(null);
+    const cfg = faucetGuardConfig({});
+    expect(cfg.grantIpMaxPerWeek).toBe(1);
+    const key = await grantIpKey("203.0.113.9");
+    const t0 = 1_800_000_000_000;
+    expect((await checkGrant(store, cfg, key, t0)).ok).toBe(true);
+    await recordGrant(store, cfg, key, t0);
+    const denied = await checkGrant(store, cfg, key, t0 + 3_600_000);
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.reason).toBe("faucet_grant_ip_limit");
+    expect((await checkGrant(store, cfg, key, t0 + 8 * 86_400_000)).ok).toBe(true);
+    expect((await checkGrant(store, cfg, await grantIpKey("198.51.100.1"), t0 + 60_000)).ok).toBe(true);
+    expect((await checkGrant(store, faucetGuardConfig({ FAUCET_GRANT_IP_MAX_PER_WEEK: "0" }), key, t0 + 60_000)).ok).toBe(true);
   });
 });

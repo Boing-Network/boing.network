@@ -30,10 +30,10 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 | Explorer | [boing.observer](https://boing.observer) |
 | Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours (at most 3 claims per IP address per 24 hours) |
 | Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
-| First sync | Roughly **6 to 7 hours** from genesis on a typical connection |
+| First sync | About **20 minutes** from the daily snapshot (section 3, *Fast start from a snapshot*). From genesis: about **5 hours** on an SSD near the US East bootnode; **6 to 10 hours** from Europe; **12 to 24+ hours** from Asia, on a hard disk, or with antivirus scanning the data folder |
 
 
-**Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And a fresh node takes hours, not minutes, to catch up, so let it run. If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
+**Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And a node syncing from genesis takes hours, not minutes, to catch up, so let it run or start from the daily snapshot. If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
 
 Testnet BOING has no cash value and the chain may be reset.
 
@@ -59,7 +59,7 @@ The Boing Network Hub desktop app (**version 0.1.33** or newer, from [boing.netw
 
 1. Open **Testnet → Validators**, then **Open Validator**.
 2. Choose **Install node**, then **Start validator node**. The Hub creates a node key and keeps it in your system's credential store.
-3. Wait until **Sync** shows **synced** (the first sync takes roughly 6 to 7 hours), fund the Hub wallet (section 5.2), then choose **Register this node**.
+3. Wait until **Sync** shows **synced** (the first sync takes 5 to 24+ hours depending on your location and disk; see section 2), fund the Hub wallet (section 5.2), then choose **Register this node**.
 
 Closing the window keeps the Hub and the node running in the tray; **Quit** stops both. The Hub node runs on Linux x86_64, macOS (Apple silicon) and Windows x86_64. The Windows installer is not code-signed yet, so SmartScreen shows a warning: choose **More info → Run anyway**.
 
@@ -142,7 +142,39 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_health","params":[]}'
 ```
 
-Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced. The first sync from genesis takes roughly **6 to 7 hours**. If `head_height` is still **0** after a few minutes, see section 6.
+Compare `head_height` with the same call against `https://testnet-rpc.boing.network/`. When they match, you are synced. The first sync from genesis takes about **5 hours** on an SSD near the US East bootnode, **6 to 10 hours** from Europe, and **12 to 24+ hours** from Asia, on a hard disk, or with antivirus scanning the data folder. The node fetches one block at a time, so the round trip to the bootnode sets the pace, and no setting speeds it up. Use an SSD, exclude the data folder from antivirus real-time scanning (Windows Defender), keep the computer awake, and do not put the data folder in OneDrive or Dropbox. Progress is kept across restarts; on Windows a restart near the tip spends 15 to 20 minutes reloading saved blocks before sync resumes. If `head_height` is still **0** after a few minutes, see section 6.
+
+### Fast start from a snapshot
+
+A verified copy of the testnet chain is published daily (about 09:55 UTC) as the rolling pre-release [`snapshot-testnet`](https://github.com/Boing-Network/boing.network/releases/tag/snapshot-testnet). It is about 280 MB and holds chain data only: no keys, node identity or media blobs. Each day's copy is checked before upload (the released node loads it and reaches the tip with matching hashes). Starting from it takes about 20 minutes on Windows and a few minutes on Linux, instead of hours.
+
+**Trust:** using a snapshot means trusting the publisher for history up to its height. Every later block is verified by your own node, and you can compare `block_hash` and `state_root` in `SNAPSHOT.json` with any public node. Syncing from genesis still works if you prefer it.
+
+Stop the node first, and unpack into a new, empty folder (the archive has no wrapper folder).
+
+**Windows (PowerShell):**
+
+```powershell
+cd $HOME\Downloads
+curl.exe -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/boing-testnet-snapshot.tar.gz
+curl.exe -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/SNAPSHOT.json
+# must print True:
+(Get-FileHash .\boing-testnet-snapshot.tar.gz -Algorithm SHA256).Hash.ToLower() -eq (Get-Content .\SNAPSHOT.json | ConvertFrom-Json).sha256
+mkdir C:\boing-data; tar -xzf .\boing-testnet-snapshot.tar.gz -C C:\boing-data
+.\boing-node-windows-x86_64.exe --chain-id 6913 --data-dir C:\boing-data --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640
+```
+
+On Windows the first start prints nothing for about 20 minutes while it reads the saved chain, then catches up in seconds.
+
+**Linux** (macOS: use `shasum -a 256 -c SHA256SUMS --ignore-missing` and `boing-node-macos-aarch64`):
+
+```bash
+curl -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/boing-testnet-snapshot.tar.gz
+curl -LO https://github.com/Boing-Network/boing.network/releases/download/snapshot-testnet/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+mkdir -p ~/boing-data && tar -xzf boing-testnet-snapshot.tar.gz -C ~/boing-data
+./boing-node-linux-x86_64 --chain-id 6913 --data-dir ~/boing-data --p2p-listen /ip4/0.0.0.0/tcp/4001 --bootnodes /dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA --rpc-port 8545 --validator-set open --open-validator-activation-height 400 --name-registry-activation-height 640
+```
 
 ---
 

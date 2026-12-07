@@ -1,27 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { formatNativeAmount, type BoingValidatorInfo, type BoingValidatorsReport } from "@boing-network/boing-sdk";
-import { isTauri } from "../../lib/tauri";
+import { useEffect, useState } from "react";
+import { type BoingValidatorInfo, type BoingValidatorsReport } from "@boing-network/boing-sdk";
 import { shortHex } from "../../lib/format";
 import { openExternal } from "../../lib/openExternal";
-import {
-  REWARD_POOL,
-  estimateMonthlyPoolReward,
-  fetchLocalHealth,
-  formatDuration,
-  nodeApi,
-  type InstallProgress,
-  type LocalHealth,
-  type NodeInfo,
-} from "../../lib/node";
+import { REWARD_POOL, estimateMonthlyPoolReward, formatDuration } from "../../lib/node";
 import { CopyText } from "../testnet/CodeBlock";
 import { LineChart, SplitBar, compactNumber, type Point } from "../../components/charts/Charts";
 import { loadHistory, recordSample, seriesOf, type HistorySample } from "../../lib/validatorHistory";
+import { SYNC_SLACK, type HubNode } from "./useHubNode";
+import { NodeHelp, NodeProblems, SyncStatus, type NodeActions } from "./NodeParts";
 
 const REWARD_POOL_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-STAKING-REWARD-POOL.md";
 const TOKENOMICS_DOC = "https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md";
-/** Within this many blocks of the public tip counts as synced. */
-const SYNC_SLACK = 3;
-const POLL_MS = 5000;
 
 const fmtTime = (t: number) =>
   new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -43,70 +32,20 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
 }
 
 /**
- * "Your validator node" dashboard: install and run the official boing-node from the Hub with one click,
- * then follow sync, on-chain status, uptime, blocks proposed and the mainnet reward rules.
+ * The node dashboard shown once setup is done: status, numbers and charts, with tips and settings
+ * folded away. Problems show up as short callouts only when they happen.
  */
 export function NodeDashboard({
+  node,
+  actions,
   report,
-  decimals,
-  onRegisterWithNodeKey,
-  onRefreshReport,
 }: {
+  node: HubNode;
+  actions: NodeActions;
   report: BoingValidatorsReport | null;
-  decimals: number;
-  /** Fill the registration form below with the Hub node's key. */
-  onRegisterWithNodeKey: (keyHex: string) => void;
-  onRefreshReport: () => void;
 }): React.ReactElement | null {
-  const desktop = isTauri();
-  const [info, setInfo] = useState<NodeInfo | null>(null);
-  const [health, setHealth] = useState<LocalHealth | null>(null);
-  const [progress, setProgress] = useState<InstallProgress | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [showLog, setShowLog] = useState(false);
-  const [ports, setPorts] = useState<{ rpc: string; p2p: string } | null>(null);
-  const [log, setLog] = useState("");
-  const [now, setNow] = useState(() => Date.now() / 1000);
-  const firstHealthy = useRef<{ t: number; h: number } | null>(null);
+  const { info, health, localHeight, networkHeight, synced } = node;
   const [history, setHistory] = useState<HistorySample[]>(() => loadHistory());
-
-  const refresh = useCallback(async () => {
-    if (!desktop) return;
-    try {
-      const i = await nodeApi.info();
-      setInfo(i);
-      setHealth(i.running ? await fetchLocalHealth() : null);
-    } catch (e) {
-      setError(String(e));
-    }
-    setNow(Date.now() / 1000);
-  }, [desktop]);
-
-  useEffect(() => {
-    void refresh();
-    const t = window.setInterval(() => void refresh(), POLL_MS);
-    return () => window.clearInterval(t);
-  }, [refresh]);
-
-  useEffect(() => {
-    if (!desktop) return;
-    let un: (() => void) | undefined;
-    void nodeApi.onInstallProgress(setProgress).then((u) => (un = u));
-    return () => un?.();
-  }, [desktop]);
-
-  useEffect(() => {
-    if (!showLog || !desktop) return;
-    let stop = false;
-    const load = () => nodeApi.logTail().then((t) => !stop && setLog(t)).catch(() => {});
-    void load();
-    const t = window.setInterval(load, POLL_MS);
-    return () => {
-      stop = true;
-      window.clearInterval(t);
-    };
-  }, [showLog, desktop]);
 
   // Record history (at most once a minute per series) whenever the inputs change.
   useEffect(() => {
@@ -119,46 +58,8 @@ export function NodeDashboard({
     setHistory((h) => recordSample(h, sample));
   }, [info, health, report]);
 
-  const act = async (label: string, fn: () => Promise<unknown>) => {
-    setBusy(label);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-      setProgress(null);
-      void refresh();
-    }
-  };
-
-  if (!desktop) {
-    return (
-      <div className="tn__section">
-        <h4 className="tn__h4">Your validator node</h4>
-        <p className="tn__muted">Running a node from the Hub needs the desktop app.</p>
-      </div>
-    );
-  }
   if (!info) return null;
-
-  const networkHeight = report?.height ?? null;
-  const localHeight = health?.head_height ?? null;
-  const synced = localHeight != null && networkHeight != null && localHeight + SYNC_SLACK >= networkHeight;
-  const syncPct =
-    localHeight != null && networkHeight ? Math.min(100, (localHeight / Math.max(networkHeight, 1)) * 100) : null;
-
-  // Catch-up rate since this dashboard first saw the node answering, for a rough ETA.
-  if (localHeight != null && firstHealthy.current == null) firstHealthy.current = { t: now, h: localHeight };
-  if (!info.running) firstHealthy.current = null;
-  let eta: string | null = null;
-  if (firstHealthy.current && localHeight != null && networkHeight != null && !synced) {
-    const dt = now - firstHealthy.current.t;
-    const dh = localHeight - firstHealthy.current.h;
-    if (dt > 30 && dh > 0) eta = formatDuration(((networkHeight - localHeight) / dh) * dt);
-  }
-
+  const { busy } = actions;
   const mine: BoingValidatorInfo | undefined = info.nodeId
     ? report?.validators.find((v) => v.id.toLowerCase() === info.nodeId!.toLowerCase())
     : undefined;
@@ -167,111 +68,79 @@ export function NodeDashboard({
   const assumedValidators = Math.max(openInSet + (mine?.in_set ? 0 : 1), 1);
   const uptimeForEstimate = mine && mine.scheduled_proposals > 0 ? mine.uptime_pct : 100;
   const monthly = estimateMonthlyPoolReward(uptimeForEstimate, assumedValidators);
-
   const behind = info.running && localHeight != null && networkHeight != null ? Math.max(0, networkHeight - localHeight) : null;
   const uptimeNow = mine && mine.scheduled_proposals > 0 ? mine.uptime_pct : null;
-  const pct = progress?.total ? Math.round((progress.downloaded / progress.total) * 100) : null;
+  const restoring = info.restoring || busy === "Loading snapshot…";
+  const badge = restoring
+    ? ["loading snapshot", "tn__badge--warn"]
+    : info.running
+      ? health == null
+        ? ["starting", "tn__badge--warn"]
+        : synced
+          ? ["running, synced", "tn__badge--ok"]
+          : ["running, catching up", "tn__badge--warn"]
+      : [info.installed ? "stopped" : "not installed", "tn__badge--warn"];
 
   return (
     <div className="tn__section">
       <div className="tn__row">
-        <h4 className="tn__h4">Your validator node</h4>
-        <span className="tn__spacer" />
-        {info.running ? (
-          <span className={`tn__badge ${synced ? "tn__badge--ok" : "tn__badge--warn"}`}>
-            {health == null ? "starting" : synced ? "running, synced" : "running, syncing"}
+        <h4 className="tn__h4">Your node</h4>
+        <span className={`tn__badge ${badge[1]}`}>{badge[0]}</span>
+        {info.nodeId && (
+          <span className="tn__muted tn__small">
+            <span className="tn__mono">{shortHex(info.nodeId, 8, 6)}</span> <CopyText value={info.nodeId} label="Copy id" />
           </span>
-        ) : (
-          <span className="tn__badge">{info.installed ? "stopped" : "not installed"}</span>
+        )}
+        <span className="tn__spacer" />
+        {info.installed &&
+          !restoring &&
+          (info.running ? (
+            <button type="button" className="tn__btn" disabled={!!busy} onClick={() => void actions.stop()}>
+              Stop
+            </button>
+          ) : (
+            <button type="button" className="tn__btn tn__btn--primary" disabled={!!busy} onClick={() => void actions.start()}>
+              {busy ?? "Start"}
+            </button>
+          ))}
+        {!info.installed && (
+          <button type="button" className="tn__btn tn__btn--primary" disabled={!!busy || info.installing} onClick={() => void actions.install()}>
+            {busy ?? "Install node"}
+          </button>
         )}
       </div>
 
-      {error && <p className="tn__error">{error}</p>}
-      {info.lastExit && !info.running && <p className="tn__warn">{info.lastExit}</p>}
-
-      {!info.supported ? (
-        <p className="tn__warn">
-          There's no {info.release} build for this computer yet (Linux x86-64, macOS Apple silicon and Windows x86-64
-          only). Use the manual steps below.
-        </p>
-      ) : !info.installed ? (
-        <div className="tn__card">
-          <p className="tn__muted tn__small">
-            The Hub downloads the official {info.release} node from GitHub, checks it against the release checksums
-            and runs it for you. Closing the window keeps the Hub and the node running in the tray; Quit stops both.
-          </p>
-          <div className="tn__actions">
-            <button
-              type="button"
-              className="tn__btn tn__btn--primary"
-              disabled={!!busy || info.installing}
-              onClick={() => void act("Installing…", nodeApi.install)}
-            >
-              {busy || info.installing
-                ? progress?.stage === "verifying"
-                  ? "Verifying…"
-                  : progress?.stage === "installing"
-                    ? "Installing…"
-                    : `Downloading${pct != null ? ` ${pct}%` : "…"}`
-                : `Install node (${info.release})`}
-            </button>
-          </div>
+      <div style={{ height: 10 }} />
+      <NodeProblems node={node} actions={actions} />
+      {mine && !info.running && !restoring && (
+        <div className="vd__callout vd__callout--warn">Your validator is registered but this node is stopped, so it's missing its turns.</div>
+      )}
+      {(info.running || restoring) && !synced && (
+        <div className="tn__card" style={{ margin: "10px 0 12px" }}>
+          <SyncStatus node={node} actions={actions} />
         </div>
-      ) : (
-        <>
-          <div className="tn__actions" style={{ marginBottom: 12 }}>
-            {info.running ? (
-              <button type="button" className="tn__btn" disabled={!!busy} onClick={() => void act("Stopping…", nodeApi.stop)}>
-                Stop node
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="tn__btn tn__btn--primary"
-                disabled={!!busy}
-                onClick={() =>
-                  void act("Starting…", async () => {
-                    await nodeApi.ensureKey();
-                    await nodeApi.start(true);
-                  })
-                }
-              >
-                Start validator node
-              </button>
-            )}
-            {busy && <span className="tn__muted">{busy}</span>}
-          </div>
+      )}
 
           <div className="tn__grid">
             <Stat
               label="Sync"
-              value={
-                !info.running
-                  ? "—"
-                  : localHeight == null
-                    ? "starting…"
-                    : synced
-                      ? "synced"
-                      : syncPct != null
-                        ? `${syncPct.toFixed(1)}%`
-                        : `block ${localHeight.toLocaleString()}`
-              }
-              hint={
-                localHeight != null && networkHeight != null
-                  ? `block ${localHeight.toLocaleString()} of ${networkHeight.toLocaleString()}${eta ? `, about ${eta} left` : ""}`
-                  : info.running
-                    ? "a fresh node takes about 6 to 7 hours to catch up"
-                    : undefined
-              }
+              value={!info.running ? "—" : synced ? "synced" : node.syncPct != null ? `${node.syncPct.toFixed(1)}%` : "starting"}
+              hint={localHeight != null ? `block ${localHeight.toLocaleString()}` : undefined}
             />
             <Stat
               label="Peers"
               value={health?.p2p ? health.p2p.peer_count : "—"}
-              hint={health?.p2p && health.p2p.bootnodes_connected === 0 ? "not connected to the bootnode yet" : undefined}
+              hint={
+                health?.p2p
+                  ? health.p2p.bootnodes_connected > 0
+                    ? "connected to the bootnode"
+                    : "not connected to the bootnode yet"
+                  : undefined
+              }
             />
             <Stat
               label="Node running for"
-              value={info.running && info.startedAt ? formatDuration(now - info.startedAt) : "—"}
+              value={info.running && info.startedAt ? formatDuration(node.now - info.startedAt) : "—"}
               hint={info.autostart ? "restarts when the Hub opens" : undefined}
             />
             <Stat
@@ -288,13 +157,8 @@ export function NodeDashboard({
                   : "after you register"
               }
             />
-            <Stat
-              label="Validator status"
-              value={mine ? `${mine.status}${mine.in_set ? ", in set" : ""}` : "not registered"}
-              hint={mine ? `bond ${formatNativeAmount(mine.bond, decimals, { maxFractionDigits: 2 })} BOING` : undefined}
-            />
-          </div>
 
+          </div>
 
           <div className="hc-grid">
             <LineChart
@@ -328,49 +192,16 @@ export function NodeDashboard({
             />
           </div>
 
-          <div className="tn__card" style={{ marginTop: 12 }}>
-            <div className="tn__row">
-              <span>Node id</span>
-              <span className="tn__mono tn__small" title={info.nodeId ?? ""}>
-                {info.nodeId ? shortHex(info.nodeId, 10, 8) : "created on first start"}
-              </span>
-              {info.nodeId && <CopyText value={info.nodeId} label="Copy" />}
-              <span className="tn__spacer" />
-              {info.nodeId && !mine && (
-                <button
-                  type="button"
-                  className="tn__btn tn__btn--primary"
-                  disabled={!!busy}
-                  onClick={() =>
-                    void act("Loading key…", async () => {
-                      onRegisterWithNodeKey(await nodeApi.revealKey());
-                    })
-                  }
-                >
-                  Register this node
-                </button>
-              )}
-              <button type="button" className="tn__link" onClick={onRefreshReport}>
-                Refresh
-              </button>
-            </div>
-            <p className="tn__muted tn__small">
-              The node key is kept in your system's credential store and passed to the node when it starts.
-              {!mine && " Register once your node is synced, so it can produce its turns from the next epoch."}
-              {!mine && !synced && info.running && " It's still catching up."}
-              {mine && !info.running && " Your validator is registered but this node is stopped, so it's missing its turns."}
-            </p>
-          </div>
-        </>
-      )}
+
+      <NodeHelp node={node} actions={actions} />
 
       {/* Mainnet beta rewards: real rules only, no promise. */}
-      <div className="tn__card" style={{ marginTop: 12 }}>
-        <div className="tn__row">
+      <details className="tn__card" style={{ marginTop: 12 }}>
+        <summary className="tn__row">
           <strong>BOING to expect at mainnet beta</strong>
           <span className="tn__spacer" />
           <strong>0 BOING</strong>
-        </div>
+        </summary>
         <p className="tn__muted tn__small">
           Testnet BOING has no value and running a testnet validator doesn't earn mainnet BOING. The mainnet beta
           (planned for mid-January 2027) runs only the team's validator, and the staking reward pool pays nothing until
@@ -405,68 +236,7 @@ export function NodeDashboard({
             Tokenomics and testnet
           </button>
         </div>
-      </div>
-
-      {info.installed && (
-        <div style={{ marginTop: 12 }}>
-          <button type="button" className="tn__link" onClick={() => setShowLog((s) => !s)}>
-            {showLog ? "Hide node log" : "Show node log"}
-          </button>
-          {showLog && (
-            <>
-              <pre className="tn__code" style={{ maxHeight: 260, overflow: "auto", whiteSpace: "pre-wrap" }}>
-                {log || "No output yet."}
-              </pre>
-              <p className="tn__muted tn__small">
-                Log: <span className="tn__mono">{info.logPath}</span>
-                <br />
-                Data: <span className="tn__mono">{info.dataDir}</span>
-              </p>
-            </>
-          )}
-          <p className="tn__muted tn__small">
-            Other nodes reach yours on TCP {info.p2pPort}; allow it if your firewall asks. Its RPC uses port{" "}
-            {info.rpcPort}; keep that port closed to the internet.{" "}
-            {!info.running && !ports && (
-              <button
-                type="button"
-                className="tn__link"
-                onClick={() => setPorts({ rpc: String(info.rpcPort), p2p: String(info.p2pPort) })}
-              >
-                Change ports
-              </button>
-            )}
-          </p>
-          {ports && !info.running && (
-            <div className="tn__row">
-              <label className="tn__field" style={{ maxWidth: 140 }}>
-                <span>P2P port</span>
-                <input inputMode="numeric" value={ports.p2p} onChange={(e) => setPorts({ ...ports, p2p: e.target.value })} />
-              </label>
-              <label className="tn__field" style={{ maxWidth: 140 }}>
-                <span>RPC port</span>
-                <input inputMode="numeric" value={ports.rpc} onChange={(e) => setPorts({ ...ports, rpc: e.target.value })} />
-              </label>
-              <button
-                type="button"
-                className="tn__btn"
-                disabled={!!busy}
-                onClick={() =>
-                  void act("Saving…", async () => {
-                    await nodeApi.setPorts(Number(ports.rpc), Number(ports.p2p));
-                    setPorts(null);
-                  })
-                }
-              >
-                Save
-              </button>
-              <button type="button" className="tn__link" onClick={() => setPorts(null)}>
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      </details>
     </div>
   );
 }

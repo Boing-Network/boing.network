@@ -1081,6 +1081,7 @@ const BOING_RPC_SUPPORTED_METHODS: &[&str] = &[
     "boing_checkNames",
     "boing_clientVersion",
     "boing_faucetRequest",
+    "boing_faucetValidatorGrant",
     "boing_getAccount",
     "boing_getAccountProof",
     "boing_getBalance",
@@ -1992,6 +1993,38 @@ static FAUCET_RECENT: std::sync::Mutex<std::collections::VecDeque<Instant>> =
 
 static FAUCET_RECENT_HOUR: std::sync::Mutex<std::collections::VecDeque<Instant>> =
     std::sync::Mutex::new(std::collections::VecDeque::new());
+
+static FAUCET_GRANTS_DAY: std::sync::Mutex<std::collections::VecDeque<Instant>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+
+/// File the one-time validator grants are persisted to (set by `main` from `--data-dir`).
+static FAUCET_GRANT_LEDGER_PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
+static FAUCET_GRANT_LEDGER: OnceLock<std::sync::Mutex<faucet::ValidatorGrantLedger>> =
+    OnceLock::new();
+
+/// Persist validator grants under `data_dir` so a restart doesn't allow a second grant. Call before serving.
+pub fn set_faucet_grant_ledger_dir(data_dir: &std::path::Path) {
+    let _ = FAUCET_GRANT_LEDGER_PATH.set(data_dir.join("faucet_validator_grants.txt"));
+}
+
+fn faucet_grant_ledger() -> &'static std::sync::Mutex<faucet::ValidatorGrantLedger> {
+    FAUCET_GRANT_LEDGER.get_or_init(|| {
+        std::sync::Mutex::new(faucet::ValidatorGrantLedger::load(
+            FAUCET_GRANT_LEDGER_PATH.get().cloned(),
+        ))
+    })
+}
+
+/// Node-wide cap on validator grants per rolling 24 h. `BOING_FAUCET_VALIDATOR_GRANTS_PER_DAY`, default 40; 0 = unlimited.
+fn faucet_grants_per_day() -> usize {
+    static PARSED: OnceLock<usize> = OnceLock::new();
+    *PARSED.get_or_init(|| {
+        std::env::var("BOING_FAUCET_VALIDATOR_GRANTS_PER_DAY")
+            .ok()
+            .and_then(|s| s.trim().parse::<usize>().ok())
+            .unwrap_or(40)
+    })
+}
 
 /// Default per-address faucet cooldown: 24 hours (faucet farming, Nov 2026).
 pub const DEFAULT_FAUCET_COOLDOWN_SECS: u64 = 24 * 60 * 60;
@@ -6268,6 +6301,155 @@ async fn dispatch_jsonrpc_request(
                             .insert("warning".into(), serde_json::Value::String(w.into()));
                     }
                     rpc_ok(id, body)
+                }
+                Err(e) => rpc_error(id, -32000, format!("Faucet submit failed: {}", e)),
+            }
+        }
+        "boing_faucetValidatorGrant" => {
+            // One-time grant for a new validator: tops the address up to the bond plus fees
+            // (`BOING_FAUCET_VALIDATOR_GRANT`, default 102 BOING), once per address ever.
+            let (Some(faucet_signer), Some(submit_lock)) = (
+                state.faucet_signer.as_ref(),
+                state.faucet_submit_lock.as_ref(),
+            ) else {
+                return (
+                    StatusCode::OK,
+                    rpc_error(id, -32601, "Faucet not enabled on this node.".into()),
+                );
+            };
+            let to_id = match req
+                .params
+                .and_then(|p| serde_json::from_value::<Vec<String>>(p).ok())
+                .and_then(|v| v.into_iter().next())
+                .and_then(|h| hex::decode(h.trim().trim_start_matches("0x")).ok())
+                .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok())
+            {
+                Some(arr) => AccountId(arr),
+                None => {
+                    return (
+                        StatusCode::OK,
+                        rpc_error(
+                            id,
+                            -32602,
+                            "Invalid params: expected [hex_account_id] (32 bytes hex)".into(),
+                        ),
+                    )
+                }
+            };
+            let faucet_id = testnet_faucet_account_id();
+            let _faucet_gate = submit_lock.lock().await;
+
+            if faucet_grant_ledger()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&to_id)
+            {
+                return (
+                    StatusCode::OK,
+                    rpc_error_with_data(
+                        id,
+                        -32016,
+                        "This address already received its one-time validator grant.".into(),
+                        serde_json::json!({ "reason": "faucet_grant_used" }),
+                    ),
+                );
+            }
+            {
+                let mut recent = FAUCET_GRANTS_DAY.lock().unwrap_or_else(|e| e.into_inner());
+                if !faucet_window_admit(
+                    &mut recent,
+                    Instant::now(),
+                    faucet_grants_per_day(),
+                    Duration::from_secs(86_400),
+                ) {
+                    return (
+                        StatusCode::OK,
+                        rpc_error_with_data(
+                            id,
+                            -32016,
+                            "Today's validator grants are used up; try again tomorrow.".into(),
+                            serde_json::json!({ "reason": "faucet_grant_daily_budget", "retry_after_secs": 3600 }),
+                        ),
+                    );
+                }
+            }
+
+            let n = node.write().await;
+            let tip_height = n.chain.height();
+            let next_denom = n.executor.denomination_at(tip_height.saturating_add(1));
+            let lift = next_denom.unit() / n.executor.denomination_at(tip_height).unit();
+            let grant_boing = faucet::validator_grant_boing();
+            let target = next_denom.scale(grant_boing);
+            let have = n
+                .state
+                .get(&to_id)
+                .map(|s| s.balance.saturating_mul(lift))
+                .unwrap_or(0);
+            let amount = faucet::validator_grant_amount(target, have);
+            if amount == 0 {
+                return (
+                    StatusCode::OK,
+                    rpc_error_with_data(
+                        id,
+                        -32016,
+                        format!("This address already has at least {grant_boing} BOING, enough to register a validator."),
+                        serde_json::json!({ "reason": "faucet_grant_not_needed" }),
+                    ),
+                );
+            }
+            let (chain_nonce, balance_ok) = match n.state.get(&faucet_id) {
+                Some(s) => (s.nonce, s.balance.saturating_mul(lift) >= amount),
+                None => {
+                    return (
+                        StatusCode::OK,
+                        rpc_error(id, -32000, "Faucet account not initialized.".into()),
+                    );
+                }
+            };
+            if !balance_ok {
+                return (
+                    StatusCode::OK,
+                    rpc_error(id, -32000, "Faucet balance too low.".into()),
+                );
+            }
+            let nonce = n.mempool.suggested_next_nonce(faucet_id, chain_nonce);
+            let tx = Transaction {
+                nonce,
+                sender: faucet_id,
+                payload: TransactionPayload::Transfer { to: to_id, amount },
+                access_list: AccessList::new(vec![faucet_id, to_id], vec![faucet_id, to_id]),
+            };
+            let signed = crate::network_preset::sign_for_chain(
+                tx,
+                faucet_signer.as_ref(),
+                crate::network_preset::effective_chain_id(n.executor.execution_history()),
+            );
+            let gossip_copy = signed.clone();
+            match n.submit_transaction(signed) {
+                Ok(()) => {
+                    let _ = n.p2p.broadcast_signed_transaction(&gossip_copy);
+                    faucet_grant_ledger()
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .record(to_id);
+                    info!(
+                        "RPC: faucet validator grant {} (ledger units) to {} (tip_height={})",
+                        amount,
+                        hex::encode(to_id.0),
+                        tip_height
+                    );
+                    rpc_ok(
+                        id,
+                        serde_json::json!({
+                            "ok": true,
+                            "amount": amount.to_string(),
+                            "target_boing": grant_boing.to_string(),
+                            "decimals": next_denom.decimals(),
+                            "to": hex::encode(to_id.0),
+                            "tip_height": tip_height,
+                            "message": format!("Sent enough testnet BOING to reach {grant_boing} BOING. It arrives with the next block."),
+                        }),
+                    )
                 }
                 Err(e) => rpc_error(id, -32000, format!("Faucet submit failed: {}", e)),
             }

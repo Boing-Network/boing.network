@@ -13,6 +13,7 @@ import type {
   GetLogsFilter,
   RpcLogEntry,
   FaucetResult,
+  FaucetValidatorGrantResult,
   QaCheckResponse,
   QaPoolConfigResult,
   QaPoolListResult,
@@ -1317,6 +1318,16 @@ export class BoingClient {
   async faucetRequest(hexAccountId: string): Promise<FaucetResult> {
     const hex = validateHex32(hexAccountId);
     return this.request<FaucetResult>('boing_faucetRequest', [hex]);
+  }
+
+  /**
+   * Testnet one-time validator grant: tops the account up to the open-validator bond plus fees
+   * (102 BOING by default), once per account. Errors with `-32016` and `data.reason`
+   * `faucet_grant_used`, `faucet_grant_not_needed`, `faucet_grant_daily_budget` or `faucet_grant_ip_limit`.
+   */
+  async faucetValidatorGrant(hexAccountId: string): Promise<FaucetValidatorGrantResult> {
+    const hex = validateHex32(hexAccountId);
+    return this.request<FaucetValidatorGrantResult>('boing_faucetValidatorGrant', [hex]);
   }
 }
 

@@ -68,18 +68,22 @@ fn release_url(file: &str) -> String {
 
 #[derive(Default)]
 pub struct NodeState {
-    inner: Mutex<Inner>,
+    pub(crate) inner: Mutex<Inner>,
 }
 
 #[derive(Default)]
-struct Inner {
-    child: Option<Child>,
+pub(crate) struct Inner {
+    pub(crate) child: Option<Child>,
     started_at: Option<u64>,
     validator: bool,
     rpc_port: u16,
     p2p_port: u16,
     last_exit: Option<String>,
     installing: bool,
+    /// Set while a chain snapshot is being downloaded or unpacked; the node can't start meanwhile.
+    pub(crate) restoring: bool,
+    /// Keeps the computer from sleeping while the node runs (dropped when it stops).
+    awake: Option<AwakeGuard>,
 }
 
 fn default_rpc_port() -> u16 {
@@ -103,6 +107,13 @@ struct Settings {
     /// P2P listen port. Change it when another node on this computer already uses 4001.
     #[serde(default = "default_p2p_port")]
     p2p_port: u16,
+    /// Stop the computer from going to sleep while the node runs (a sleeping PC misses its turns).
+    #[serde(default = "default_true")]
+    keep_awake: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -112,6 +123,7 @@ impl Default for Settings {
             validator: false,
             rpc_port: DEFAULT_RPC_PORT,
             p2p_port: DEFAULT_P2P_PORT,
+            keep_awake: true,
         }
     }
 }
@@ -135,6 +147,13 @@ pub struct NodeInfo {
     last_exit: Option<String>,
     /// Public node id (ed25519 public key hex) of the stored validator key, if one exists.
     node_id: Option<String>,
+    /// The data dir already holds chain data (a previous sync or a snapshot).
+    has_chain_data: bool,
+    /// A snapshot download or unpack is in progress.
+    restoring: bool,
+    keep_awake: bool,
+    /// Keep-awake is active right now.
+    keeping_awake: bool,
 }
 
 fn now_secs() -> u64 {
@@ -144,7 +163,7 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn node_root(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn node_root(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_data_dir()
@@ -230,6 +249,79 @@ fn ensure_key() -> Result<String, String> {
     Ok(hex_key)
 }
 
+// ---- keep awake ----
+
+/// Holds off system sleep (not the display) while the node runs. Dropping it releases the hold.
+/// Best effort: if the platform tool is missing, the node still runs.
+pub(crate) struct AwakeGuard {
+    #[cfg(windows)]
+    _stop: std::sync::mpsc::Sender<()>,
+    #[cfg(not(windows))]
+    child: Child,
+}
+
+#[cfg(not(windows))]
+impl Drop for AwakeGuard {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[cfg(windows)]
+fn hold_awake(_node_pid: u32) -> Option<AwakeGuard> {
+    use windows_sys::Win32::System::Power::{
+        SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED,
+    };
+    // The request belongs to the calling thread, so a dedicated thread holds it until the sender drops.
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    std::thread::Builder::new()
+        .name("boing-node-keep-awake".into())
+        .spawn(move || {
+            // SAFETY: plain Win32 call with flag constants; no pointers involved.
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+            let _ = rx.recv();
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        })
+        .ok()?;
+    Some(AwakeGuard { _stop: tx })
+}
+
+#[cfg(target_os = "macos")]
+fn hold_awake(node_pid: u32) -> Option<AwakeGuard> {
+    // `caffeinate -i -w PID` prevents idle sleep until the node exits.
+    Command::new("caffeinate")
+        .args(["-i", "-w", &node_pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+        .map(|child| AwakeGuard { child })
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn hold_awake(node_pid: u32) -> Option<AwakeGuard> {
+    // systemd-inhibit holds a sleep lock for as long as its command (waiting on the node) runs.
+    Command::new("systemd-inhibit")
+        .args([
+            "--what=sleep:idle",
+            "--who=Boing Network Hub",
+            "--why=Your Boing node is running",
+            "--mode=block",
+            "tail",
+            &format!("--pid={node_pid}"),
+            "-f",
+            "/dev/null",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+        .map(|child| AwakeGuard { child })
+}
+
 // ---- process ----
 
 fn refresh(inner: &mut Inner) {
@@ -237,16 +329,18 @@ fn refresh(inner: &mut Inner) {
         match child.try_wait() {
             Ok(Some(status)) => {
                 inner.last_exit = Some(format!(
-                    "The node stopped on its own ({status}). See the log below."
+                    "The node stopped on its own ({status}). Its last log lines are below."
                 ));
                 inner.child = None;
                 inner.started_at = None;
+                inner.awake = None;
             }
             Ok(None) => {}
             Err(e) => {
                 inner.last_exit = Some(e.to_string());
                 inner.child = None;
                 inner.started_at = None;
+                inner.awake = None;
             }
         }
     }
@@ -259,6 +353,7 @@ fn kill(inner: &mut Inner) {
         let _ = child.wait();
     }
     inner.started_at = None;
+    inner.awake = None;
 }
 
 fn open_log(root: &Path) -> Result<File, String> {
@@ -301,12 +396,15 @@ fn spawn(
     app: &AppHandle,
     inner: &mut Inner,
     validator: bool,
-    rpc_port: u16,
-    p2p_port: u16,
+    settings: &Settings,
 ) -> Result<(), String> {
+    let (rpc_port, p2p_port) = (settings.rpc_port, settings.p2p_port);
     refresh(inner);
     if inner.child.is_some() {
         return Err("The node is already running.".into());
+    }
+    if inner.restoring {
+        return Err("Wait for the snapshot to finish unpacking.".into());
     }
     check_ports(rpc_port, p2p_port)?;
     let root = node_root(app)?;
@@ -360,6 +458,11 @@ fn spawn(
     let child = cmd
         .spawn()
         .map_err(|e| format!("Couldn't start the node: {e}"))?;
+    inner.awake = if settings.keep_awake {
+        hold_awake(child.id())
+    } else {
+        None
+    };
     inner.child = Some(child);
     inner.started_at = Some(now_secs());
     inner.validator = validator;
@@ -378,7 +481,7 @@ pub fn autostart(app: &AppHandle) {
     }
     let state = app.state::<NodeState>();
     let mut inner = state.inner.lock().unwrap_or_else(|p| p.into_inner());
-    if let Err(e) = spawn(app, &mut inner, s.validator, s.rpc_port, s.p2p_port) {
+    if let Err(e) = spawn(app, &mut inner, s.validator, &s) {
         inner.last_exit = Some(e);
     }
 }
@@ -429,6 +532,10 @@ pub fn node_info(app: AppHandle, state: State<'_, NodeState>) -> Result<NodeInfo
         log_path: root.join("node.log").to_string_lossy().into_owned(),
         last_exit: inner.last_exit.clone(),
         node_id,
+        has_chain_data: has_chain_data(&root.join("data")),
+        restoring: inner.restoring,
+        keep_awake: settings.keep_awake,
+        keeping_awake: inner.awake.is_some(),
     })
 }
 
@@ -451,7 +558,7 @@ fn emit_progress(app: &AppHandle, stage: &'static str, downloaded: u64, total: O
     );
 }
 
-fn http_client() -> Result<reqwest::Client, String> {
+pub(crate) fn http_client() -> Result<reqwest::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
@@ -571,16 +678,57 @@ pub fn node_start(
     let root = node_root(&app)?;
     let mut settings = load_settings(&root);
     let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
-    spawn(
-        &app,
-        &mut inner,
-        validator,
-        settings.rpc_port,
-        settings.p2p_port,
-    )?;
+    spawn(&app, &mut inner, validator, &settings)?;
     settings.autostart = true;
     settings.validator = validator;
     save_settings(&root, &settings)
+}
+
+/// True when `data_dir` exists and holds anything (a previous sync or an unpacked snapshot).
+pub(crate) fn has_chain_data(data_dir: &Path) -> bool {
+    fs::read_dir(data_dir)
+        .map(|mut d| d.next().is_some())
+        .unwrap_or(false)
+}
+
+/// Turn keep-awake on or off; applies right away if the node is running.
+#[tauri::command]
+pub fn node_set_keep_awake(
+    app: AppHandle,
+    state: State<'_, NodeState>,
+    keep_awake: bool,
+) -> Result<(), String> {
+    let root = node_root(&app)?;
+    let mut settings = load_settings(&root);
+    settings.keep_awake = keep_awake;
+    save_settings(&root, &settings)?;
+    let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+    refresh(&mut inner);
+    let pid = inner.child.as_ref().map(|c| c.id());
+    inner.awake = match (keep_awake, pid) {
+        (true, Some(pid)) => inner.awake.take().or_else(|| hold_awake(pid)),
+        _ => None,
+    };
+    Ok(())
+}
+
+/// Open the node's data folder in the system file manager (for antivirus exclusions and backups).
+#[tauri::command]
+pub fn node_open_data_dir(app: AppHandle) -> Result<(), String> {
+    let dir = node_root(&app)?.join("data");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    Command::new(opener)
+        .arg(&dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Couldn't open {}: {e}", dir.display()))
 }
 
 /// Change the node's ports. Refused while it runs.

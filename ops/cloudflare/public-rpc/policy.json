@@ -98,7 +98,7 @@
     },
     "faucet": {
       "$comment": "Testnet faucet. Remove from the allow list (move to blocked) for any mainnet profile. The node adds a 60 s per-account cooldown (-32016).",
-      "methods": ["boing_faucetRequest"]
+      "methods": ["boing_faucetRequest", "boing_faucetValidatorGrant"]
     },
     "blocked": {
       "$comment": "Never served on the public hostname. Operator and admin methods are authenticated on the node (-32057, X-Boing-Operator) but must not even be reachable from the open internet; use the Fly origin or a private path.",
