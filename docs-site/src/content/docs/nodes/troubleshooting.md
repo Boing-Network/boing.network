@@ -28,6 +28,18 @@ your node.
 
 While catching up, log lines like `Block does not chain to our tip` for new blocks are expected and harmless.
 
+## Refuses to start: data directory in use or inconsistent saved data
+
+From `testnet-v0.1.27` the node keeps a `LOCK` file in its data directory.
+
+- `data directory ... is already in use by another boing-node process`: another node is using the same
+  `--data-dir`. Stop it. A Windows node and a Docker container sharing one bind-mounted Windows folder cannot see each
+  other's lock, so never run both on one folder.
+- `saved data in ... is inconsistent ...`: the saved state does not match the saved chain tip, usually after two
+  nodes wrote to the same folder or a crash. Stop every node process, move the data folder away, and start with an
+  empty folder or from the [daily snapshot](/nodes/run-a-node/#fast-start-from-a-snapshot). Your keys are not
+  affected. (`BOING_SKIP_STATE_CHECK=1` turns the refusal into a warning; not recommended.)
+
 ## Stops at a specific height
 
 The chain switched on new rules at fixed heights. A node whose binary or settings don't include a rule computes a
