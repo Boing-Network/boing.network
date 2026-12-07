@@ -152,6 +152,12 @@ export function diagnoseLog(log: string): LogHint | null {
       fix: "Usually a copy left running from before the Hub restarted or updated. Stop it, then start again.",
       action: "stop-other-node",
     };
+  // A node release older than the network's rules rejects every new block the same way, every 2 s.
+  if ((tail.match(/Invalid receipts root/g) ?? []).length >= 3)
+    return {
+      title: "Your node is out of date and can't accept new blocks.",
+      fix: "The testnet changed its rules. Update the Hub (Settings, then Check for updates) and restart it; it installs the new node by itself.",
+    };
   if (/saved data in .* is inconsistent/i.test(tail))
     return {
       title: "The saved chain data is damaged.",

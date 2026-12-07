@@ -56,6 +56,12 @@ describe("diagnoseLog", () => {
     );
   });
 
+  it("spots a node that is too old for the network's rules", () => {
+    const line = "WARN block_import: Invalid receipts root at height 177700\n";
+    expect(diagnoseLog(line)).toBeNull();
+    expect(diagnoseLog(line.repeat(5))?.title).toMatch(/out of date/);
+  });
+
   it("ignores problems from before the Hub last started the node", () => {
     const old = "bind failed: Address already in use (os error 98)\n";
     expect(diagnoseLog(old + "\n=== Boing Hub: starting testnet-v0.1.27 (validator) at unix 1 ===\nINFO ok")).toBeNull();

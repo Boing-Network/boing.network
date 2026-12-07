@@ -1,6 +1,6 @@
 [package]
 name = "boing-network-hub"
-version = "0.1.35"
+version = "0.1.36"
 description = "Boing Network all-in-one desktop hub"
 authors = ["Boing Network"]
 license = ""
