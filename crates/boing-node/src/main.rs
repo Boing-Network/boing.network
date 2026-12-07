@@ -689,6 +689,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
 
             let p2p_fetch = p2p.clone();
             let sync_trusted_fetch = sync_trusted.clone();
+            let sync_window = std::sync::Arc::new(tokio::sync::Mutex::new(
+                boing_node::sync_window::CatchupWindow::new(
+                    boing_node::sync_window::pipeline_max_from_env(),
+                ),
+            ));
+            let sync_window_fetch = sync_window.clone();
             let gossip_expensive_limiter =
                 std::sync::Arc::new(boing_node::security::GossipPrecheckLimiter::new(
                     boing_node::security::DEFAULT_GOSSIP_EXPENSIVE_PRECHECK_PER_SEC,
@@ -751,27 +757,52 @@ async fn run(args: Args) -> anyhow::Result<()> {
                                 }
                                 continue;
                             }
-                            let imported = {
+                            // Catch-up pipelining (see `sync_window`): import in order, buffer replies
+                            // that arrived ahead of the tip, and keep several requests in flight.
+                            let mut win = sync_window_fetch.lock().await;
+                            let mut next_block = {
+                                let tip = node_clone.read().await.chain.height();
+                                match win.on_fetched(tip, block) {
+                                    boing_node::sync_window::Fetched::Import(b) => Some(*b),
+                                    boing_node::sync_window::Fetched::Buffered
+                                    | boing_node::sync_window::Fetched::Dropped => None,
+                                }
+                            };
+                            let mut imported_any = false;
+                            while let Some(b) = next_block.take() {
                                 let mut n = node_clone.write().await;
-                                match n.import_network_block_catchup(&block) {
+                                if n.consensus_v2_active_for(b.header.height) {
+                                    // Reached the v2 era mid-window: certified sync takes over.
+                                    win.on_import_failed();
+                                    break;
+                                }
+                                match n.import_network_block_catchup(&b) {
                                     Err(e) => {
                                         logging::log_p2p_event_warn("block_catchup", &e);
-                                        false
+                                        win.on_import_failed();
                                     }
                                     Ok(()) => {
                                         tracing::info!(
                                             "P2P: catch-up imported block height={}",
-                                            block.header.height
+                                            b.header.height
                                         );
-                                        true
+                                        imported_any = true;
+                                        let tip = n.chain.height();
+                                        win.on_imported(tip);
+                                        next_block = win.take_next(tip);
                                     }
                                 }
-                            };
+                            }
                             // Keep catching up without waiting for the next sync tick.
-                            if imported {
+                            if imported_any {
+                                let tip = node_clone.read().await.chain.height();
+                                let wanted = win.next_requests(tip);
+                                drop(win);
                                 let peers = sync_peers(&p2p_fetch, &sync_trusted_fetch).await;
-                                if let Some(peer) = peers.choose(&mut rand::rngs::OsRng) {
-                                    let next = block.header.height.saturating_add(1);
+                                for next in wanted {
+                                    let Some(peer) = peers.choose(&mut rand::rngs::OsRng) else {
+                                        break;
+                                    };
                                     if let Err(e) =
                                         p2p_fetch.request_block(*peer, BlockRequest::ByHeight(next))
                                     {
@@ -868,6 +899,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
                             n.consensus_v2_wanted_bodies(),
                         )
                     };
+                    sync_window.lock().await.on_tick(height);
                     let next_height = height + 1;
                     if let Err(e) =
                         p2p_clone.request_block(peer, BlockRequest::ByHeight(next_height))
