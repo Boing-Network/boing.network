@@ -126,7 +126,7 @@ export function formatDuration(seconds: number): string {
  * Measured first-sync times from genesis on the public testnet (docs: nodes/run-a-node, "First sync").
  * Shown before and during a sync so a slow start doesn't look like a hang.
  */
-export const FIRST_SYNC_TIMES = "about 5 hours near the US East coast, 6 to 10 hours from Europe, and 12 to 24 hours or more from Asia or on a slow disk";
+export const FIRST_SYNC_TIMES = "about 30 minutes on a fast connection, and an hour or more from far away or on a slow disk";
 
 /** Problems a first-time operator commonly hits, recognised from the node log. */
 export interface LogHint {

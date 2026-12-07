@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use zeroize::Zeroize;
 
 /// Keep in sync with `src/views/testnet/validatorGuide.ts` (NODE_RELEASE, BOOTNODES).
-pub const NODE_RELEASE: &str = "testnet-v0.1.25";
+pub const NODE_RELEASE: &str = "testnet-v0.1.26";
 const BOOTNODES: &str =
     "/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA";
 const CHAIN_ID: &str = "6913";

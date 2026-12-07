@@ -198,7 +198,7 @@ export function SyncStatus({ node, actions }: { node: HubNode; actions: NodeActi
       <div className="vd__status">
         <div className="vd__status-head">Loading the chain from disk · {formatDuration(node.loadingFor)}</div>
         <Progress pct={null} label="Loading" />
-        <p className="tn__muted tn__small">Can take 15 to 20 minutes on Windows. It's working, not stuck.</p>
+        <p className="tn__muted tn__small">Takes about 20 minutes on Windows. It's working, not stuck.</p>
       </div>
     );
   if (synced)
