@@ -73,6 +73,11 @@ docker run -d --name boing-status-caddy --network boing-status-net --restart unl
   -v boing-status-caddy-data:/data caddy:2
 ```
 
+Ports on the bootnode server (Ubuntu 24.04, plain iptables): add an Oracle security-list ingress
+rule for TCP 80 and 443 from 0.0.0.0/0 in the Oracle console. Docker publishes Caddy's ports
+through its own iptables chains, so no INPUT rule is needed for them; the monitor container
+publishes nothing.
+
 Update: `git pull`, rebuild the image, then `docker rm -f boing-status` and run it again (history
 is kept in the `boing-status-data` volume). Logs: `docker logs boing-status`.
 
