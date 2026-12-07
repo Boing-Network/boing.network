@@ -1,0 +1,119 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import Breadcrumbs from '../../../components/Breadcrumbs.astro';
+import rules from '../../../config/rewards-rules-v1.json';
+import '../../../styles/hub-common.css';
+
+const w = rules.allocation.weights;
+const tierRow = (t) => ['user', 'developer', 'node_operator'].map((k) => w[k][t]);
+const vestPct = rules.vesting.vested_bps / 100;
+const nowPct = rules.vesting.immediate_bps / 100;
+---
+
+<Layout
+  title="Quest rewards — Testnet Passport"
+  description="How Boing Quest Rewards are worked out from Testnet Passport tiers, and a lookup for your address."
+>
+  <article class="portal-page hub-page passport-page">
+    <Breadcrumbs items={[{ label: 'Testnet Portal', href: '/testnet' }, { label: 'Passport', href: '/testnet/passport' }, { label: 'Quest rewards' }]} />
+    <div class="hub-page-main">
+      {!rules.live && (
+        <aside class="incentive-notice rewards-draft" role="note">
+          <p><strong>Draft, not live.</strong> {rules.disclaimer}</p>
+        </aside>
+      )}
+      <section class="section fade-in-up">
+        <h1>Quest rewards</h1>
+        <p>
+          Rewards are paid in mainnet BOING from the community quests allocation, by Testnet Passport tier, to accounts that
+          pass the anti-farming checks. Rules <a href="/testnet/passport/rewards-rules-v1.json">v{rules.rules_version}</a>.
+        </p>
+
+        <h2>Check your address</h2>
+        <form id="rw-form" style="display:flex; gap:.5rem; flex-wrap:wrap; margin: .75rem 0;">
+          <input id="rw-addr" class="input" type="text" placeholder="0x… (64 hex)" aria-label="Account address" style="flex:1; min-width:18rem;" />
+          <button class="btn btn-primary" type="submit">Check</button>
+        </form>
+        <div id="rw-out" class="muted">Enter your Boing address to see your status in published rounds.</div>
+
+        <h2>How amounts are worked out</h2>
+        <p>Each round has a fixed budget. Your share is the budget times your weight, divided by the weight of every eligible account. Your weight is the sum of your tier weights over your tracks. No account gets more than {Number(rules.allocation.per_account_cap_boing).toLocaleString('en-US')} BOING in one round.</p>
+        <table class="leaderboard-table" aria-label="Tier weights">
+          <thead><tr><th>Tier</th><th>User</th><th>Developer</th><th>Node operator</th></tr></thead>
+          <tbody>
+            {['bronze', 'silver', 'gold'].map((t) => (
+              <tr><td>{t.charAt(0).toUpperCase() + t.slice(1)}</td>{tierRow(t).map((v) => <td>{v}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="muted">{rules.allocation.weights_note}</p>
+        <p>{nowPct}% is sent at payout. {vestPct}% is locked in an on-chain vesting schedule for your address that unlocks in {rules.vesting.period_count} monthly steps, the first one month after the payout. You claim unlocked BOING on <a href="https://boing.finance/vesting">boing.finance/vesting</a>.</p>
+
+        <h2>Who qualifies</h2>
+        <ul>
+          <li>A registered Passport account at Bronze or higher in at least one track.</li>
+          <li>Your own transactions on at least {rules.eligibility.min_active_days} different days. Faucet drips alone don't count.</li>
+          <li>Manual quests count once they are verified.</li>
+          <li>One account per Discord account.</li>
+          <li>Groups of {rules.eligibility.funding_cluster.min_cluster_size} or more accounts funded from the same account, or sending their BOING to the same account, are held for review.</li>
+          <li>{rules.eligibility.manual_review}</li>
+          <li>{rules.eligibility.appeals}</li>
+        </ul>
+      </section>
+    </div>
+  </article>
+</Layout>
+
+<style>
+  .rewards-draft {
+    margin: 1rem 0 1.25rem;
+    padding: 0.85rem 1.1rem;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.35));
+    border-left: 3px solid var(--accent-teal, #22d3ee);
+    border-radius: 0.5rem;
+    background: var(--bg-tertiary, rgba(148, 163, 184, 0.08));
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    var form = document.getElementById('rw-form');
+    var input = document.getElementById('rw-addr');
+    var out = document.getElementById('rw-out');
+    var REASONS = {
+      below_min_tier: 'Below Bronze in every track',
+      not_registered: 'Not registered for Passport',
+      no_own_tx: 'No transactions sent from this address',
+      few_active_days: 'Active on too few days',
+      duplicate_discord: 'Discord account already used by another address',
+      funding_unknown: 'Funding history still being indexed',
+      funding_review: 'Held for a funding review',
+    };
+    var STATUS = { eligible: 'Eligible', held: 'Held for review', ineligible: 'Not eligible', excluded: 'Excluded after review', paid: 'Paid' };
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+    function tx(h) { return h ? '<a href="https://boing.observer/tx/' + esc(h) + '?network=mainnet">' + esc(h.slice(0, 10)) + '…</a>' : '—'; }
+    function check(addr) {
+      out.textContent = 'Checking…';
+      fetch('/api/rewards/check?account_id_hex=' + encodeURIComponent(addr)).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.ok) { out.textContent = d.message || 'Could not check this address.'; return; }
+        if (!d.rounds.length) { out.textContent = d.live ? 'This address is not in any published round yet.' : 'No round has been published yet.'; return; }
+        out.innerHTML = '<table class="leaderboard-table"><thead><tr><th>Round</th><th>Status</th><th>Amount (BOING)</th><th>Sent now</th><th>Vested</th><th>Notes</th></tr></thead><tbody>' +
+          d.rounds.map(function (r) {
+            var notes = r.reasons.map(function (x) { return REASONS[x] || x; }).join('; ');
+            if (r.status === 'held' && r.appeal_until) notes += (notes ? '. ' : '') + 'Appeal in Discord before ' + esc(r.appeal_until.slice(0, 10)) + '.';
+            var vest = r.vesting_url ? '<a href="' + esc(r.vesting_url) + '">' + esc(r.vested_boing) + ' (schedule ' + esc(r.vesting_schedule_id) + ')</a>' : esc(r.vested_boing);
+            return '<tr><td>' + esc(r.round) + '</td><td>' + esc(STATUS[r.status] || r.status) + '</td><td>' + esc(r.amount_boing) + '</td><td>' + esc(r.immediate_boing) + ' ' + tx(r.immediate_tx_hash) + '</td><td>' + vest + '</td><td>' + esc(notes) + '</td></tr>';
+          }).join('') + '</tbody></table>';
+      }).catch(function () { out.textContent = 'Could not check this address.'; });
+    }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = input.value.trim().toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(v)) { out.textContent = 'Enter a full address: 0x followed by 64 hex characters.'; return; }
+      history.replaceState(null, '', '?address=' + v);
+      check(v);
+    });
+    var q = new URLSearchParams(location.search).get('address');
+    if (q) { input.value = q; check(q.toLowerCase()); }
+  })();
+</script>

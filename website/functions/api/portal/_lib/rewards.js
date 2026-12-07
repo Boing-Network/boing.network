@@ -1,0 +1,201 @@
+/**
+ * Quest Rewards: anti-farming signals, eligibility and amounts. Pure functions, no I/O.
+ * Shared by the credibility indexer (funding signals), the payout script (rounds) and the checker API.
+ * Rules: website/src/config/rewards-rules-v1.json. Plan: docs/QUEST-REWARDS.md.
+ */
+import { REWARDS_RULES } from './rewardsRules.js';
+import { PASSPORT_RULES } from './quests.js';
+
+const lc = (s) => String(s || '').toLowerCase();
+export const BASE_UNITS_PER_BOING = 10n ** 18n;
+const TIERS = ['none', 'bronze', 'silver', 'gold'];
+
+/** Native BOING moved by a tx row from `boing_getAccountTransactions`: [{ to, amount }] (base units). */
+function transfersOf(tx) {
+  const p = tx.payload || {};
+  const out = [];
+  const amt = (v) => {
+    try { return BigInt(String(v ?? '0').split('.')[0]); } catch { return 0n; }
+  };
+  if (p.kind === 'transfer' && p.to) out.push({ to: lc(p.to), amount: amt(p.amount) });
+  if (p.kind === 'batch' && Array.isArray(p.steps)) {
+    for (const s of p.steps) if (s && s.to) out.push({ to: lc(s.to), amount: amt(s.amount) });
+  }
+  return out;
+}
+
+/**
+ * Funding signals for one account from its tx history (any order).
+ * - first_funder: sender of the oldest successful tx that sent BOING to the account
+ * - sweep_to: account that received the most BOING from it, with its share of everything sent (bps)
+ */
+export function computeFunding(account, txs, faucetHex = PASSPORT_RULES.verification.faucet_account_hex) {
+  const acct = lc(account);
+  const faucet = lc(faucetHex);
+  const ordered = [...(txs || [])].filter((t) => t && t.success)
+    .sort((a, b) => (a.block_height - b.block_height) || (a.tx_index - b.tx_index));
+  let first = null;
+  let faucetDrips = 0;
+  let nonFaucetIn = 0;
+  const outBy = new Map();
+  let outTotal = 0n;
+  for (const t of ordered) {
+    const sender = lc(t.sender);
+    for (const tr of transfersOf(t)) {
+      if (sender !== acct && tr.to === acct) {
+        if (!first) first = { from: sender, at: t.timestamp ? new Date(t.timestamp * 1000).toISOString() : null, height: t.block_height };
+        if (sender === faucet) faucetDrips++;
+        else nonFaucetIn++;
+      }
+      if (sender === acct && tr.to !== acct) {
+        outBy.set(tr.to, (outBy.get(tr.to) || 0n) + tr.amount);
+        outTotal += tr.amount;
+      }
+    }
+  }
+  let sweepTo = null;
+  let sweepAmt = 0n;
+  for (const [to, a] of outBy) if (a > sweepAmt) { sweepTo = to; sweepAmt = a; }
+  return {
+    first_funder: first?.from || null,
+    first_funded_at: first?.at || null,
+    first_funder_is_faucet: !!first && first.from === faucet,
+    faucet_drips_in: faucetDrips,
+    non_faucet_in: nonFaucetIn,
+    sweep_to: sweepTo,
+    sweep_bps: outTotal > 0n ? Number((sweepAmt * 10000n) / outTotal) : 0,
+    sent_out_base: outTotal.toString(),
+  };
+}
+
+/** Weight of one account: sum over its tracks of the tier weight. */
+export function accountWeight(tiersByTrack, weights = REWARDS_RULES.allocation.weights) {
+  let w = 0;
+  for (const [track, tier] of Object.entries(tiersByTrack || {})) w += weights[track]?.[tier] || 0;
+  return w;
+}
+
+/**
+ * Group accounts that share a non-faucet first funder or a sweep destination (sweep_bps >= 5000).
+ * Returns Map(account -> { key, size }) for every account in a group of at least minSize.
+ */
+export function findClusters(fundingRows, minSize = REWARDS_RULES.eligibility.funding_cluster.min_cluster_size) {
+  const groups = new Map();
+  const add = (key, acct) => {
+    if (!groups.has(key)) groups.set(key, new Set());
+    groups.get(key).add(acct);
+  };
+  for (const f of fundingRows) {
+    const acct = lc(f.account_id_hex);
+    if (f.first_funder && !f.first_funder_is_faucet) add(`funder:${lc(f.first_funder)}`, acct);
+    if (f.sweep_to && Number(f.sweep_bps || 0) >= 5000) add(`sweep:${lc(f.sweep_to)}`, acct);
+  }
+  const out = new Map();
+  for (const [key, set] of groups) {
+    if (set.size < minSize) continue;
+    for (const a of set) {
+      const prev = out.get(a);
+      if (!prev || set.size > prev.size) out.set(a, { key, size: set.size });
+    }
+  }
+  return out;
+}
+
+/**
+ * Eligibility for every account in a snapshot.
+ * @param {object} p
+ * @param {{account_id_hex:string, track:string, tier:string, score:number}[]} p.entries snapshot rows
+ * @param {Map<string,object>} p.signals account -> passport_signals row
+ * @param {Map<string,object>} p.funding account -> passport_funding row
+ * @param {Set<string>} p.registered registered accounts
+ * @param {Map<string,string>} p.discordOf account -> discord_id
+ * @returns {{account_id_hex, tiers, weight, status: 'eligible'|'held'|'ineligible', reasons: string[]}[]}
+ */
+export function evaluateEligibility({ entries, signals, funding, registered, discordOf, rules = REWARDS_RULES }) {
+  const el = rules.eligibility;
+  const minRank = TIERS.indexOf(el.min_tier);
+  const byAcct = new Map();
+  for (const e of entries) {
+    const a = lc(e.account_id_hex);
+    if (!byAcct.has(a)) byAcct.set(a, {});
+    if (TIERS.indexOf(e.tier) >= minRank) byAcct.get(a)[e.track] = e.tier;
+  }
+  const clusters = findClusters([...funding.values()].filter((f) => byAcct.has(lc(f.account_id_hex))), el.funding_cluster.min_cluster_size);
+  // One account per Discord: the account that linked first keeps it (discordOf is unique by design; this guards copies).
+  const seenDiscord = new Set();
+  const out = [];
+  for (const [a, tiers] of [...byAcct.entries()].sort(([x], [y]) => (x < y ? -1 : 1))) {
+    const reasons = [];
+    let status = 'eligible';
+    const sig = signals.get(a);
+    const weight = accountWeight(tiers, rules.allocation.weights);
+    if (weight <= 0) { reasons.push('below_min_tier'); status = 'ineligible'; }
+    if (el.registration_required && !registered.has(a)) { reasons.push('not_registered'); status = 'ineligible'; }
+    if (el.requires_non_faucet_tx && !(Number(sig?.tx_sent || 0) >= 1)) { reasons.push('no_own_tx'); status = 'ineligible'; }
+    if (Number(sig?.active_days || 0) < el.min_active_days) { reasons.push('few_active_days'); status = 'ineligible'; }
+    const d = discordOf.get(a);
+    if (el.one_account_per_discord && d) {
+      if (seenDiscord.has(d)) { reasons.push('duplicate_discord'); status = 'ineligible'; }
+      seenDiscord.add(d);
+    }
+    if (status === 'eligible') {
+      const c = clusters.get(a);
+      if (c) { reasons.push(`cluster:${c.key}:${c.size}`); status = 'held'; }
+      if (!funding.get(a)) { reasons.push('funding_unknown'); status = 'held'; }
+      if (Object.values(tiers).includes('gold')) reasons.push('review_gold');
+    }
+    out.push({ account_id_hex: a, tiers, weight: status === 'ineligible' ? 0 : weight, status, reasons });
+  }
+  return out;
+}
+
+/**
+ * Split `budget` (base units) by weight with a per-account cap; excess over the cap is shared among the
+ * others by weight until nobody is over. Integer math: remainders go to the largest weights first, so the
+ * sum is exactly min(budget, cap x n). Returns Map(account -> bigint).
+ */
+export function allocate(weighted, budget, cap) {
+  const out = new Map();
+  let open = weighted.filter((x) => x.weight > 0).map((x) => ({ a: x.account_id_hex, w: BigInt(Math.round(x.weight * 1000)) }));
+  let left = budget;
+  for (;;) {
+    if (!open.length || left <= 0n) break;
+    const W = open.reduce((s, x) => s + x.w, 0n);
+    const over = open.filter((x) => (left * x.w) / W >= cap);
+    if (!over.length) {
+      let given = 0n;
+      const shares = open.map((x) => ({ ...x, s: (left * x.w) / W }));
+      for (const x of shares) given += x.s;
+      let rem = left - given;
+      shares.sort((p, q) => (q.w > p.w ? 1 : q.w < p.w ? -1 : p.a < q.a ? -1 : 1));
+      for (const x of shares) {
+        const extra = rem > 0n && x.s < cap ? 1n : 0n;
+        rem -= extra;
+        out.set(x.a, x.s + extra);
+      }
+      break;
+    }
+    for (const x of over) { out.set(x.a, cap); left -= cap; }
+    const capped = new Set(over.map((x) => x.a));
+    open = open.filter((x) => !capped.has(x.a));
+  }
+  return out;
+}
+
+/** Immediate and vested parts of an amount (base units). */
+export function splitVesting(amount, vesting = REWARDS_RULES.vesting) {
+  const vested = (amount * BigInt(vesting.vested_bps)) / 10000n;
+  return { immediate: amount - vested, vested };
+}
+
+export const boingToBase = (s) => {
+  const [i, f = ''] = String(s).split('.');
+  return BigInt(i) * BASE_UNITS_PER_BOING + BigInt((f + '0'.repeat(18)).slice(0, 18) || '0');
+};
+
+export function formatBoing(base) {
+  const b = BigInt(base);
+  const i = b / BASE_UNITS_PER_BOING;
+  const f = (b % BASE_UNITS_PER_BOING).toString().padStart(18, '0').replace(/0+$/, '').slice(0, 4);
+  return f ? `${i}.${f}` : `${i}`;
+}

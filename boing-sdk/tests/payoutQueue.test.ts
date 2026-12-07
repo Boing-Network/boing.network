@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BoingRpcError } from '../src/errors.js';
 import { BoingPayoutQueue } from '../src/payoutQueue.js';
-import { senderHexFromSecretKey } from '../src/transactionBuilder.js';
+import { senderHexFromSecretKey, vestingEscrowAccountHex } from '../src/transactionBuilder.js';
+import { PayloadVariant } from '../src/bincode.js';
 
 const KEY = new Uint8Array(32).fill(7);
 const TO = '0x' + '0a'.repeat(32);
@@ -83,7 +84,37 @@ function fakeNode(opts: { cap?: number; startNonce?: number; simulate?: (hex: st
   };
 }
 
+/** Payload variant: u32 LE right after nonce (8) + sender (32). */
+function variantOf(hex: string): number {
+  return Buffer.from(hex.replace(/^0x/, '').slice(80, 88), 'hex').readUInt32LE(0);
+}
+
 describe('BoingPayoutQueue', () => {
+  it('queues native batches and vesting schedules', async () => {
+    const seen: string[] = [];
+    const node = fakeNode({
+      simulate: (hex) => {
+        seen.push(hex);
+        return undefined;
+      },
+    });
+    const q = new BoingPayoutQueue({ client: node.client, secretKey32: KEY });
+    const a = await q.batch([
+      { kind: 'transfer', toHex: TO, amount: 5n },
+      { kind: 'transfer', toHex: '0x' + '0b'.repeat(32), amount: 6n },
+    ], { id: 'batch-1' });
+    node.mine();
+    const b = await q.vestingCreate({ beneficiaryHex: TO, amount: 9n, firstUnlockTime: 2_000_000_000n, periodSecs: 2_629_746n, periodCount: 6 }, { id: 'vest-1' });
+    expect([a.nonce, b.nonce]).toEqual([0n, 1n]);
+    expect(a.id).toBe('batch-1');
+    expect(variantOf(seen[0])).toBe(PayloadVariant.Batch);
+    expect(variantOf(seen[1])).toBe(PayloadVariant.VestingCreate);
+  });
+
+  it('derives the vesting escrow account like the node (blake3 of the domain)', () => {
+    expect(vestingEscrowAccountHex()).toBe('0xa5a7b4e84a27097afd2d6fcb3d8832618529bb6011f5bbafce78f106dee7610e');
+  });
+
   it('assigns consecutive nonces to concurrent jobs, in order', async () => {
     const node = fakeNode({ startNonce: 5 });
     const q = new BoingPayoutQueue({ client: node.client, secretKey32: KEY, simulate: false });

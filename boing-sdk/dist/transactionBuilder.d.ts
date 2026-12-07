@@ -77,6 +77,31 @@ export interface BuildBatchInput {
  * Requires nodes running the batch-capable release.
  */
 export declare function buildBatchTransaction(input: BuildBatchInput): TransactionInput;
+/** Domain of the keyless vesting escrow account (Rust `VESTING_ESCROW_DOMAIN`). */
+export declare const VESTING_ESCROW_DOMAIN = "BOING_VESTING_ESCROW_V1";
+/** Keyless account holding every locked vesting balance (Rust `vesting_escrow_account`). */
+export declare function vestingEscrowAccountHex(): string;
+export interface BuildVestingCreateInput {
+    nonce: bigint;
+    senderHex: string;
+    /** Account that alone may claim. */
+    beneficiaryHex: string;
+    /** Base units moved from the sender into escrow now. */
+    amount: bigint;
+    /** Unix seconds (block timestamp) of the first step. */
+    firstUnlockTime: bigint;
+    /** Seconds between steps (`VESTING_MONTH_SECS` for monthly). Ignored when `periodCount` is 1. */
+    periodSecs: bigint;
+    /** Equal steps, 1..=1200. */
+    periodCount: number;
+    /** Defaults to sender + the vesting escrow account (read and write). */
+    accessList?: {
+        read: string[];
+        write: string[];
+    };
+}
+/** Native vesting schedule (`TransactionPayload::VestingCreate`, `docs/BOING-NATIVE-VESTING.md`). */
+export declare function buildVestingCreateTransaction(input: BuildVestingCreateInput): TransactionInput;
 /**
  * `true` when `boing_health.rpc_surface` advertises native batch support. Older nodes omit the
  * flag (→ `false`), so callers should fall back to sequential transfers.

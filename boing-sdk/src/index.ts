@@ -654,6 +654,9 @@ export {
   payloadRunsVm,
   estimateGasLimit,
   withEstimatedGasLimit,
+  buildVestingCreateTransaction,
+  vestingEscrowAccountHex,
+  VESTING_ESCROW_DOMAIN,
 } from './transactionBuilder.js';
 export {
   GAS_PRICE_BASE_UNITS,
@@ -668,7 +671,7 @@ export {
 } from './fees.js';
 export type { PriorityTipTier } from './fees.js';
 export type { SignOptions, BuildContractCallWithValueInput } from './transactionBuilder.js';
-export type { BuildBatchInput, BuildBatchCall, BuildTransferInput, BuildContractCallInput, BuildDeployWithPurposeInput, Ed25519SecretKey32 } from './transactionBuilder.js';
+export type { BuildBatchInput, BuildBatchCall, BuildVestingCreateInput, BuildTransferInput, BuildContractCallInput, BuildDeployWithPurposeInput, Ed25519SecretKey32 } from './transactionBuilder.js';
 export {
   predictCreate2ContractAddress,
   predictNonceDerivedContractAddress,

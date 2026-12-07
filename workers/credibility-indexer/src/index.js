@@ -1,13 +1,14 @@
 /**
  * boing-credibility-indexer — Testnet Passport stage 2.
  * Runs every 15 min: POST /tick from boing-native-dex-indexer's cron via service binding (no own cron: Free 5-cron cap).
- * Also has a scheduled() handler so a cron can be re-added later. Read-only against the chain; writes only to D1 passport_* / validator_uptime_samples / indexer_state.
+ * Also has a scheduled() handler so a cron can be re-added later. Read-only against the chain; writes only to D1 passport_* (incl. passport_funding) / validator_uptime_samples / indexer_state.
  */
 import { PASSPORT_RULES, TRACK_IDS } from '../../../website/functions/api/portal/_lib/quests.js';
 import { rpcCall, fetchDexContracts } from '../../../website/functions/api/portal/_lib/passportVerify.js';
 import {
   computeSignals, computeBadges, computeTiers, tierRank, snapshotLeaf, merkleRoot, isoWeek,
 } from '../../../website/functions/api/portal/_lib/passportScore.js';
+import { computeFunding } from '../../../website/functions/api/portal/_lib/rewards.js';
 import { syncDiscordRoles } from './discord.js';
 
 const lc = (s) => String(s || '').toLowerCase();
@@ -87,6 +88,17 @@ async function refreshAccount(env, ctx, row) {
       uptime.avg_pct, uptime.samples, signals.first_activity_at, signals.last_activity_at, hist.complete ? 1 : 0,
       PASSPORT_RULES.rules_version, ctx.nowIso),
   ];
+  // Quest Rewards anti-farming signals. The first funder is only known when the whole history was read.
+  const f = computeFunding(acct, hist.txs);
+  stmts.push(env.DB.prepare(
+    `INSERT INTO passport_funding (account_id_hex, first_funder, first_funded_at, first_funder_is_faucet, faucet_drips_in, non_faucet_in,
+       sweep_to, sweep_bps, sent_out_base, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(account_id_hex) DO UPDATE SET first_funder=excluded.first_funder, first_funded_at=excluded.first_funded_at,
+       first_funder_is_faucet=excluded.first_funder_is_faucet, faucet_drips_in=excluded.faucet_drips_in, non_faucet_in=excluded.non_faucet_in,
+       sweep_to=excluded.sweep_to, sweep_bps=excluded.sweep_bps, sent_out_base=excluded.sent_out_base, updated_at=excluded.updated_at`,
+  ).bind(acct, hist.complete ? f.first_funder : null, hist.complete ? f.first_funded_at : null, hist.complete && f.first_funder_is_faucet ? 1 : 0,
+    f.faucet_drips_in, f.non_faucet_in, f.sweep_to, f.sweep_bps, f.sent_out_base, ctx.nowIso));
   // Badges are permanent once earned (first earned_at wins).
   for (const b of badges) {
     stmts.push(env.DB.prepare(

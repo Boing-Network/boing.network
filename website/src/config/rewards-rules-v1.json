@@ -1,0 +1,61 @@
+{
+  "name": "Boing Quest Rewards",
+  "rules_version": "1.0.0-draft",
+  "status": "draft",
+  "live": false,
+  "published": null,
+  "disclaimer": "Draft. This program is not live and nothing here is a promise of tokens until status is \"live\" and a round is announced on boing.network and Discord. Amounts are paid in mainnet BOING (chain 6914) from the community_quests allocation after mainnet beta launches.",
+  "payout_chain_id": 6914,
+  "source_allocation": "community_quests",
+  "source_snapshot": "Testnet Passport weekly snapshot (passport_snapshots), chain 6913",
+  "activity_cutoff": null,
+  "activity_cutoff_note": "Set on the day these rules are published. Activity after the cutoff does not count for round 1.",
+  "rounds": [
+    {
+      "id": "r1",
+      "budget_boing": "6000000",
+      "snapshot_week": null,
+      "appeal_days": 14,
+      "status": "planned"
+    }
+  ],
+  "allocation": {
+    "method": "Per round, an account's share = budget x (sum of its tier weights over tracks) / (sum of weights of all eligible accounts). Shares above the per-account cap are capped and the excess is shared among the others in proportion to weight, repeated until nobody is over the cap.",
+    "per_account_cap_boing": "20000",
+    "weights": {
+      "user": { "bronze": 2, "silver": 6, "gold": 16 },
+      "developer": { "bronze": 2, "silver": 6, "gold": 16 },
+      "node_operator": { "bronze": 1, "silver": 3, "gold": 8 }
+    },
+    "weights_note": "Node operators get half weight because validators also earn from the mainnet staking reserve."
+  },
+  "vesting": {
+    "immediate_bps": 2500,
+    "vested_bps": 7500,
+    "period_secs": 2629746,
+    "period_count": 6,
+    "first_unlock_after_secs": 2629746,
+    "note": "25% is sent at payout. 75% is locked in a native vesting schedule for the account (VestingCreate): 6 monthly steps, the first one month after the payout. Claim on boing.finance/vesting."
+  },
+  "eligibility": {
+    "min_tier": "bronze",
+    "registration_required": true,
+    "min_active_days": 3,
+    "requires_non_faucet_tx": true,
+    "manual_quests": "verified only",
+    "one_account_per_discord": true,
+    "funding_cluster": {
+      "min_cluster_size": 5,
+      "rule": "Accounts first funded by the same non-faucet account, or that sent most of their BOING to the same account, are held for review when 5 or more of them would be paid in the same round."
+    },
+    "manual_review": "Every Gold account and the 100 largest payouts are reviewed by hand before sending.",
+    "appeals": "Held accounts can appeal in Discord during the appeal window."
+  },
+  "distribution": {
+    "method": "Push: one fresh distributor key per round, funded with exactly the round total from community_quests. Immediate shares go out as native batch transfers (16 per tx); vested shares as one VestingCreate per account.",
+    "distributor_accounts_hex": []
+  },
+  "changelog": [
+    { "version": "1.0.0-draft", "date": "2026-12-07", "notes": "First draft: tier weights, cap, 25/75 vesting, anti-farming filter." }
+  ]
+}

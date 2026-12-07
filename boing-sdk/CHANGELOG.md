@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Native vesting builder** — `buildVestingCreateTransaction`, `vestingEscrowAccountHex()` and `VESTING_ESCROW_DOMAIN` (default access list: sender + escrow).
+- **Payout queue batches and vesting** — `BoingPayoutQueue.batch(calls)` (native batch, up to 16 steps) and `vestingCreate({ beneficiaryHex, amount, firstUnlockTime, periodSecs, periodCount })`; `PayoutRequest` gains `kind: 'batch'` and `kind: 'vestingCreate'`. Used by the Quest Rewards payout job (`docs/QUEST-REWARDS.md`).
+
 ## [0.7.0] - 2026-12-03
 
 ### Changed

@@ -11,7 +11,7 @@
  * give each process its own key instead.
  */
 import type { BoingClient } from './client.js';
-import { type Ed25519SecretKey32 } from './transactionBuilder.js';
+import { type BuildBatchCall, type Ed25519SecretKey32 } from './transactionBuilder.js';
 import type { ExecutionReceipt } from './types.js';
 type AccessListHex = {
     read: string[];
@@ -27,6 +27,24 @@ export type PayoutRequest = {
     kind: 'contractCall';
     contractHex: string;
     calldata: Uint8Array;
+    accessList?: AccessListHex;
+    id?: string;
+}
+/** Native batch: up to 16 transfers / contract calls under one nonce, all or nothing. */
+ | {
+    kind: 'batch';
+    calls: BuildBatchCall[];
+    accessList?: AccessListHex;
+    id?: string;
+}
+/** Native vesting schedule for `beneficiaryHex`, funded by the queue's key. */
+ | {
+    kind: 'vestingCreate';
+    beneficiaryHex: string;
+    amount: bigint;
+    firstUnlockTime: bigint;
+    periodSecs: bigint;
+    periodCount: number;
     accessList?: AccessListHex;
     id?: string;
 };
@@ -110,6 +128,22 @@ export declare class BoingPayoutQueue {
     }): Promise<SubmittedPayout>;
     /** Queue a contract call (token mint, item grant, ...). Resolves once accepted by the mempool. */
     contractCall(contractHex: string, calldata: Uint8Array, opts?: {
+        id?: string;
+        accessList?: AccessListHex;
+    }): Promise<SubmittedPayout>;
+    /** Queue a native batch (up to 16 steps, all or nothing). Resolves once accepted by the mempool. */
+    batch(calls: BuildBatchCall[], opts?: {
+        id?: string;
+        accessList?: AccessListHex;
+    }): Promise<SubmittedPayout>;
+    /** Queue a native vesting schedule funded by this key. The receipt's `return_data` is the schedule id. */
+    vestingCreate(p: {
+        beneficiaryHex: string;
+        amount: bigint;
+        firstUnlockTime: bigint;
+        periodSecs: bigint;
+        periodCount: number;
+    }, opts?: {
         id?: string;
         accessList?: AccessListHex;
     }): Promise<SubmittedPayout>;
