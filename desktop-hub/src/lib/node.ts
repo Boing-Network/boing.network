@@ -59,6 +59,8 @@ export const nodeApi = {
   stop: () => invoke<void>("node_stop"),
   setPorts: (rpcPort: number, p2pPort: number) => invoke<void>("node_set_ports", { rpcPort, p2pPort }),
   logTail: (maxBytes = 32 * 1024) => invoke<string>("node_log_tail", { maxBytes }),
+  /** Stop a node left running from an earlier Hub session. Resolves true when one was stopped. */
+  stopStray: () => invoke<boolean>("node_stop_stray"),
   ensureKey: () => invoke<string>("node_key_ensure"),
   revealKey: () => invoke<string>("node_key_reveal"),
   setKeepAwake: (keepAwake: boolean) => invoke<void>("node_set_keep_awake", { keepAwake }),
@@ -132,10 +134,30 @@ export const FIRST_SYNC_TIMES = "about 30 minutes on a fast connection, and an h
 export interface LogHint {
   title: string;
   fix: string;
+  /** A one-click fix the Hub can offer next to the hint. */
+  action?: "stop-other-node" | "reset-from-snapshot";
+}
+
+/** The part of the log written since the Hub last started the node. */
+export function currentRun(log: string): string {
+  const i = log.lastIndexOf("=== Boing Hub: starting");
+  return i >= 0 ? log.slice(i) : log;
 }
 
 export function diagnoseLog(log: string): LogHint | null {
-  const tail = log.slice(-16 * 1024);
+  const tail = currentRun(log).slice(-16 * 1024);
+  if (/already in use by another boing-node process/i.test(tail))
+    return {
+      title: "Another node is already using this data folder.",
+      fix: "Usually a copy left running from before the Hub restarted or updated. Stop it, then start again.",
+      action: "stop-other-node",
+    };
+  if (/saved data in .* is inconsistent/i.test(tail))
+    return {
+      title: "The saved chain data is damaged.",
+      fix: "This happens when two nodes shared the folder or the computer lost power while saving. Start over from the latest snapshot. Your node key and wallet are not affected.",
+      action: "reset-from-snapshot",
+    };
   if (/address already in use|os error 10048|os error 98\b|AddrInUse/i.test(tail))
     return {
       title: "Another program is using the node's port.",
@@ -154,6 +176,27 @@ export function diagnoseLog(log: string): LogHint | null {
       fix: "Your network may block outgoing connections on port 4001. Try another network (a phone hotspot is a quick test), turn off a VPN, or allow the node in your firewall.",
     };
   return null;
+}
+
+export interface LoadProgress {
+  stage: "blocks" | "receipts";
+  done: number;
+  total: number;
+  pct: number;
+}
+
+/** Latest "Loading saved chain: blocks 57345 of 100000 (57%)" line of the current run, if any. */
+export function loadProgress(log: string): LoadProgress | null {
+  const re = /Loading saved chain: (blocks|receipts) (\d+) of (\d+) \((\d+)%\)/g;
+  let last: RegExpMatchArray | null = null;
+  for (const m of currentRun(log).matchAll(re)) last = m;
+  if (!last) return null;
+  return {
+    stage: last[1] as LoadProgress["stage"],
+    done: Number(last[2]),
+    total: Number(last[3]),
+    pct: Math.min(100, Number(last[4])),
+  };
 }
 
 /** True when a path sits inside a folder a cloud-sync client watches; syncing the chain there is very slow. */

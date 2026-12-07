@@ -140,7 +140,7 @@ export function SetupWizard({
                       <strong>Fast start</strong>
                       <span className="tn__badge tn__badge--ok">recommended</span>
                     </span>
-                    <span className="tn__muted tn__small">Ready in about 25 minutes · {formatBytes(snapshot.sizeBytes)} download</span>
+                    <span className="tn__muted tn__small">Ready in about 5 minutes · {formatBytes(snapshot.sizeBytes)} download</span>
                   </button>
                   <button type="button" className="vd__choice vw__choice" disabled={!!busy} onClick={() => void actions.start()}>
                     <strong>Full sync</strong>

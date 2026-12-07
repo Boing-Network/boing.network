@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use zeroize::Zeroize;
 
 /// Keep in sync with `src/views/testnet/validatorGuide.ts` (NODE_RELEASE, BOOTNODES).
-pub const NODE_RELEASE: &str = "testnet-v0.1.26";
+pub const NODE_RELEASE: &str = "testnet-v0.1.27";
 const BOOTNODES: &str =
     "/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA";
 const CHAIN_ID: &str = "6913";
@@ -372,6 +372,63 @@ fn open_log(root: &Path) -> Result<File, String> {
 }
 
 /// Fail early with a clear message when another program (often another node) holds a port.
+/// Kill any `boing-node` still running from the Hub's own `bin/` folder that isn't our child: an
+/// orphan left by a Hub crash or an app update. Only the Hub starts binaries from that folder, and
+/// it owns the data dir they use, so a leftover one only blocks the ports and the data-dir lock.
+/// Returns true when something was stopped.
+pub(crate) fn stop_strays(root: &Path) -> bool {
+    let bin_dir = root.join("bin");
+    let found = stop_processes_under(&bin_dir);
+    if found {
+        // Give the OS a moment to release the ports and the data-dir lock.
+        std::thread::sleep(std::time::Duration::from_millis(800));
+    }
+    found
+}
+
+#[cfg(windows)]
+fn stop_processes_under(dir: &Path) -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let prefix = dir.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "@(Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{prefix}', 'OrdinalIgnoreCase') }} | Stop-Process -Force -PassThru).Count"
+    );
+    Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<u32>()
+                .ok()
+        })
+        .is_some_and(|n| n > 0)
+}
+
+#[cfg(not(windows))]
+fn stop_processes_under(dir: &Path) -> bool {
+    let pattern = format!("^{}/", regex_escape(&dir.to_string_lossy()));
+    Command::new("pkill")
+        .args(["-KILL", "-f", &pattern])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[cfg(not(windows))]
+fn regex_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if "\\.+*?()|[]{}^$".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn check_ports(rpc_port: u16, p2p_port: u16) -> Result<(), String> {
     if rpc_port == p2p_port {
         return Err("The RPC and P2P ports must differ.".into());
@@ -406,8 +463,9 @@ fn spawn(
     if inner.restoring {
         return Err("Wait for the snapshot to finish unpacking.".into());
     }
-    check_ports(rpc_port, p2p_port)?;
     let root = node_root(app)?;
+    stop_strays(&root);
+    check_ports(rpc_port, p2p_port)?;
     let bin = binary_path(&root);
     if !bin.exists() {
         return Err("Install the node first.".into());
@@ -476,12 +534,31 @@ fn spawn(
 pub fn autostart(app: &AppHandle) {
     let Ok(root) = node_root(app) else { return };
     let s = load_settings(&root);
-    if !s.autostart || !binary_path(&root).exists() {
+    if !s.autostart {
         return;
     }
+    if binary_path(&root).exists() {
+        start_saved(app, &s);
+        return;
+    }
+    // The Hub was updated to a newer node release: fetch it, then carry on as before.
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match install_release(&app).await {
+            Ok(()) => start_saved(&app, &s),
+            Err(e) => {
+                let state = app.state::<NodeState>();
+                let mut inner = state.inner.lock().unwrap_or_else(|p| p.into_inner());
+                inner.last_exit = Some(format!("Couldn't update the node to {NODE_RELEASE}: {e}"));
+            }
+        }
+    });
+}
+
+fn start_saved(app: &AppHandle, s: &Settings) {
     let state = app.state::<NodeState>();
     let mut inner = state.inner.lock().unwrap_or_else(|p| p.into_inner());
-    if let Err(e) = spawn(app, &mut inner, s.validator, &s) {
+    if let Err(e) = spawn(app, &mut inner, s.validator, s) {
         inner.last_exit = Some(e);
     }
 }
@@ -624,6 +701,19 @@ async fn download_and_verify(app: &AppHandle) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
+/// Delete `bin/<release>` folders other than the current one. Best effort: a binary still running
+/// on Windows can't be removed, and is left for next time.
+fn remove_old_releases(root: &Path) {
+    let Ok(entries) = fs::read_dir(root.join("bin")) else {
+        return;
+    };
+    for e in entries.flatten() {
+        if e.file_name() != NODE_RELEASE && e.path().is_dir() {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 fn extract_binary(zip_bytes: &[u8], dest: &Path) -> Result<(), String> {
     let (_, inner_name) = platform_asset().ok_or("unsupported platform")?;
     let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).map_err(|e| e.to_string())?;
@@ -646,7 +736,13 @@ fn extract_binary(zip_bytes: &[u8], dest: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn node_install(app: AppHandle, state: State<'_, NodeState>) -> Result<(), String> {
+pub async fn node_install(app: AppHandle) -> Result<(), String> {
+    install_release(&app).await
+}
+
+/// Download, verify and unpack this Hub's node release, then drop older releases' binaries.
+async fn install_release(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<NodeState>();
     {
         let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
         if inner.installing {
@@ -655,11 +751,12 @@ pub async fn node_install(app: AppHandle, state: State<'_, NodeState>) -> Result
         inner.installing = true;
     }
     let result = async {
-        let root = node_root(&app)?;
-        let bytes = download_and_verify(&app).await?;
-        emit_progress(&app, "installing", bytes.len() as u64, None);
+        let root = node_root(app)?;
+        let bytes = download_and_verify(app).await?;
+        emit_progress(app, "installing", bytes.len() as u64, None);
         extract_binary(&bytes, &binary_path(&root))?;
-        emit_progress(&app, "done", bytes.len() as u64, None);
+        remove_old_releases(&root);
+        emit_progress(app, "done", bytes.len() as u64, None);
         Ok::<(), String>(())
     }
     .await;
@@ -755,6 +852,20 @@ pub fn node_set_ports(
     settings.rpc_port = rpc_port;
     settings.p2p_port = p2p_port;
     save_settings(&root, &settings)
+}
+
+/// Stop a leftover node from an earlier Hub session that still holds the data folder.
+#[tauri::command]
+pub fn node_stop_stray(app: AppHandle, state: State<'_, NodeState>) -> Result<bool, String> {
+    let root = node_root(&app)?;
+    let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+    refresh(&mut inner);
+    if inner.child.is_some() {
+        return Err("Stop this node first.".into());
+    }
+    let stopped = stop_strays(&root);
+    inner.last_exit = None;
+    Ok(stopped)
 }
 
 #[tauri::command]
@@ -863,6 +974,50 @@ mod tests {
             (s.rpc_port, s.p2p_port, s.autostart),
             (8546, DEFAULT_P2P_PORT, true)
         );
+    }
+
+    #[test]
+    fn old_release_binaries_are_removed() {
+        let root = std::env::temp_dir().join(format!("boing-hub-rel-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for rel in ["testnet-v0.1.20", NODE_RELEASE] {
+            fs::create_dir_all(root.join("bin").join(rel)).unwrap();
+        }
+        remove_old_releases(&root);
+        assert!(!root.join("bin/testnet-v0.1.20").exists());
+        assert!(root.join("bin").join(NODE_RELEASE).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn stray_pattern_escapes_the_path() {
+        assert_eq!(
+            regex_escape("/home/a.b/Application Support (x)/bin"),
+            "/home/a\\.b/Application Support \\(x\\)/bin"
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn stops_only_processes_under_the_folder() {
+        let root = std::env::temp_dir().join(format!("boing-hub-stray-{}", std::process::id()));
+        let bin = root.join("bin").join("rel");
+        fs::create_dir_all(&bin).unwrap();
+        let exe = bin.join("boing-node");
+        fs::copy("/bin/sleep", &exe).unwrap();
+        let mut stray = Command::new(&exe).arg("30").spawn().unwrap();
+        let mut other = Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        assert!(stop_strays(&root));
+        assert!(stray.wait().is_ok());
+        assert!(
+            other.try_wait().unwrap().is_none(),
+            "an unrelated process was killed"
+        );
+        let _ = other.kill();
+        let _ = other.wait();
+        assert!(!stop_strays(&root));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

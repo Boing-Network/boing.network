@@ -6,7 +6,9 @@ import {
   formatBytes,
   formatDuration,
   inCloudSyncedFolder,
+  loadProgress,
   nodeApi,
+  type LoadProgress,
   type InstallProgress,
   type LogHint,
   type SnapshotProgress,
@@ -19,8 +21,8 @@ import type { HubNode } from "./useHubNode";
 export const STALL_WARN_S = 10 * 60;
 /** No peers for this long means the bootnode isn't reachable. */
 export const NO_PEERS_WARN_S = 3 * 60;
-/** Loading saved blocks normally takes up to ~20 minutes on Windows; past this, point at the log. */
-export const LOADING_WARN_S = 45 * 60;
+/** Loading the saved chain takes a few minutes at most (node testnet-v0.1.27+); past this, point at the log. */
+export const LOADING_WARN_S = 15 * 60;
 export const IS_WINDOWS = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
 
 export function Progress({ pct, label }: { pct: number | null; label?: string }): React.ReactElement {
@@ -40,10 +42,14 @@ export interface NodeActions {
   log: string;
   /** A known problem recognised in the log, if any. */
   hint: LogHint | null;
+  /** Progress of loading the saved chain at startup, from the log. */
+  loading: LoadProgress | null;
   troubled: boolean;
   install: () => Promise<void>;
   start: () => Promise<void>;
   fastStart: (replace: boolean) => Promise<void>;
+  /** Stop a node left over from an earlier Hub session, then start this one. */
+  stopOtherAndStart: () => Promise<void>;
   stop: () => Promise<void>;
   act: (label: string, fn: () => Promise<unknown>) => Promise<void>;
   setWantLog: (want: boolean) => void;
@@ -73,7 +79,8 @@ export function useNodeActions(node: HubNode): NodeActions {
     (node.noPeersFor ?? 0) > NO_PEERS_WARN_S ||
     (node.loadingFor ?? 0) > LOADING_WARN_S;
   useEffect(() => {
-    if (!desktop || !(wantLog || troubled)) return;
+    const loadingNow = node.loadingFor != null;
+    if (!desktop || !(wantLog || troubled || loadingNow)) return;
     let stop = false;
     const load = () => nodeApi.logTail().then((t) => !stop && setLog(t)).catch(() => {});
     void load();
@@ -82,7 +89,7 @@ export function useNodeActions(node: HubNode): NodeActions {
       stop = true;
       window.clearInterval(t);
     };
-  }, [wantLog, troubled, desktop]);
+  }, [wantLog, troubled, desktop, node.loadingFor != null]);
 
   const act = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(label);
@@ -106,6 +113,7 @@ export function useNodeActions(node: HubNode): NodeActions {
     snapProgress,
     log,
     hint: troubled || error ? diagnoseLog(log) : null,
+    loading: node.loadingFor != null ? loadProgress(log) : null,
     troubled,
     install: () => act("Installing…", nodeApi.install),
     start: () =>
@@ -116,6 +124,15 @@ export function useNodeActions(node: HubNode): NodeActions {
     fastStart: (replace: boolean) =>
       act("Loading snapshot…", async () => {
         await nodeApi.installSnapshot(replace);
+        await nodeApi.ensureKey();
+        await nodeApi.start(true);
+      }),
+    stopOtherAndStart: () =>
+      act("Starting…", async () => {
+        if (!(await nodeApi.stopStray()))
+          throw new Error(
+            "No leftover Hub node was found. Close the other node (a terminal window, a service or Docker), then start again.",
+          );
         await nodeApi.ensureKey();
         await nodeApi.start(true);
       }),
@@ -135,6 +152,20 @@ export function NodeProblems({ node, actions }: { node: HubNode; actions: NodeAc
     items.push(
       <div className="vd__callout vd__callout--warn" key="hint">
         <strong>{actions.hint.title}</strong> {actions.hint.fix}
+        {actions.hint.action === "stop-other-node" && !info.running && (
+          <div style={{ marginTop: 8 }}>
+            <button type="button" className="tn__btn" disabled={!!actions.busy} onClick={() => void actions.stopOtherAndStart()}>
+              Stop the other node and start
+            </button>
+          </div>
+        )}
+        {actions.hint.action === "reset-from-snapshot" && !info.running && node.snapshot && (
+          <div style={{ marginTop: 8 }}>
+            <button type="button" className="tn__btn" disabled={!!actions.busy} onClick={() => void actions.fastStart(true)}>
+              Start over from the snapshot
+            </button>
+          </div>
+        )}
       </div>,
     );
   else if (info.lastExit && !info.running && !info.restoring)
@@ -193,14 +224,22 @@ export function SyncStatus({ node, actions }: { node: HubNode; actions: NodeActi
       </div>
     );
   if (!info.running) return null;
-  if (node.loadingFor != null)
+  if (node.loadingFor != null) {
+    const load = actions.loading;
     return (
       <div className="vd__status">
-        <div className="vd__status-head">Loading the chain from disk · {formatDuration(node.loadingFor)}</div>
-        <Progress pct={null} label="Loading" />
-        <p className="tn__muted tn__small">Takes about 20 minutes on Windows. It's working, not stuck.</p>
+        <div className="vd__status-head">
+          Loading the saved chain{load ? ` · ${load.pct}%` : ""} · {formatDuration(node.loadingFor)}
+        </div>
+        <Progress pct={load?.pct ?? null} label="Loading" />
+        <p className="tn__muted tn__small">
+          {load
+            ? `Reading saved ${load.stage}: ${load.done.toLocaleString()} of ${load.total.toLocaleString()}.`
+            : "Usually a minute or two. It's working, not stuck."}
+        </p>
       </div>
     );
+  }
   if (synced)
     return (
       <div className="vd__status">
