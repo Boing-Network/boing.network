@@ -8,6 +8,13 @@ import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 A full node downloads every block from the network, checks it, and keeps its own copy of the chain. You can
 use it as a private RPC endpoint, and it is the first step to [becoming a validator](/nodes/validator/).
 
+<Aside type="caution" title="Required upgrade before block 177,700">
+Run `testnet-v0.1.28` or newer before the chain reaches block 177,700 (expected around 14 December 2026, sooner if the
+chain gets busy), when native vesting activates. Older releases stop at the first block after that height with a
+vesting transaction and log `block_import: Invalid receipts root` every 2 seconds. Stop the node, replace the binaries
+and start it again with the same command and data folder.
+</Aside>
+
 ## What you need
 
 | | Minimum | Recommended |
@@ -43,13 +50,13 @@ other people.
    </TabItem>
    <TabItem label="Release zip">
 
-   Use **`testnet-v0.1.27`** (fast first sync and startup; older releases are much slower) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
+   Use **`testnet-v0.1.28`** (required before block 177,700; older releases are much slower) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
    Older releases fork from the chain at one of the activation heights (see [Troubleshooting](/nodes/troubleshooting/)).
 
    ```bash
-   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.27/release-linux-x86_64.zip
+   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.28/release-linux-x86_64.zip
    sha256sum release-linux-x86_64.zip
-   # testnet-v0.1.27 linux: a8470a965dff98509223ca712bd8e55f23d2430e867633cbe14d8848365e3d7f
+   # testnet-v0.1.28 linux: 9d65d2da2835d34051a268ef50fc2cc414dd55fc0f3226c15eadb9a76db8c0a0
    unzip release-linux-x86_64.zip
    mv boing-node-linux-x86_64 boing-node
    mv boing-linux-x86_64 boing
