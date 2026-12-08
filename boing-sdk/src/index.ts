@@ -130,6 +130,7 @@ export type {
   QaCheckResult,
   QaCheckResponse,
   QaPoolConfigResult,
+  QaStatsResult,
   QaPoolItemSummary,
   QaPoolListResult,
   QaPoolVoteResult,

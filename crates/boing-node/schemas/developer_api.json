@@ -506,6 +506,12 @@
         "result": { "type": "object" }
       },
       {
+        "name": "boing_qaStats",
+        "summary": "Deploy QA outcome counts at this node's admission since start, plus review pool fill.",
+        "params": { "type": "array", "maxItems": 0 },
+        "result": { "type": "object" }
+      },
+      {
         "name": "boing_qaPoolVote",
         "summary": "Vote on a QA pool item. Public membership: 4th param signed QaPoolVote tx; admin-only may require operator header.",
         "params": { "type": "array", "minItems": 1 },

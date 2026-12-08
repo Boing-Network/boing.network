@@ -749,6 +749,27 @@ export interface ResolveSlashAppealResult {
 }
 
 /** Result of `boing_qaPoolConfig`. */
+/** `boing_qaStats` result. Counts are node-local and reset when the node restarts. */
+export interface QaStatsResult {
+  admission: {
+    checked: number;
+    allow: number;
+    unsure: number;
+    reject: number;
+    /** Rejects by `rule_id`, e.g. `BLOCKLIST_MATCH`. */
+    reject_by_rule: Record<string, number>;
+    scope: string;
+  };
+  pool: {
+    source: 'canonical' | 'local';
+    accepts_new_pending: boolean;
+    pending_count: number;
+    max_pending_items: number;
+    /** `pending_count / max_pending_items`; 0 when the pool is off. */
+    utilization: number;
+  };
+}
+
 export interface QaPoolConfigResult {
   max_pending_items: number;
   max_pending_per_deployer: number;

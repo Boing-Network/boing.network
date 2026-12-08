@@ -40,6 +40,8 @@ pub struct Mempool {
     /// Deploy QA accepts the native-value opcodes (set by the node from the next block height).
     native_value_opcodes: std::sync::atomic::AtomicBool,
     blake3_opcodes: std::sync::atomic::AtomicBool,
+    /// Deploy QA outcomes at admission since this process started (`boing_qaStats`).
+    qa_stats: Mutex<QaAdmissionStats>,
     /// When true (execution gas fully waived), zero-tip txs use the legacy free-pending cap.
     /// Tip-aware drain/eviction always runs regardless of this flag.
     optional_fees_active: std::sync::atomic::AtomicBool,
@@ -54,6 +56,17 @@ impl Default for Mempool {
 /// Default rule registry for QA (max bytecode size, etc.). Can be replaced with on-chain config later.
 fn default_qa_registry() -> RuleRegistry {
     RuleRegistry::new()
+}
+
+/// Deploy QA outcomes counted at mempool admission (RPC deploys and gossiped deploys this node
+/// checked), since process start. Not consensus data: each node keeps its own counts.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct QaAdmissionStats {
+    pub allow: u64,
+    pub unsure: u64,
+    pub reject: u64,
+    /// Rejects by `rule_id` (e.g. `BLOCKLIST_MATCH`, `INVALID_OPCODE`).
+    pub reject_by_rule: BTreeMap<String, u64>,
 }
 
 #[derive(Default)]
@@ -77,6 +90,27 @@ impl Mempool {
             native_value_opcodes: std::sync::atomic::AtomicBool::new(false),
             blake3_opcodes: std::sync::atomic::AtomicBool::new(false),
             optional_fees_active: std::sync::atomic::AtomicBool::new(false),
+            qa_stats: Mutex::new(QaAdmissionStats::default()),
+        }
+    }
+
+    /// Snapshot of deploy QA outcomes at admission since this process started.
+    pub fn qa_stats(&self) -> QaAdmissionStats {
+        self.qa_stats
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    fn record_qa(&self, result: &QaResult) {
+        let mut s = self.qa_stats.lock().unwrap_or_else(|p| p.into_inner());
+        match result {
+            QaResult::Allow => s.allow += 1,
+            QaResult::Unsure => s.unsure += 1,
+            QaResult::Reject(r) => {
+                s.reject += 1;
+                *s.reject_by_rule.entry(r.rule_id.0.clone()).or_insert(0) += 1;
+            }
         }
     }
 
@@ -285,14 +319,20 @@ impl Mempool {
                     reg = reg.with_blake3_opcodes(true);
                 }
                 let registry = &reg;
-                match check_contract_deploy_full_with_metadata(
+                let result = check_contract_deploy_full_with_metadata(
                     bytecode,
                     purpose,
                     desc_hash,
                     asset_name,
                     asset_symbol,
                     registry,
-                ) {
+                );
+                // Count each deploy once: the first (Enforce) check, not the Unsure re-admit
+                // or a re-insert after a failed block.
+                if qa_mode == DeployQaMode::Enforce && !restoring {
+                    self.record_qa(&result);
+                }
+                match result {
                     QaResult::Reject(reject) => return Err(MempoolError::QaRejected(reject)),
                     QaResult::Unsure => {
                         if qa_mode != DeployQaMode::AdmitUnsure {
@@ -669,7 +709,7 @@ pub enum MempoolError {
 mod tests {
     use super::*;
     use boing_primitives::{AccessList, Transaction, TransactionPayload};
-    use boing_qa::RuleRegistry;
+    use boing_qa::{RuleId, RuleRegistry};
     use ed25519_dalek::SigningKey;
     use rand::rngs::OsRng;
 
@@ -699,6 +739,44 @@ mod tests {
         ));
         assert!(pool.insert_after_pool_allow(signed).is_ok());
         assert_eq!(pool.len(), 1);
+    }
+
+    #[test]
+    fn qa_stats_count_each_deploy_once_by_outcome() {
+        let reg = RuleRegistry::new().with_always_review_categories(vec!["meme".to_string()]);
+        let pool = Mempool::new().with_qa_registry(reg);
+        let key = SigningKey::generate(&mut OsRng);
+        let sender = AccountId(key.verifying_key().to_bytes());
+        let deploy = |nonce: u64, bytecode: Vec<u8>, purpose: &str| {
+            SignedTransaction::new(
+                Transaction {
+                    nonce,
+                    sender,
+                    payload: TransactionPayload::ContractDeployWithPurposeAndMetadata {
+                        bytecode,
+                        purpose_category: purpose.to_string(),
+                        description_hash: None,
+                        asset_name: None,
+                        asset_symbol: None,
+                        create2_salt: None,
+                    },
+                    access_list: AccessList::default(),
+                },
+                &key,
+            )
+        };
+        pool.insert(deploy(0, vec![0x00], "dapp")).unwrap();
+        let unsure = deploy(1, vec![0x00], "meme");
+        assert!(pool.insert(unsure.clone()).is_err());
+        // Re-admitting the Unsure deploy for on-chain review does not count it again.
+        pool.insert_unsure_for_inclusion(unsure).unwrap();
+        assert!(pool.insert(deploy(2, vec![0xee], "dapp")).is_err());
+        assert!(pool.insert(deploy(2, vec![], "dapp")).is_err());
+
+        let s = pool.qa_stats();
+        assert_eq!((s.allow, s.unsure, s.reject), (1, 1, 2));
+        assert_eq!(s.reject_by_rule.get(RuleId::INVALID_OPCODE), Some(&1));
+        assert_eq!(s.reject_by_rule.get(RuleId::MALFORMED_BYTECODE), Some(&1));
     }
 
     #[test]

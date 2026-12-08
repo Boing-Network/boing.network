@@ -67,6 +67,7 @@ export const METHOD_CLASS: Readonly<Record<string, MethodClass>> = {
   "boing_qaPoolConfig": "read",
   "boing_qaPoolList": "read",
   "boing_qaPoolVote": "write",
+  "boing_qaStats": "read",
   "boing_quoteBlobSampleSettle": "heavy_read",
   "boing_registerBlsDualKey": "blocked",
   "boing_registerDappMetrics": "write",

@@ -1145,6 +1145,7 @@ const BOING_RPC_SUPPORTED_METHODS: &[&str] = &[
     "boing_qaPoolConfig",
     "boing_qaPoolList",
     "boing_qaPoolVote",
+    "boing_qaStats",
     "boing_registerDappMetrics",
     "boing_resolveName",
     "boing_resolveSlashAppeal",
@@ -3208,6 +3209,47 @@ async fn dispatch_jsonrpc_request(
                 },
                 Err(e) => rpc_error(id, -32602, format!("Invalid hex: {}", e)),
             }
+        }
+        "boing_qaStats" => {
+            let n = node.read().await;
+            let canonical = n.canonical_qa_pool_for_next_block();
+            let source = if canonical.is_some() {
+                "canonical"
+            } else {
+                "local"
+            };
+            let pending_count = if canonical.is_some() {
+                n.state.export_qa_pending().len()
+            } else {
+                n.qa_pool.pending_len()
+            };
+            let cfg = canonical.unwrap_or_else(|| n.qa_pool.governance_config());
+            let stats = n.mempool.qa_stats();
+            let checked = stats.allow + stats.unsure + stats.reject;
+            rpc_ok(
+                id,
+                serde_json::json!({
+                    "admission": {
+                        "checked": checked,
+                        "allow": stats.allow,
+                        "unsure": stats.unsure,
+                        "reject": stats.reject,
+                        "reject_by_rule": stats.reject_by_rule,
+                        "scope": "this node, since process start",
+                    },
+                    "pool": {
+                        "source": source,
+                        "accepts_new_pending": cfg.accepts_new_pending(),
+                        "pending_count": pending_count,
+                        "max_pending_items": cfg.max_pending_items,
+                        "utilization": if cfg.max_pending_items == 0 {
+                            0.0
+                        } else {
+                            pending_count as f64 / f64::from(cfg.max_pending_items)
+                        },
+                    },
+                }),
+            )
         }
         "boing_qaPoolList" => {
             let n = node.read().await;
