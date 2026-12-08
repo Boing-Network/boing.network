@@ -89,6 +89,15 @@ export async function submitDeployWithPurposeFlow(opts) {
     if (qa.result === 'reject') {
         throw new BoingRpcError(-32050, qa.message ?? 'QA preflight rejected', { rule_id: qa.rule_id, message: qa.message }, 'boing_qaCheck');
     }
+    if (qa.result === 'unsure') {
+        // Unsure goes to community review; where review is off (mainnet beta) it is rejected on chain.
+        const pool = await Promise.resolve()
+            .then(() => opts.client.qaPoolConfig())
+            .catch(() => null);
+        if (pool && pool.accepts_new_pending === false) {
+            throw new BoingRpcError(-32050, 'QA preflight: deploy needs community review, which this network does not accept; choose a specific purpose category or add a description', { rule_id: 'SOFT_RULE_FAILED', message: 'unsure with review pool closed' }, 'boing_qaCheck');
+        }
+    }
     const max = opts.maxSimulationRetries ?? 6;
     let read = opts.accessList?.read ?? [opts.senderHex];
     let write = opts.accessList?.write ?? [opts.senderHex];

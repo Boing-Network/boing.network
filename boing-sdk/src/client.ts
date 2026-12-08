@@ -16,6 +16,7 @@ import type {
   FaucetValidatorGrantResult,
   QaCheckResponse,
   QaPoolConfigResult,
+  QaStatsResult,
   QaPoolListResult,
   QaPoolVoteResult,
   ListSlashRecordsParams,
@@ -1242,6 +1243,14 @@ export class BoingClient {
   /** Read effective QA pool governance config and `pending_count`. */
   async qaPoolConfig(): Promise<QaPoolConfigResult> {
     return this.request<QaPoolConfigResult>('boing_qaPoolConfig', []);
+  }
+
+  /**
+   * Deploy QA outcome counts at this node's admission since it started, plus review pool fill
+   * (`boing_qaStats`). Node-local, reset on restart.
+   */
+  async qaStats(): Promise<QaStatsResult> {
+    return this.request<QaStatsResult>('boing_qaStats', []);
   }
 
   /** Read-only: effective QA rule registry JSON (same shape as `qa_registry.json`). No auth. */

@@ -36,7 +36,15 @@ export type DeployMetaQaUiOutcome = {
  * Map a **`boing_qaCheck`** response to user-facing copy (preflight or post-error messaging).
  * Use with **`preflightContractDeployMetaQa`** on the review step, or after submit failures parsed as QA.
  */
-export declare function describeContractDeployMetaQaResponse(qa: QaCheckResponse): DeployMetaQaUiOutcome;
+export declare function describeContractDeployMetaQaResponse(qa: QaCheckResponse, 
+/**
+ * Review pool state from **`boing_qaPoolConfig`**. When it says the pool takes no new items
+ * (mainnet beta: community review off), an **`unsure`** deploy would be rejected, so signing is
+ * blocked instead of letting the user pay for a deploy that cannot land.
+ */
+pool?: {
+    accepts_new_pending: boolean;
+} | null): DeployMetaQaUiOutcome;
 export type PreflightContractDeployMetaWithUiResult = {
     qa: QaCheckResponse;
     ui: DeployMetaQaUiOutcome;

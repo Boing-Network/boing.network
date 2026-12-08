@@ -69,6 +69,25 @@ describe('dappDeploy', () => {
     expect(ui.detail).toContain('too large');
   });
 
+  it('unsure blocks signing when the review pool is closed', () => {
+    const open = describeContractDeployMetaQaResponse({ result: 'unsure' }, { accepts_new_pending: true });
+    expect(open.readyToSign).toBe(true);
+    const closed = describeContractDeployMetaQaResponse({ result: 'unsure' }, { accepts_new_pending: false });
+    expect(closed.readyToSign).toBe(false);
+    expect(closed.tone).toBe('destructive');
+    expect(describeContractDeployMetaQaResponse({ result: 'unsure' }).readyToSign).toBe(true);
+  });
+
+  it('preflightContractDeployMetaWithUi checks the review pool only for unsure', async () => {
+    const qaCheck = vi.fn().mockResolvedValue({ result: 'unsure' } satisfies QaCheckResponse);
+    const qaPoolConfig = vi.fn().mockResolvedValue({ accepts_new_pending: false });
+    const client = { qaCheck, qaPoolConfig } as unknown as BoingClient;
+    const tx = buildContractDeployMetaTx({ bytecodeHex: '0xab', assetName: 'N', assetSymbol: 's' });
+    const r = await preflightContractDeployMetaWithUi(client, tx);
+    expect(qaPoolConfig).toHaveBeenCalledTimes(1);
+    expect(r.ui.readyToSign).toBe(false);
+  });
+
   it('preflightContractDeployMetaWithUi returns matching qa and ui', async () => {
     const qaCheck = vi.fn().mockResolvedValue({ result: 'allow' } satisfies QaCheckResponse);
     const client = { qaCheck } as unknown as BoingClient;
