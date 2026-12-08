@@ -20,8 +20,8 @@ const TA = id('a1');
 const TB = id('b1');
 const DIR = id('d1');
 // From boing_execution (Rust): factory deployed by 0xde..de, pool for (0xa1.., 0xb1..).
-const FACTORY = '0x6aeaa25aa12ad2b19350a3d9937cfba1276c16dd117c54b0582e470a6e9d1459';
-const POOL = '0x21ed85c8eb5d1af73e9a5182fcd52ad8d03d463aebc30c577d4d2a422b99d38d';
+const FACTORY = '0x4398fc65067cf32b9bf9d1afb8d5ca3e3405a2411d25a20866e168cd28f934ef';
+const POOL = '0xac4aec88a60e84a479903f5dd59f6e9d4d00bb1e9ebacd9667c03bbd211835d3';
 
 describe('native DEX v2', () => {
   it('pool v12 bytecode matches the mainnet beta hash', () => {

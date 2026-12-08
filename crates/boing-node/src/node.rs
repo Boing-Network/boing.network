@@ -2777,10 +2777,18 @@ impl BoingNode {
                 "declared gas limits are not active on this network yet".into(),
             ));
         }
-        if boing_execution::max_vm_gas_with(&signed.tx.payload, 0).is_none() {
+        let Some(fixed) = boing_execution::max_vm_gas_with(&signed.tx.payload, 0) else {
             return Err(MempoolError::GasLimitInvalid(
                 "gas_limit is only allowed on contract calls, deploys and batches".into(),
             ));
+        };
+        // A limit under the fixed cost can only fail out of gas, and used to let large deploys
+        // weigh almost nothing in the block builder (GHSA-xhjc-wwj3-r63g).
+        if signed.gas_limit < fixed {
+            return Err(MempoolError::GasLimitInvalid(format!(
+                "gas_limit {} is below this payload's fixed gas {fixed}",
+                signed.gas_limit
+            )));
         }
         Ok(())
     }

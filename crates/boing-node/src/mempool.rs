@@ -497,6 +497,7 @@ impl Mempool {
         }
         let mut out = Vec::with_capacity(max.min(inner.len));
         let mut vm_gas = 0u64;
+        let mut tx_bytes = 0u64;
         while out.len() < max {
             let Some((_tip, Reverse(nonce), Reverse(sender_bytes))) = heap.pop() else {
                 break;
@@ -506,23 +507,19 @@ impl Mempool {
                 let Some(by_nonce) = inner.by_sender.get_mut(&sender) else {
                     continue;
                 };
-                let weight = by_nonce
-                    .get(&nonce)
-                    .and_then(|s| {
-                        boing_execution::max_vm_gas_declared(
-                            &s.tx.payload,
-                            call_gas_limit,
-                            s.gas_limit,
-                        )
-                    })
-                    .unwrap_or(0);
-                if weight > 0 {
-                    let after = vm_gas.saturating_add(weight);
-                    if vm_gas > 0 && after > vm_gas_budget {
-                        continue; // leave this sender's queue for the next block
-                    }
-                    vm_gas = after;
+                let Some(candidate) = by_nonce.get(&nonce) else {
+                    continue;
+                };
+                let weight = builder_vm_weight(candidate, call_gas_limit);
+                let size = builder_tx_bytes(candidate);
+                if weight > 0 && vm_gas > 0 && vm_gas.saturating_add(weight) > vm_gas_budget {
+                    continue; // leave this sender's queue for the next block
                 }
+                if tx_bytes > 0 && tx_bytes.saturating_add(size) > MAX_BLOCK_TX_BYTES {
+                    continue; // same: the block's encoded transactions would outgrow gossip
+                }
+                vm_gas = vm_gas.saturating_add(weight);
+                tx_bytes = tx_bytes.saturating_add(size);
                 let Some(signed) = by_nonce.remove(&nonce) else {
                     continue;
                 };
@@ -713,6 +710,29 @@ pub enum MempoolError {
     /// Gossip path refused an expensive VM precheck under load (issue #61 item 18).
     #[error("gossip precheck throttled; try again later")]
     GossipPrecheckThrottled,
+}
+
+/// Builder-side cap on the encoded size of a block's transactions. Leaves 1 MiB of the default
+/// gossip frame for the header, framing and the other per-tx vectors (GHSA-xhjc-wwj3-r63g: tiny
+/// declared gas limits let ~1000 large deploys into one block, past the 17 MiB gossip limit).
+pub const MAX_BLOCK_TX_BYTES: u64 =
+    (boing_p2p::gossip_limits::DEFAULT_MAX_GOSSIP_MESSAGE_BYTES as u64).saturating_sub(1024 * 1024);
+
+/// VM weight of a tx for block building: the declared-limit bound from
+/// [`boing_execution::max_vm_gas_declared`], but never below the payload's fixed gas, so a
+/// declared limit under the fixed cost (which can only fail out of gas) cannot weigh ~nothing.
+fn builder_vm_weight(s: &SignedTransaction, call_gas_limit: u64) -> u64 {
+    let declared = boing_execution::max_vm_gas_declared(&s.tx.payload, call_gas_limit, s.gas_limit)
+        .unwrap_or(0);
+    let fixed = boing_execution::max_vm_gas_with(&s.tx.payload, 0).unwrap_or(0);
+    declared.max(fixed)
+}
+
+/// Encoded size of a tx in a block: the transaction plus its signature, tip and gas-limit entries.
+fn builder_tx_bytes(s: &SignedTransaction) -> u64 {
+    bincode::serialized_size(&s.tx)
+        .unwrap_or(u64::MAX / 2)
+        .saturating_add(64 + 16 + 8)
 }
 
 #[cfg(test)]
@@ -1133,6 +1153,79 @@ mod tests {
         // A budget below one call still lets the first call through.
         let out = pool.drain_for_block_with_vm_budget(100, 1, call_gas);
         assert_eq!(out.len(), 2);
+    }
+
+    /// GHSA-xhjc-wwj3-r63g: deploys declaring `gas_limit = 1` used to weigh 1 gas each, so 600
+    /// 32 KiB deploys filled one block past the 17 MiB gossip frame. They now weigh their fixed
+    /// deploy gas, and the block's encoded transactions stay under [`MAX_BLOCK_TX_BYTES`].
+    #[test]
+    fn tiny_declared_gas_deploys_cannot_overfill_a_block() {
+        let pool = Mempool::new();
+        let policy = boing_primitives::TxSigPolicy {
+            chain_id: Some(6914),
+            require_v2: true,
+        };
+        for i in 0..600u64 {
+            let mut seed = [0u8; 32];
+            seed[..8].copy_from_slice(&(i + 1).to_le_bytes());
+            let key = SigningKey::from_bytes(&seed);
+            let sender = AccountId(key.verifying_key().to_bytes());
+            let tx = Transaction {
+                nonce: 0,
+                sender,
+                payload: TransactionPayload::ContractDeploy {
+                    bytecode: vec![0x00; 32 * 1024],
+                    create2_salt: None,
+                },
+                access_list: AccessList::new(vec![sender], vec![sender]),
+            };
+            let signed = SignedTransaction::new_for_chain_full(tx, &key, 6914, 0, 1);
+            pool.insert_with_policy(signed, policy).unwrap();
+        }
+        let out = pool.drain_for_block_with_vm_budget(1000, 100_000_000, 10_000_000);
+        let fixed = boing_execution::max_vm_gas_with(&out[0].tx.payload, 0).unwrap();
+        assert!(
+            out.len() as u64 <= 100_000_000 / fixed,
+            "{} deploys",
+            out.len()
+        );
+        let bytes: u64 = out.iter().map(builder_tx_bytes).sum();
+        assert!(bytes <= MAX_BLOCK_TX_BYTES, "{bytes} bytes");
+        assert_eq!(
+            pool.len(),
+            600 - out.len(),
+            "the rest wait for later blocks"
+        );
+    }
+
+    /// The byte cap alone (no VM budget) also stops a block before it outgrows gossip.
+    #[test]
+    fn drain_caps_encoded_block_bytes() {
+        let pool = Mempool::new();
+        for i in 0..1000u64 {
+            let mut seed = [0u8; 32];
+            seed[..8].copy_from_slice(&(i + 1).to_le_bytes());
+            let key = SigningKey::from_bytes(&seed);
+            let sender = AccountId(key.verifying_key().to_bytes());
+            let tx = Transaction {
+                nonce: 0,
+                sender,
+                payload: TransactionPayload::ContractDeploy {
+                    bytecode: vec![0x00; 32 * 1024],
+                    create2_salt: None,
+                },
+                access_list: AccessList::new(vec![sender], vec![sender]),
+            };
+            pool.insert_with_policy(
+                SignedTransaction::new(tx, &key),
+                boing_primitives::TxSigPolicy::default(),
+            )
+            .unwrap();
+        }
+        let out = pool.drain_for_block_with_vm_budget(1000, u64::MAX, 10_000_000);
+        let bytes: u64 = out.iter().map(builder_tx_bytes).sum();
+        assert!(bytes <= MAX_BLOCK_TX_BYTES, "{bytes} bytes");
+        assert!(out.len() < 1000 && out.len() > 400, "{} deploys", out.len());
     }
 
     #[test]

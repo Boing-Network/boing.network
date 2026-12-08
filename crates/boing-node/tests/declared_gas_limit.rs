@@ -160,3 +160,34 @@ fn gas_limit_is_refused_on_transfers_and_before_activation() {
         Err(MempoolError::GasLimitInvalid(_))
     ));
 }
+
+/// GHSA-xhjc-wwj3-r63g: a deploy declaring less than its fixed gas (e.g. `gas_limit = 1`) used to be
+/// admitted and weigh ~nothing in the block builder. It is refused; the fixed gas itself is fine.
+#[test]
+fn gas_limit_below_the_fixed_deploy_gas_is_refused() {
+    let deploy = |sender| Transaction {
+        nonce: 0,
+        sender,
+        payload: TransactionPayload::ContractDeploy {
+            bytecode: vec![0x00; 1024],
+            create2_salt: None,
+        },
+        access_list: AccessList::new(vec![sender], vec![sender]),
+    };
+    let fixed = boing_execution::max_vm_gas_with(&deploy(AccountId([0; 32])).payload, 0).unwrap();
+    for limit in [1, fixed - 1] {
+        let (leader, _, user) = net(10 * B);
+        let signed =
+            SignedTransaction::new_for_chain_full(deploy(idk(&user)), &user, CHAIN_ID, 0, limit);
+        let r = leader.submit_transaction(signed);
+        assert!(
+            matches!(r, Err(MempoolError::GasLimitInvalid(_))),
+            "limit {limit}: {r:?}"
+        );
+    }
+    let (leader, _, user) = net(10 * B);
+    let signed =
+        SignedTransaction::new_for_chain_full(deploy(idk(&user)), &user, CHAIN_ID, 0, fixed);
+    let r = leader.submit_transaction(signed);
+    assert!(r.is_ok(), "limit {fixed}: {r:?}");
+}
