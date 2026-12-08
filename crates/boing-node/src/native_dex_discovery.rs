@@ -29,7 +29,7 @@ const DEFAULT_PAGE_LIMIT: usize = 100;
 const MAX_PAGE_LIMIT: usize = 500;
 const DEFAULT_METADATA_SCAN_BLOCKS: u64 = 8192;
 const MAX_METADATA_SCAN_BLOCKS: u64 = 500_000;
-/// Default cap on receipt rows examined per discovery call (sorted ascending by block, then tx index).
+/// Default cap on receipt rows examined per discovery call (one unsorted pass; see `scan_pool_register_heights`).
 const DEFAULT_MAX_RECEIPT_SCANS: usize = 500_000;
 
 pub type DexDiscoveryRpcError = (i32, String);
@@ -362,8 +362,11 @@ fn log_pool_account_id(log: &ExecutionLog) -> Option<AccountId> {
 }
 
 /// Minimum block height per pool from validated **`Log3`** register events matching directory triplets.
-/// Receipts are sorted ascending by **`(block_height, tx_index)`** so the first hit is the earliest height.
-/// Returns **`(heights, receipts_examined, capped)`** — **`capped`** when the scan stopped before every pool was matched.
+/// One unsorted pass over the receipt map, keeping the lowest matching height per pool. The previous
+/// version copied and sorted every retained receipt on each call before
+/// the scan cap applied, which a public read could repeat cheaply (GHSA-hv5c-q788-hxqp).
+/// Returns **`(heights, receipts_examined, capped)`** — **`capped`** when the cap stopped the pass
+/// before every receipt was examined (heights are then the earliest among the receipts examined).
 fn scan_pool_register_heights(
     directory: &HashMap<AccountId, (AccountId, AccountId)>,
     receipts: &HashMap<Hash, ExecutionReceipt>,
@@ -372,16 +375,10 @@ fn scan_pool_register_heights(
     if directory.is_empty() {
         return (out, 0, false);
     }
-    let mut pending: HashSet<AccountId> = directory.keys().copied().collect();
-    let mut sorted: Vec<&ExecutionReceipt> = receipts.values().collect();
-    sorted.sort_by_key(|r| (r.block_height, r.tx_index));
     let limit = max_receipt_scans_limit();
     let mut scanned = 0usize;
     let mut capped = false;
-    for r in sorted {
-        if pending.is_empty() {
-            break;
-        }
+    for r in receipts.values() {
         if let Some(max) = limit {
             if scanned >= max {
                 capped = true;
@@ -409,8 +406,9 @@ fn scan_pool_register_heights(
             let t2 = AccountId(log.topics[2]);
             if t1 == d_ta && t2 == d_tb {
                 let h = r.block_height;
-                out.entry(pool).or_insert(h);
-                pending.remove(&pool);
+                out.entry(pool)
+                    .and_modify(|e| *e = (*e).min(h))
+                    .or_insert(h);
             }
         }
     }

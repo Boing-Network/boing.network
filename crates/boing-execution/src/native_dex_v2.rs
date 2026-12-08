@@ -10,15 +10,16 @@
 //!   fixed [`NATIVE_CP_SWAP_FEE_BPS`] fee and its fee admin handed to the keyless
 //!   [`NATIVE_CP_NO_FEE_ADMIN`], so nobody can change the fee afterwards. The CREATE2 salt is
 //!   derived from the unordered token pair, so each pair has exactly one canonical pool address.
+//!   `create_pool` is restricted to one creator (the protocol treasury by default): the salt and
+//!   directory key are `token_a XOR token_b`, which other pairs can collide with, and the directory
+//!   comes from calldata, so open creation let anyone block a real pair for good.
 //! - [`native_dex_directory_v2_bytecode`] is the v1 directory ABI and storage layout with
 //!   `register_pair` restricted to `CALLER == factory` (baked into the code), and every rejection is
-//!   a fault instead of a soft `STOP`. Squatting a pair now just creates the same canonical pool the
-//!   real creator would have.
+//!   a fault instead of a soft `STOP`.
 //!
 //! Deploy order: the factory first ([`NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT`]), then the
 //! directory built for that factory's address ([`NATIVE_DEX_DIRECTORY_V2_CREATE2_SALT`]).
-//! `create_pool` takes the directory address in calldata; a pool registered in any other directory
-//! is still a canonical pool, and apps only read the canonical directory.
+//! `create_pool` takes the directory address in calldata; the creator must pass the canonical one.
 
 use boing_primitives::{create2_contract_address, AccountId};
 
@@ -220,8 +221,24 @@ pub fn native_dex_directory_v2_bytecode(factory: &AccountId) -> Vec<u8> {
 ///
 /// Liquidity is added by the user afterwards, in the same batch: approve the predicted pool
 /// ([`native_dex_v2_pool_address`]), `create_pool`, then the pool's `add_liquidity`.
+///
+/// Only [`boing_tokenomics::PROTOCOL_TREASURY`] may call `create_pool`; see
+/// [`native_dex_pool_factory_v2_bytecode_for`].
 #[must_use]
 pub fn native_dex_pool_factory_v2_bytecode() -> Vec<u8> {
+    native_dex_pool_factory_v2_bytecode_for(&boing_tokenomics::PROTOCOL_TREASURY)
+}
+
+/// [`native_dex_pool_factory_v2_bytecode`] whose `create_pool` faults unless `CALLER == creator`.
+///
+/// Pool creation is restricted because the factory has no sound way to name a pair without a hash
+/// opcode (Blake3 is off under the mainnet-beta rails): the XOR-derived salt and directory key let
+/// anyone create a colliding junk pair at a real pair's address (GHSA-73r8-xw46-r75r), and a
+/// caller-chosen directory with no code let anyone create a real pair that never gets registered
+/// (GHSA-mpxf-5383-2j7r). Both permanently blocked the canonical pair. A permissionless factory
+/// needs a hash-derived salt and pair key (a later version, once a hash opcode is live).
+#[must_use]
+pub fn native_dex_pool_factory_v2_bytecode_for(creator: &AccountId) -> Vec<u8> {
     // The pool code is written to memory from offset 0, so calldata words move up first.
     const F_TA: u64 = 0x8000;
     const F_TB: u64 = F_TA + 32;
@@ -242,6 +259,11 @@ pub fn native_dex_pool_factory_v2_bytecode() -> Vec<u8> {
 
     a.mload(0)
         .push(&w_sel(SELECTOR_CREATE_POOL_V2))
+        .op(Opcode::Eq)
+        .op(Opcode::IsZero)
+        .jumpi(fail);
+    a.op(Opcode::Caller)
+        .push(&creator.0)
         .op(Opcode::Eq)
         .op(Opcode::IsZero)
         .jumpi(fail);
@@ -414,7 +436,7 @@ mod tests {
     }
 
     fn setup() -> Env {
-        let factory_code = native_dex_pool_factory_v2_bytecode();
+        let factory_code = native_dex_pool_factory_v2_bytecode_for(&USER);
         let factory = create2_contract_address(
             &DEPLOYER,
             &NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT,
@@ -555,15 +577,14 @@ mod tests {
                 .is_err());
         }
         assert_eq!(e.count(), 0);
-        // The real pool still gets the pair.
+        // The real pool still gets the pair (created by the factory's creator).
         e.call(
-            ATTACKER,
+            USER,
             e.factory,
             encode_create_pool_v2_calldata(&TA_ID, &TB_ID, &e.directory),
         )
         .unwrap();
         assert_eq!(e.count(), 1);
-        // Whoever created it, it is the same canonical pool.
         assert_eq!(
             e.word(e.directory, native_dex_factory_triplet_storage_key(0, 2)),
             native_dex_v2_pool_address(&e.factory, &TA_ID, &TB_ID).0
@@ -650,5 +671,82 @@ mod tests {
             "create_pool used {} gas",
             it.gas_used
         );
+    }
+
+    #[test]
+    fn default_factory_is_treasury_only() {
+        let code = native_dex_pool_factory_v2_bytecode();
+        assert_eq!(
+            code,
+            native_dex_pool_factory_v2_bytecode_for(&boing_tokenomics::PROTOCOL_TREASURY)
+        );
+        assert_ne!(code, native_dex_pool_factory_v2_bytecode_for(&USER));
+    }
+
+    #[test]
+    fn create_pool_rejects_any_caller_but_the_creator() {
+        let mut e = setup();
+        for who in [ATTACKER, DEPLOYER] {
+            assert!(e
+                .call(
+                    who,
+                    e.factory,
+                    encode_create_pool_v2_calldata(&TA_ID, &TB_ID, &e.directory)
+                )
+                .is_err());
+        }
+        assert_eq!(e.count(), 0);
+        assert!(e
+            .st
+            .get_contract_code(&native_dex_v2_pool_address(&e.factory, &TA_ID, &TB_ID))
+            .is_none());
+    }
+
+    /// GHSA-73r8-xw46-r75r: a pair whose XOR equals a real pair's used to take its address and
+    /// directory slot. Only the creator can call `create_pool` now.
+    #[test]
+    fn xor_colliding_pair_cannot_block_a_real_pair() {
+        let mut e = setup();
+        let x = AccountId([0x01; 32]);
+        let y = AccountId(core::array::from_fn(|i| x.0[i] ^ TA_ID.0[i] ^ TB_ID.0[i]));
+        assert_eq!(
+            native_dex_v2_pool_salt(&x, &y),
+            native_dex_v2_pool_salt(&TA_ID, &TB_ID)
+        );
+        assert!(e
+            .call(
+                ATTACKER,
+                e.factory,
+                encode_create_pool_v2_calldata(&x, &y, &e.directory)
+            )
+            .is_err());
+        e.call(
+            USER,
+            e.factory,
+            encode_create_pool_v2_calldata(&TA_ID, &TB_ID, &e.directory),
+        )
+        .unwrap();
+        assert_eq!(e.count(), 1);
+    }
+
+    /// GHSA-mpxf-5383-2j7r: a no-code directory used to let the pool be created but never listed.
+    #[test]
+    fn no_code_directory_cannot_hide_a_real_pair() {
+        let mut e = setup();
+        let no_code = AccountId([0x88; 32]);
+        assert!(e
+            .call(
+                ATTACKER,
+                e.factory,
+                encode_create_pool_v2_calldata(&TA_ID, &TB_ID, &no_code)
+            )
+            .is_err());
+        e.call(
+            USER,
+            e.factory,
+            encode_create_pool_v2_calldata(&TA_ID, &TB_ID, &e.directory),
+        )
+        .unwrap();
+        assert_eq!(e.count(), 1);
     }
 }
