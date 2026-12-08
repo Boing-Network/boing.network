@@ -33,14 +33,14 @@ RPC port **8545** only needs to be public if you want to serve RPC to others.
 **Release binaries:** `testnet-v0.1.19` is the first release that contains the preset (see the note above). Use
 **`testnet-v0.1.24`** or newer: it carries the block-1500 activations (storage-tree v2, account-tree v3, VM hardening), the block-1600 activations (equivocation slashing, strict JUMPI / NATIVE_TRANSFER) and the block-1700 canonical QA policy with the public QA pool. v0.1.21 nodes fork at 1600; v0.1.22 and v0.1.23 nodes may fork at 1700 (v0.1.23 rejects `Unsure` deploys that v0.1.24 sends to review).
 `testnet-v0.1.20` is withdrawn (fresh nodes drop the 1500 tree activations). Download v0.1.24 from
-<https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.28> (all releases:
+<https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.29> (all releases:
 <https://github.com/Boing-Network/boing.network/releases>). The zip contains `boing-node-<platform>` and
 `boing-<platform>`, so rename them after unzipping (there is no `--version` flag; use `./boing-node --help`):
 
 ```bash
-# testnet-v0.1.28 (replace the tag when a newer testnet release is published):
-curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.28/release-linux-x86_64.zip
-# Expected SHA-256 (testnet-v0.1.28 linux zip): 9d65d2da2835d34051a268ef50fc2cc414dd55fc0f3226c15eadb9a76db8c0a0
+# testnet-v0.1.29 (replace the tag when a newer testnet release is published):
+curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.29/release-linux-x86_64.zip
+# Expected SHA-256 (testnet-v0.1.29 linux zip): 5f14774c6171ac62d752f4a012a80184ababc7a2f65bba4bfe539150c4c82f31
 sha256sum release-linux-x86_64.zip
 unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv boing-linux-x86_64 boing && chmod +x boing-node boing
 ./boing validator --help
@@ -48,7 +48,7 @@ unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv bo
 
 Other platforms: `release-macos-aarch64.zip`, `release-windows-x86_64.zip`.
 
-> **Upgrade to `testnet-v0.1.28` before height 177,700.** Native vesting activates at block **177,700**
+> **Upgrade to `testnet-v0.1.28` or newer (current: `testnet-v0.1.29`) before height 177,700.** Native vesting activates at block **177,700**
 > (expected around 14 December 2026). Older releases compute a different receipts root for the first vesting
 > transaction after that height, log `block_import: Invalid receipts root` every 2 seconds and stop following the chain.
 > Replace the binaries and restart before the height; your data directory is kept. A validator that falls behind
