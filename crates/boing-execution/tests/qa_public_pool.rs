@@ -236,3 +236,63 @@ fn queue_caps_apply_from_gate() {
     );
     assert_eq!(st.get(&DEPLOYER).unwrap().nonce, 3, "nonce consumed");
 }
+
+/// QA v2: deploys registered from the v2 height expire by block timestamp
+/// (`review_window_secs`), not by block count; deploys registered earlier keep the height rule.
+#[test]
+fn from_qa_v2_review_items_expire_by_time() {
+    const QA2: u64 = 2_000;
+    const T0: u64 = 1_800_000_000;
+    let mut e = BlockExecutor::with_policies(
+        RuleRegistry::new(),
+        QaPoolGovernanceConfig::development_default(),
+        boing_tokenomics::NetworkFeePolicy::treasury_default(),
+    );
+    e.set_execution_history(Some(ExecutionHistory {
+        qa_canonical_from: Some(GATE),
+        qa_v2_from: Some(QA2),
+        ..Default::default()
+    }));
+    let window = QaPoolGovernanceConfig::canonical_default_v2().review_window_secs;
+    let at = |h: u64, ts: u64, st: &mut StateStore, tx: Transaction| {
+        e.execute_block(h, ts, &[tx], st, PROPOSER)
+            .expect("block")
+            .1
+            .remove(0)
+    };
+
+    let mut st = funded();
+    let d = deploy(0, 1);
+    // Registered before v2: no timestamp, height rule.
+    assert_eq!(
+        at(QA2 - 1, T0, &mut st, d.clone()).return_data,
+        b"qa_pending"
+    );
+    assert_eq!(st.qa_pending(&d.id()).unwrap().entered_timestamp, None);
+
+    let d2 = deploy(1, 2);
+    assert_eq!(at(QA2, T0, &mut st, d2.clone()).return_data, b"qa_pending");
+    assert_eq!(st.qa_pending(&d2.id()).unwrap().entered_timestamp, Some(T0));
+
+    // Far more than 300 blocks later, but within the time window: the v2 item stays, the
+    // pre-v2 item is dropped by its height rule.
+    let h = QA2 + 10 * CANONICAL_REVIEW_WINDOW_BLOCKS;
+    at(
+        h,
+        T0 + window - 1,
+        &mut st,
+        vote(V1, 0, &deploy(9, 9), QaPoolVoteKind::Allow),
+    );
+    assert!(st.qa_pending(&d.id()).is_none());
+    assert!(st.qa_pending(&d2.id()).is_some());
+
+    // Once the window has passed (even one block later), it is dropped before the vote runs.
+    let r = at(
+        h + 1,
+        T0 + window,
+        &mut st,
+        vote(V2, 0, &d2, QaPoolVoteKind::Allow),
+    );
+    assert!(st.qa_pending(&d2.id()).is_none());
+    assert!(!r.success, "{r:?}");
+}

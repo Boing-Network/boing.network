@@ -578,12 +578,25 @@ impl Vm {
     /// From the canonical QA gate: drop (reject) on-chain Unsure items left undecided for
     /// `review_window_blocks` of the committed pool config. Runs at the start of the block, with
     /// the canonical VM. Returns how many items expired.
-    pub fn expire_qa_pending(&self, state: &mut StateStore, block_height: u64) -> usize {
-        let window = self.qa_pool_config.review_window_blocks;
-        if window == 0 || !self.qa_canonical_active(block_height) {
+    ///
+    /// Items registered once the QA v2 rules are active carry their block timestamp and expire
+    /// `review_window_secs` after it (by block timestamps), so the window does not depend on block
+    /// speed. Older items keep the `review_window_blocks` rule.
+    pub fn expire_qa_pending(
+        &self,
+        state: &mut StateStore,
+        block_height: u64,
+        block_timestamp: u64,
+    ) -> usize {
+        if !self.qa_canonical_active(block_height) {
             return 0;
         }
-        let expired = state.qa_pending_expired(block_height, window);
+        let expired = state.qa_pending_expired_at(
+            block_height,
+            block_timestamp,
+            self.qa_pool_config.review_window_blocks,
+            self.qa_pool_config.review_window_secs,
+        );
         for s in &expired {
             let _ = state.remove_qa_pending(s);
         }
@@ -3215,7 +3228,7 @@ impl Vm {
             }
             QaResult::Unsure => {
                 if self.qa_pool_config.public_membership {
-                    return self.register_unsure_deploy(state, tx, exec_ctx.block_height);
+                    return self.register_unsure_deploy(state, tx, exec_ctx);
                 }
                 if self.qa_canonical_active(exec_ctx.block_height) {
                     // v0.1.23: no public pool to review it, so an Unsure deploy is not admitted.
@@ -3316,8 +3329,9 @@ impl Vm {
         &self,
         state: &mut StateStore,
         tx: &Transaction,
-        height: u64,
+        exec_ctx: VmExecutionContext,
     ) -> Result<VmExecutionResult, VmError> {
+        let height = exec_ctx.block_height;
         let subject = tx.id();
         if state.qa_pending(&subject).is_some() {
             return Err(VmError::QaPendingAlreadyRegistered);
@@ -3345,7 +3359,12 @@ impl Vm {
             .nonce
             .checked_add(1)
             .ok_or(VmError::NonceOverflow)?;
-        state.insert_qa_pending(subject, QaPendingRecord::new(tx.clone(), height));
+        let mut record = QaPendingRecord::new(tx.clone(), height);
+        if self.qa_v2_active(height) {
+            // QA v2: the review window is measured from this block's timestamp.
+            record = record.with_entered_timestamp(exec_ctx.block_timestamp);
+        }
+        state.insert_qa_pending(subject, record);
         Ok(VmExecutionResult {
             gas_used: GAS_PER_CONTRACT_DEPLOY,
             return_data: b"qa_pending".to_vec(),

@@ -65,13 +65,16 @@ pub struct QaPoolGovernanceConfig {
     /// Max pending pool slots per deployer (`0` = unlimited).
     #[serde(default = "default_max_per_deployer")]
     pub max_pending_per_deployer: u32,
+    /// Review window in **seconds**. Drives the node-local off-chain queue, and from the QA v2
+    /// height also the on-chain one: an Unsure deploy registered from then on carries its block
+    /// timestamp and is dropped (rejected) at the start of the first block whose timestamp is at
+    /// least `entered_timestamp + review_window_secs`. `0` = no on-chain time expiry.
     #[serde(default = "default_review_secs")]
     pub review_window_secs: u64,
-    /// On-chain review window in **blocks** for Unsure deploys registered in state (`qa_pending`),
-    /// enforced from the canonical QA gate (`qa_canonical_from`): an item still undecided at
-    /// `entered_height + review_window_blocks` is dropped (rejected) at the start of that block.
-    /// `0` = no on-chain expiry. `review_window_secs` / `default_on_expiry` only drive the
-    /// node-local off-chain queue.
+    /// On-chain review window in **blocks** for Unsure deploys registered in state (`qa_pending`)
+    /// **before** the QA v2 height (no entry timestamp), enforced from the canonical QA gate
+    /// (`qa_canonical_from`): an item still undecided at `entered_height + review_window_blocks`
+    /// is dropped (rejected) at the start of that block. `0` = no on-chain expiry.
     #[serde(default)]
     pub review_window_blocks: u64,
     #[serde(default = "default_quorum")]

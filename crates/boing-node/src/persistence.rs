@@ -12,7 +12,7 @@ use boing_primitives::{
 };
 use boing_qa::pool_config::QaPoolGovernanceConfig;
 use boing_qa::RuleRegistry;
-use boing_state::{ContractStorageEntry, QaPendingRecord, StateStore};
+use boing_state::{ContractStorageEntry, LegacyQaPendingRecord, QaPendingRecord, StateStore};
 use boing_tokenomics::NetworkFeePolicy;
 
 use crate::chain::ChainState;
@@ -110,6 +110,9 @@ const QA_REGISTRY_FILE: &str = "qa_registry.json";
 const QA_POOL_CONFIG_FILE: &str = "qa_pool_config.json";
 const NETWORK_FEE_CONFIG_FILE: &str = "network_fee_config.json";
 const QA_PENDING_FILE: &str = "qa_pending.bin";
+/// On-chain QA pending items once any carries an entry timestamp (QA v2). Records without one stay
+/// in [`QA_PENDING_FILE`] in the pre-v2 layout, so an older binary still reads them.
+const QA_PENDING_V2_FILE: &str = "qa_pending.v2.bin";
 const OPEN_VALIDATORS_FILE: &str = "open_validators.bin";
 const NAMES_FILE: &str = "names.bin";
 const SAMPLE_OFFERS_FILE: &str = "sample_offers_registry.bin";
@@ -676,10 +679,28 @@ impl Persistence {
         let bytes = bincode::serialize(&persisted)
             .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
         write_atomic(&path, &bytes)?;
+        let pending = state.export_qa_pending();
         let pending_path = self.state_dir().join(QA_PENDING_FILE);
-        let pending_bytes = bincode::serialize(&state.export_qa_pending())
-            .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-        write_atomic(&pending_path, &pending_bytes)?;
+        let pending_v2_path = self.state_dir().join(QA_PENDING_V2_FILE);
+        if pending.iter().any(|(_, r)| r.entered_timestamp.is_some()) {
+            let pending_bytes = bincode::serialize(&pending)
+                .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
+            write_atomic(&pending_v2_path, &pending_bytes)?;
+            if pending_path.exists() {
+                std::fs::remove_file(&pending_path)?;
+            }
+        } else {
+            let legacy: Vec<(Hash, LegacyQaPendingRecord)> = pending
+                .into_iter()
+                .map(|(k, r)| (k, LegacyQaPendingRecord::from(&r)))
+                .collect();
+            let pending_bytes = bincode::serialize(&legacy)
+                .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
+            write_atomic(&pending_path, &pending_bytes)?;
+            if pending_v2_path.exists() {
+                std::fs::remove_file(&pending_v2_path)?;
+            }
+        }
         let ov_path = self.state_dir().join(OPEN_VALIDATORS_FILE);
         if state.open_validators().is_empty() {
             if ov_path.exists() {
@@ -1087,14 +1108,23 @@ impl Persistence {
     pub fn load_qa_pending(
         &self,
     ) -> Result<Option<Vec<(Hash, QaPendingRecord)>>, PersistenceError> {
+        let v2 = self.state_dir().join(QA_PENDING_V2_FILE);
+        if v2.exists() {
+            let bytes = read_file_limited(&v2, MAX_PERSIST_SMALL_FILE_BYTES)?;
+            let items: Vec<(Hash, QaPendingRecord)> =
+                decode_bincode_limited(&bytes, MAX_PERSIST_SMALL_FILE_BYTES)?;
+            return Ok(Some(items));
+        }
         let path = self.state_dir().join(QA_PENDING_FILE);
         if !path.exists() {
             return Ok(None);
         }
         let bytes = read_file_limited(&path, MAX_PERSIST_SMALL_FILE_BYTES)?;
-        let items: Vec<(Hash, QaPendingRecord)> =
+        let items: Vec<(Hash, LegacyQaPendingRecord)> =
             decode_bincode_limited(&bytes, MAX_PERSIST_SMALL_FILE_BYTES)?;
-        Ok(Some(items))
+        Ok(Some(
+            items.into_iter().map(|(k, r)| (k, r.into())).collect(),
+        ))
     }
 
     fn slash_registry_path(&self) -> std::path::PathBuf {
@@ -1598,5 +1628,67 @@ mod bounded_decode_tests {
         let err = read_file_limited(&p, 1024).unwrap_err();
         assert!(err.to_string().contains("persistence limit"), "{err}");
         let _ = std::fs::remove_file(p);
+    }
+}
+
+#[cfg(test)]
+mod qa_pending_file_tests {
+    use super::*;
+    use boing_primitives::{AccessList, AccountId, Transaction, TransactionPayload};
+
+    fn rec(n: u8) -> QaPendingRecord {
+        QaPendingRecord::new(
+            Transaction {
+                nonce: n as u64,
+                sender: AccountId([n; 32]),
+                payload: TransactionPayload::Transfer {
+                    to: AccountId([2; 32]),
+                    amount: 1,
+                },
+                access_list: AccessList::default(),
+            },
+            n as u64,
+        )
+    }
+
+    fn tmp() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "boing-qa-pending-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ))
+    }
+
+    /// Without timestamps the pre-v2 file is written (an older binary still reads it); with one,
+    /// the v2 file replaces it. Both round-trip to the same state root.
+    #[test]
+    fn legacy_file_until_a_record_has_a_timestamp() {
+        let dir = tmp();
+        let p = Persistence::new(&dir);
+        let mut st = StateStore::new();
+        st.insert_qa_pending(Hash([1; 32]), rec(1));
+        p.save_state(&st).unwrap();
+        let state_dir = p.state_dir();
+        assert!(state_dir.join(QA_PENDING_FILE).exists());
+        assert!(!state_dir.join(QA_PENDING_V2_FILE).exists());
+        let bytes = std::fs::read(state_dir.join(QA_PENDING_FILE)).unwrap();
+        let old: Vec<(Hash, LegacyQaPendingRecord)> = bincode::deserialize(&bytes).unwrap();
+        assert_eq!(old.len(), 1);
+
+        st.insert_qa_pending(Hash([2; 32]), rec(2).with_entered_timestamp(99));
+        p.save_state(&st).unwrap();
+        assert!(!state_dir.join(QA_PENDING_FILE).exists());
+        assert!(state_dir.join(QA_PENDING_V2_FILE).exists());
+        let mut back = StateStore::new();
+        back.load_qa_pending(p.load_qa_pending().unwrap().unwrap());
+        assert_eq!(
+            back.qa_pending(&Hash([2; 32])).unwrap().entered_timestamp,
+            Some(99)
+        );
+        assert_eq!(back.state_root_full_rebuild(), st.state_root_full_rebuild());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
