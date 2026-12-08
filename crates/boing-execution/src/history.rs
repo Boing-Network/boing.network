@@ -96,6 +96,10 @@ pub struct ExecutionHistory {
     /// `MultisigApprove`) execute. `None` (every network for now, mainnet beta included) keeps them
     /// out until a release sets a height after its own review.
     pub multisig_from: Option<u64>,
+    /// First height at which the QA v2 rules apply: the deploy blocklist also rejects code that
+    /// starts with a blocklisted contract, scam patterns match only at instruction boundaries, and
+    /// the default canonical QA pool needs validator-sized stake and 3 votes. `None` = never.
+    pub qa_v2_from: Option<u64>,
     /// Staking reward pool (monthly payouts from the genesis staking reserve by validator uptime,
     /// `boing_tokenomics::reward_pool`). `None` = the block hook never runs.
     pub reward_pool: Option<boing_tokenomics::RewardPoolRule>,
@@ -149,6 +153,10 @@ impl ExecutionHistory {
 
     pub fn multisig_active(&self, height: u64) -> bool {
         matches!(self.multisig_from, Some(f) if height >= f)
+    }
+
+    pub fn qa_v2_active(&self, height: u64) -> bool {
+        matches!(self.qa_v2_from, Some(f) if height >= f)
     }
 
     /// Pool rule in force at `height`, if the hook runs there.
