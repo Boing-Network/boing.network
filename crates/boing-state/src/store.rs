@@ -810,10 +810,21 @@ impl StateStore {
 
     /// Subjects of pending items with `entered_height + window <= height`, sorted (deterministic).
     pub fn qa_pending_expired(&self, height: u64, window: u64) -> Vec<Hash> {
+        self.qa_pending_expired_at(height, 0, window, 0)
+    }
+
+    /// Pending items expired at (`height`, `timestamp`): see [`QaPendingRecord::expired_at`].
+    pub fn qa_pending_expired_at(
+        &self,
+        height: u64,
+        timestamp: u64,
+        window_blocks: u64,
+        window_secs: u64,
+    ) -> Vec<Hash> {
         let mut v: Vec<Hash> = self
             .qa_pending
             .iter()
-            .filter(|(_, r)| r.entered_height.saturating_add(window) <= height)
+            .filter(|(_, r)| r.expired_at(height, timestamp, window_blocks, window_secs))
             .map(|(k, _)| *k)
             .collect();
         v.sort_by_key(|h| h.0);
@@ -1154,6 +1165,7 @@ mod tests {
                 votes: Default::default(),
                 rewarded: Default::default(),
                 entered_height: 1,
+                entered_timestamp: None,
             },
         );
         let params = NameRegistryParams::default();
@@ -1541,6 +1553,7 @@ mod tests {
             votes: Default::default(),
             rewarded: Default::default(),
             entered_height: n as u64,
+            entered_timestamp: None,
         };
         for seed in 1..=25u64 {
             let mut r = Rng(0xA076_1D64_78BD_642F ^ seed.wrapping_mul(0xE703_7ED1_A0B4_28DB));
