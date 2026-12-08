@@ -68,7 +68,15 @@ export type DeployMetaQaUiOutcome = {
  * Map a **`boing_qaCheck`** response to user-facing copy (preflight or post-error messaging).
  * Use with **`preflightContractDeployMetaQa`** on the review step, or after submit failures parsed as QA.
  */
-export function describeContractDeployMetaQaResponse(qa: QaCheckResponse): DeployMetaQaUiOutcome {
+export function describeContractDeployMetaQaResponse(
+  qa: QaCheckResponse,
+  /**
+   * Review pool state from **`boing_qaPoolConfig`**. When it says the pool takes no new items
+   * (mainnet beta: community review off), an **`unsure`** deploy would be rejected, so signing is
+   * blocked instead of letting the user pay for a deploy that cannot land.
+   */
+  pool?: { accepts_new_pending: boolean } | null,
+): DeployMetaQaUiOutcome {
   const outcome = qa.result;
   switch (outcome) {
     case 'allow':
@@ -94,6 +102,16 @@ export function describeContractDeployMetaQaResponse(qa: QaCheckResponse): Deplo
       };
     }
     case 'unsure':
+      if (pool && !pool.accepts_new_pending) {
+        return {
+          result: 'unsure',
+          readyToSign: false,
+          headline: 'Deployment needs review, which is off on this network',
+          detail:
+            'Automated checks could not finalize a decision, and this network is not accepting deployments for community review, so the deployment would be rejected. Choose a specific purpose category (for example token, NFT or dApp), or add a description if you use "other", and check again.',
+          tone: 'destructive',
+        };
+      }
       return {
         result: 'unsure',
         readyToSign: true,
@@ -122,7 +140,22 @@ export async function preflightContractDeployMetaWithUi(
   tx: ContractDeployMetaTxObject,
 ): Promise<PreflightContractDeployMetaWithUiResult> {
   const qa = await preflightContractDeployMetaQa(client, tx);
-  return { qa, ui: describeContractDeployMetaQaResponse(qa) };
+  const pool = qa.result === 'unsure' ? await reviewPoolState(client) : null;
+  return { qa, ui: describeContractDeployMetaQaResponse(qa, pool) };
+}
+
+/** `boing_qaPoolConfig` → whether the review pool takes new items; `null` if the node cannot say. */
+async function reviewPoolState(
+  client: BoingClient,
+): Promise<{ accepts_new_pending: boolean } | null> {
+  try {
+    const cfg = await client.qaPoolConfig();
+    return typeof cfg.accepts_new_pending === 'boolean'
+      ? { accepts_new_pending: cfg.accepts_new_pending }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export type BuildAndPreflightReferenceFungibleResult = PreflightContractDeployMetaWithUiResult & {
