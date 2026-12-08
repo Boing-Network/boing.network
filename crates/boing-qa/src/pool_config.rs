@@ -47,6 +47,10 @@ fn default_reward_per_counted_vote() -> u128 {
 /// On-chain review window of [`QaPoolGovernanceConfig::canonical_default`] (blocks).
 pub const CANONICAL_REVIEW_WINDOW_BLOCKS: u64 = 300;
 
+/// Bonded stake (whole BOING) needed to vote in the QA v2 default canonical pool: the minimum
+/// validator bond (`boing_tokenomics::MIN_VALIDATOR_STAKE`), so reviewers are validator-sized.
+pub const CANONICAL_V2_MIN_VOTER_STAKE: u128 = 10_000;
+
 /// Serializable governance payload for the QA pool. Keeps the queue **bounded** so review cannot be flooded.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct QaPoolGovernanceConfig {
@@ -181,6 +185,19 @@ impl QaPoolGovernanceConfig {
             min_quorum_votes: 2,
             reward_per_counted_vote: 0,
             pay_abstain: false,
+        }
+    }
+
+    /// Default canonical pool once the QA v2 rules are active and no `qa_pool_config` has been
+    /// committed: as [`Self::canonical_default`], but only accounts with at least
+    /// [`CANONICAL_V2_MIN_VOTER_STAKE`] BOING bonded may vote, and 3 counted votes are needed.
+    /// With no stake gate and a 2-vote quorum, a deployer could approve their own Unsure deploy
+    /// from two funded side accounts.
+    pub fn canonical_default_v2() -> Self {
+        Self {
+            min_voter_stake: CANONICAL_V2_MIN_VOTER_STAKE,
+            min_quorum_votes: 3,
+            ..Self::canonical_default()
         }
     }
 
@@ -357,6 +374,35 @@ pub fn qa_pool_config_from_json(bytes: &[u8]) -> Result<QaPoolGovernanceConfig, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonical_default_v2_gates_stake_and_needs_three_votes() {
+        let c = QaPoolGovernanceConfig::canonical_default_v2();
+        assert!(c.validate().is_ok());
+        assert!(c.public_membership);
+        let voter = AccountId::from_bytes([7u8; 32]);
+        let deployer = AccountId::from_bytes([8u8; 32]);
+        assert_eq!(
+            c.voter_eligibility(voter, Some(deployer), Some(0)),
+            Err(QaVoterIneligible::InsufficientStake),
+            "a fresh funded account cannot vote"
+        );
+        assert!(c
+            .voter_eligibility(voter, Some(deployer), Some(CANONICAL_V2_MIN_VOTER_STAKE))
+            .is_ok());
+        assert_eq!(c.quorum_decision(2, 0), QaQuorumDecision::Pending);
+        assert_eq!(c.quorum_decision(3, 0), QaQuorumDecision::Allow);
+        // Everything else matches the v1 default.
+        let v1 = QaPoolGovernanceConfig::canonical_default();
+        assert_eq!(
+            QaPoolGovernanceConfig {
+                min_voter_stake: v1.min_voter_stake,
+                min_quorum_votes: v1.min_quorum_votes,
+                ..c
+            },
+            v1
+        );
+    }
 
     #[test]
     fn production_accepts_with_public_membership() {

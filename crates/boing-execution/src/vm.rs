@@ -169,6 +169,16 @@ fn default_qa_registry() -> RuleRegistry {
 /// v0.1.24). Stored JSON
 /// is validated when written, so a parse failure here falls back to the default.
 pub fn canonical_qa_policy(state: &StateStore) -> (RuleRegistry, QaPoolGovernanceConfig) {
+    canonical_qa_policy_at(state, false)
+}
+
+/// [`canonical_qa_policy`] at a height where the QA v2 rules are `qa_v2` active: with no committed
+/// `qa_pool_config`, the default pool is then [`QaPoolGovernanceConfig::canonical_default_v2`]
+/// (validator-sized stake to vote, 3-vote quorum) instead of [`QaPoolGovernanceConfig::canonical_default`].
+pub fn canonical_qa_policy_at(
+    state: &StateStore,
+    qa_v2: bool,
+) -> (RuleRegistry, QaPoolGovernanceConfig) {
     let p = state.qa_policy();
     let registry = p
         .registry_json
@@ -179,7 +189,13 @@ pub fn canonical_qa_policy(state: &StateStore) -> (RuleRegistry, QaPoolGovernanc
         .pool_config_json
         .as_deref()
         .and_then(|b| boing_qa::qa_pool_config_from_json(b).ok())
-        .unwrap_or_else(QaPoolGovernanceConfig::canonical_default);
+        .unwrap_or_else(|| {
+            if qa_v2 {
+                QaPoolGovernanceConfig::canonical_default_v2()
+            } else {
+                QaPoolGovernanceConfig::canonical_default()
+            }
+        });
     (registry, pool)
 }
 
@@ -268,6 +284,9 @@ pub struct Vm {
     ///
     /// [`ExecutionHistory::qa_canonical_from`]: crate::ExecutionHistory::qa_canonical_from
     qa_canonical_from: Option<u64>,
+    /// QA v2 rules (blocklist prefix match, scam patterns at instruction boundaries, stricter
+    /// default canonical pool). `None` = never. See [`crate::ExecutionHistory::qa_v2_from`].
+    qa_v2_from: Option<u64>,
     /// Pool membership / quorum / voter-reward knobs (execution-time public votes).
     qa_pool_config: QaPoolGovernanceConfig,
     /// Chain id for v2 validator registration proofs (security review #14); `None` = v1 only.
@@ -543,6 +562,19 @@ impl Vm {
         matches!(self.qa_canonical_from, Some(f) if height >= f)
     }
 
+    /// Activation height of the QA v2 rules; `None` = off.
+    pub fn set_qa_v2_from(&mut self, from: Option<u64>) {
+        self.qa_v2_from = from;
+    }
+
+    pub fn qa_v2_from(&self) -> Option<u64> {
+        self.qa_v2_from
+    }
+
+    pub fn qa_v2_active(&self, height: u64) -> bool {
+        matches!(self.qa_v2_from, Some(f) if height >= f)
+    }
+
     /// From the canonical QA gate: drop (reject) on-chain Unsure items left undecided for
     /// `review_window_blocks` of the committed pool config. Runs at the start of the block, with
     /// the canonical VM. Returns how many items expired.
@@ -560,8 +592,8 @@ impl Vm {
 
     /// A copy of this VM (same activation heights) running the committed on-chain QA policy in
     /// `state` instead of the node-local one. Used for block execution from `qa_canonical_from`.
-    pub fn with_canonical_qa(&self, state: &StateStore) -> Vm {
-        let (registry, pool) = canonical_qa_policy(state);
+    pub fn with_canonical_qa(&self, state: &StateStore, height: u64) -> Vm {
+        let (registry, pool) = canonical_qa_policy_at(state, self.qa_v2_active(height));
         let mut vm = self.clone();
         vm.set_qa_policies(registry, pool);
         vm
@@ -588,6 +620,7 @@ impl Vm {
             self.qa_registry.clone()
         };
         base.with_blake3_opcodes(exec_ctx.blake3_opcode)
+            .with_qa_v2_rules(self.qa_v2_active(exec_ctx.block_height))
     }
 
     /// Ledger unit at `height`.
@@ -636,6 +669,7 @@ impl Vm {
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
+            qa_v2_from: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
             registration_v2_from: 0,
@@ -667,6 +701,7 @@ impl Vm {
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
+            qa_v2_from: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
             registration_v2_from: 0,
@@ -701,6 +736,7 @@ impl Vm {
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
+            qa_v2_from: None,
             qa_pool_config,
             registration_chain_id: None,
             registration_v2_from: 0,

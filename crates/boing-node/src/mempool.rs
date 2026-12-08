@@ -40,6 +40,8 @@ pub struct Mempool {
     /// Deploy QA accepts the native-value opcodes (set by the node from the next block height).
     native_value_opcodes: std::sync::atomic::AtomicBool,
     blake3_opcodes: std::sync::atomic::AtomicBool,
+    /// Deploy QA uses the QA v2 matching rules (set by the node from the next block height).
+    qa_v2_rules: std::sync::atomic::AtomicBool,
     /// Deploy QA outcomes at admission since this process started (`boing_qaStats`).
     qa_stats: Mutex<QaAdmissionStats>,
     /// When true (execution gas fully waived), zero-tip txs use the legacy free-pending cap.
@@ -89,6 +91,7 @@ impl Mempool {
             qa_registry: default_qa_registry(),
             native_value_opcodes: std::sync::atomic::AtomicBool::new(false),
             blake3_opcodes: std::sync::atomic::AtomicBool::new(false),
+            qa_v2_rules: std::sync::atomic::AtomicBool::new(false),
             optional_fees_active: std::sync::atomic::AtomicBool::new(false),
             qa_stats: Mutex::new(QaAdmissionStats::default()),
         }
@@ -124,6 +127,11 @@ impl Mempool {
     pub fn set_blake3_opcodes(&self, allow: bool) {
         self.blake3_opcodes
             .store(allow, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn set_qa_v2_rules(&self, on: bool) {
+        self.qa_v2_rules
+            .store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Enable legacy free-tx pending caps (only when execution gas is fully waived).
@@ -318,6 +326,8 @@ impl Mempool {
                 {
                     reg = reg.with_blake3_opcodes(true);
                 }
+                reg = reg
+                    .with_qa_v2_rules(self.qa_v2_rules.load(std::sync::atomic::Ordering::Relaxed));
                 let registry = &reg;
                 let result = check_contract_deploy_full_with_metadata(
                     bytecode,

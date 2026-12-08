@@ -61,6 +61,7 @@ pub const MAINNET_PINNED_GATE_ENVS: &[&str] = &[
     "BOING_CONSENSUS_V2_FROM",
     "BOING_VESTING_ACTIVATION_HEIGHT",
     "BOING_MULTISIG_ACTIVATION_HEIGHT",
+    crate::network_preset::QA_V2_ACTIVATION_ENV,
 ];
 
 #[derive(Debug, Deserialize)]
@@ -262,6 +263,9 @@ pub fn mainnet_history() -> ExecutionHistory {
         // Native multisig stays off in the beta: it gets its own review and a release that sets
         // a height (docs/BOING-NATIVE-MULTISIG.md).
         multisig_from: None,
+        // QA v2 rules stay off in the beta until a release sets a height (the beta already commits
+        // a review-off pool config and an exact-hash v12-only DEX registry at genesis).
+        qa_v2_from: None,
         // Staking reward pool from genesis: the 500M staking reserve sits in the keyless pool
         // account and is paid monthly by validator uptime (docs/BOING-STAKING-REWARD-POOL.md).
         // `mainnet_preset` excludes the team-run genesis validator from payouts.

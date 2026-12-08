@@ -2735,6 +2735,7 @@ impl BoingNode {
         vm.set_multisig_from(self.executor.vm().multisig_from());
         // Admission keeps the node-local QA policy (by design) but applies the same height gates.
         vm.set_qa_canonical_from(self.executor.vm().qa_canonical_from());
+        vm.set_qa_v2_from(self.executor.vm().qa_v2_from());
         vm.set_media_blobs_from(self.executor.vm().media_blobs_from());
         vm.set_blobs_root_header_from(self.executor.vm().blobs_root_header_from());
         vm.set_media_blobs_phase7_cap_from(self.executor.vm().media_blobs_phase7_cap_from());
@@ -2748,10 +2749,10 @@ impl BoingNode {
     /// Committed QA pool config when the next block runs under the canonical QA gate (v0.1.24).
     pub fn canonical_qa_pool_for_next_block(&self) -> Option<boing_qa::QaPoolGovernanceConfig> {
         let next = self.chain.height().saturating_add(1);
-        self.executor
-            .vm()
-            .qa_canonical_active(next)
-            .then(|| boing_execution::canonical_qa_policy(&self.state).1)
+        self.executor.vm().qa_canonical_active(next).then(|| {
+            let v2 = self.executor.vm().qa_v2_active(next);
+            boing_execution::canonical_qa_policy_at(&self.state, v2).1
+        })
     }
 
     pub fn refresh_tx_sig_policy(&self) -> boing_primitives::TxSigPolicy {
@@ -2792,6 +2793,8 @@ impl BoingNode {
         self.mempool.set_native_value_opcodes(active);
         self.mempool
             .set_blake3_opcodes(self.executor.vm().blake3_active(next));
+        self.mempool
+            .set_qa_v2_rules(self.executor.vm().qa_v2_active(next));
         let carries_value = match &signed.tx.payload {
             TransactionPayload::ContractCallWithValue { .. } => true,
             TransactionPayload::Batch { calls } => calls

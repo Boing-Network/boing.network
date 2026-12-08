@@ -137,7 +137,7 @@ These are binary. Failure is **Reject**. Passing all of them is **necessary** fo
 |--|--|
 | **rule_id** | `BLOCKLIST_MATCH` |
 | **Message** | `Bytecode matches blocklist (known scam/malware)` |
-| **Test** | BLAKE3-256 of the full payload ∈ `registry.blocklist` |
+| **Test** | BLAKE3-256 of the full payload ∈ `registry.blocklist`. From the **QA v2** height, also: any prefix of the payload (and of the init body, when the init marker is used) that ends at an instruction boundary ∈ `registry.blocklist`, so a blocklisted contract with extra code appended (for example one trailing `STOP`) is still rejected. Message then: `Bytecode starts with a blocklisted contract (known scam/malware)`. |
 | **Canonical / live default** | empty list |
 
 ### R7 — Purpose category, when provided
@@ -163,10 +163,12 @@ There is no `scam` or `malware` category; declaring one is invalid → Reject.
 |--|--|
 | **rule_id** | `SCAM_PATTERN_MATCH` |
 | **Message** | `Bytecode contains known scam/malware pattern` |
-| **Test** | Any non-empty `registry.scam_patterns` entry is a contiguous window of bytecode |
+| **Test** | Any non-empty `registry.scam_patterns` entry is a contiguous window of bytecode. From the **QA v2** height, the window must **start at an instruction boundary** of the code (init body when the init marker is used), so bytes inside `PUSH` data no longer match. |
 | **Canonical / live default** | empty list |
 
-There is **no** fuzzy similarity score. Only exact hash (R6) and exact byte-sequence (R8) matches reject for “known malware.”
+There is **no** fuzzy similarity score. Only hash (R6) and byte-sequence (R8) matches reject for “known malware.” Both are still evaded by rewriting the contract (changing a constant, reordering code); they stop copies, not variants.
+
+**QA v2 activation.** The v2 matching rules and the v2 default pool (§9) are a consensus change gated by `BOING_QA_V2_ACTIVATION_HEIGHT` (`ExecutionHistory::qa_v2_from`). Off on every network until a release sets a height; the flag is never read from registry JSON, so governance cannot switch it on early.
 
 ### R9 — Metadata length
 
@@ -287,6 +289,8 @@ Live `boing_qaPoolConfig` on 26 August 2026:
 | Default on expiry | **reject** |
 | Dev open voting | **true** |
 | Governance admins | 0 |
+
+**Canonical default (no committed `qa_pool_config`).** `canonical_default`: public membership, no stake gate, 2 counted votes decide, 32 items / 2 per deployer, 300-block window, expiry rejects. From the **QA v2** height it is `canonical_default_v2`: the same, except voters need **10,000 BOING bonded** (the minimum validator bond) and **3** counted votes are needed. Under the v1 default a deployer can approve their own Unsure deploy from two funded side accounts. A committed `qa_pool_config` overrides either default.
 
 Production defaults (`QaPoolGovernanceConfig::production_default`) differ: `public_membership: true`, `dev_open_voting: false`, `max_pending_items: 32`, `max_pending_per_deployer: 2`, `min_quorum_votes: 3`, `reward_per_counted_vote: 1` BOING from `PROTOCOL_TREASURY`.
 

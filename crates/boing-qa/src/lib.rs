@@ -190,6 +190,64 @@ fn check_well_formed(
     Ok(())
 }
 
+/// Instruction boundaries of a well-formed `code`: every offset where an opcode starts, plus
+/// `code.len()`. Bytes inside PUSH immediates are never boundaries. Call only after
+/// [`check_well_formed`] passed.
+fn instruction_boundaries(code: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut pc = 0;
+    while pc < code.len() {
+        out.push(pc);
+        pc += 1 + push_immediate_size(code[pc]).map(usize::from).unwrap_or(0);
+    }
+    out.push(code.len());
+    out
+}
+
+/// QA v2 blocklist: whether `bytecode` (or its init body) **starts with** a blocklisted contract,
+/// cut at an instruction boundary. Exact-hash matching alone let a deployer slip a blocklisted
+/// contract through by appending one dead byte (e.g. a trailing STOP).
+fn blocklisted_prefix(bytecode: &[u8], blocklist: &[[u8; 32]]) -> bool {
+    use boing_primitives::{contract_deploy_init_body, contract_deploy_uses_init_code, hasher};
+    if blocklist.is_empty() {
+        return false;
+    }
+    let body = contract_deploy_init_body(bytecode);
+    let marker = usize::from(contract_deploy_uses_init_code(bytecode));
+    let hit = |h: &blake3::Hasher| {
+        let d: [u8; 32] = *h.finalize().as_bytes();
+        blocklist.contains(&d)
+    };
+    // Full bytecode (marker included) and, when an init marker is present, the body alone.
+    let mut full = hasher();
+    full.update(&bytecode[..marker]);
+    let mut bare = hasher();
+    let mut prev = 0;
+    for b in instruction_boundaries(body).into_iter().skip(1) {
+        full.update(&body[prev..b]);
+        if marker == 1 {
+            bare.update(&body[prev..b]);
+            if hit(&bare) {
+                return true;
+            }
+        }
+        prev = b;
+        if hit(&full) {
+            return true;
+        }
+    }
+    false
+}
+
+/// QA v2 scam patterns: a pattern matches only when it starts at an instruction boundary of the
+/// code, so bytes inside PUSH data (constants, addresses) cannot trigger a false match.
+fn scam_pattern_at_boundary(bytecode: &[u8], pattern: &[u8]) -> bool {
+    let body = boing_primitives::contract_deploy_init_body(bytecode);
+    instruction_boundaries(body)
+        .into_iter()
+        .any(|i| body.get(i..i + pattern.len()) == Some(pattern))
+}
+
 /// Default maximum bytecode size (bytes). Governance can change via rule registry.
 pub const DEFAULT_MAX_BYTECODE_SIZE: usize = 32 * 1024; // 32 KiB
 
@@ -335,6 +393,13 @@ pub fn check_contract_deploy_full_with_metadata(
     if let QaResult::Reject(_) = base {
         return base;
     }
+    // QA v2: a blocklisted contract with extra code appended is still blocklisted.
+    if registry.qa_v2_rules() && blocklisted_prefix(bytecode, registry.blocklist()) {
+        return QaResult::Reject(QaReject::new(
+            RuleId(RuleId::BLOCKLIST_MATCH.to_string()),
+            "Bytecode starts with a blocklisted contract (known scam/malware)".to_string(),
+        ));
+    }
 
     // Scam patterns: byte sequences that if found → Reject (bounded length/count — see RuleRegistry::validate).
     for pattern in registry
@@ -345,8 +410,12 @@ pub fn check_contract_deploy_full_with_metadata(
         if pattern.is_empty() || pattern.len() > RuleRegistry::MAX_SCAM_PATTERN_LEN {
             continue;
         }
-        if pattern.len() <= bytecode.len() && bytecode.windows(pattern.len()).any(|w| w == pattern)
-        {
+        let matched = if registry.qa_v2_rules() {
+            scam_pattern_at_boundary(bytecode, pattern)
+        } else {
+            pattern.len() <= bytecode.len() && bytecode.windows(pattern.len()).any(|w| w == pattern)
+        };
+        if matched {
             return QaResult::Reject(QaReject::new(
                 RuleId(RuleId::SCAM_PATTERN_MATCH.to_string()),
                 "Bytecode contains known scam/malware pattern".to_string(),
@@ -557,6 +626,11 @@ pub struct RuleRegistry {
     /// Accept the Blake3 opcode ([`BLAKE3_OPCODE`]). Defaults to `false`.
     #[serde(default)]
     blake3_opcodes: bool,
+    /// QA v2 matching rules ([`RuleRegistry::with_qa_v2_rules`]). Never read from or written to
+    /// JSON: the node and VM set it from the QA v2 activation height on every check, so a
+    /// governance registry cannot switch it on early.
+    #[serde(skip)]
+    qa_v2_rules: bool,
 }
 
 impl Default for RuleRegistry {
@@ -575,7 +649,20 @@ impl RuleRegistry {
             content_blocklist: Vec::new(),
             native_value_opcodes: false,
             blake3_opcodes: false,
+            qa_v2_rules: false,
         }
+    }
+
+    /// Same registry with the QA v2 matching rules on (`true`) or off: the blocklist also rejects
+    /// code that **starts with** a blocklisted contract, and scam patterns match only at
+    /// instruction boundaries. Consensus rule: set from the QA v2 activation height.
+    pub fn with_qa_v2_rules(mut self, on: bool) -> Self {
+        self.qa_v2_rules = on;
+        self
+    }
+
+    pub fn qa_v2_rules(&self) -> bool {
+        self.qa_v2_rules
     }
 
     /// Same registry, accepting (`true`) or rejecting the native-value opcodes.
@@ -738,7 +825,8 @@ pub mod pool_config;
 
 pub use pool_config::{
     qa_pool_config_from_json, QaPoolExpiryPolicy, QaPoolGovernanceConfig, QaQuorumDecision,
-    QaVoterIneligible, CANONICAL_REVIEW_WINDOW_BLOCKS, GOVERNANCE_QA_POOL_CONFIG_KEY,
+    QaVoterIneligible, CANONICAL_REVIEW_WINDOW_BLOCKS, CANONICAL_V2_MIN_VOTER_STAKE,
+    GOVERNANCE_QA_POOL_CONFIG_KEY,
 };
 
 /// Governance target key for updating the QA rule registry. When a governance proposal is executed
@@ -1111,6 +1199,115 @@ mod tests {
             assert_eq!(u.matches('#').count(), 1, "{u}");
             assert!(u.starts_with(QA_DOC_BASE_URL));
         }
+    }
+
+    fn blake3_of(b: &[u8]) -> [u8; 32] {
+        *blake3::hash(b).as_bytes()
+    }
+
+    #[test]
+    fn qa_v2_blocklist_rejects_appended_code() {
+        // PUSH1 0x01, STOP: blocklisted. The same code plus a trailing STOP (or any extra
+        // instructions) used to pass the exact-hash blocklist.
+        let bad = vec![0x60, 0x01, 0x00];
+        let reg = RuleRegistry::new().with_blocklist(vec![blake3_of(&bad)]);
+        let mut padded = bad.clone();
+        padded.extend_from_slice(&[0x00, 0x60, 0x02, 0x00]);
+        assert_eq!(
+            check_contract_deploy_full(&padded, Some("dapp"), None, &reg),
+            QaResult::Allow,
+            "v1 rules: exact hash only"
+        );
+        let v2 = reg.clone().with_qa_v2_rules(true);
+        for code in [bad.clone(), padded] {
+            match check_contract_deploy_full(&code, Some("dapp"), None, &v2) {
+                QaResult::Reject(r) => assert_eq!(r.rule_id.0, RuleId::BLOCKLIST_MATCH),
+                other => panic!("expected blocklist reject, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn qa_v2_blocklist_checks_init_body_and_full_bytecode() {
+        let marker = CONTRACT_DEPLOY_INIT_CODE_MARKER;
+        let body = vec![0x60, 0x01, 0x00];
+        // Blocklisted as a plain contract; deployed behind the init marker with extra code.
+        let reg = RuleRegistry::new()
+            .with_blocklist(vec![blake3_of(&body)])
+            .with_qa_v2_rules(true);
+        let mut wrapped = vec![marker];
+        wrapped.extend_from_slice(&body);
+        wrapped.push(0x00);
+        assert!(matches!(
+            check_contract_deploy_full(&wrapped, Some("dapp"), None, &reg),
+            QaResult::Reject(_)
+        ));
+        // Blocklisted with its marker; extra code appended.
+        let mut full = vec![marker];
+        full.extend_from_slice(&body);
+        let reg = RuleRegistry::new()
+            .with_blocklist(vec![blake3_of(&full)])
+            .with_qa_v2_rules(true);
+        full.push(0x00);
+        assert!(matches!(
+            check_contract_deploy_full(&full, Some("dapp"), None, &reg),
+            QaResult::Reject(_)
+        ));
+    }
+
+    #[test]
+    fn qa_v2_blocklist_prefix_only_at_instruction_boundaries() {
+        // Blocklisted bytes "PUSH2 0xAA" are not an instruction-boundary prefix of
+        // "PUSH2 0xAA 0xBB, STOP": they would cut the PUSH immediate.
+        let bad = vec![0x61, 0xaa];
+        let reg = RuleRegistry::new()
+            .with_blocklist(vec![blake3_of(&bad)])
+            .with_qa_v2_rules(true);
+        let ok = vec![0x61, 0xaa, 0xbb, 0x00];
+        assert_eq!(
+            check_contract_deploy_full(&ok, Some("dapp"), None, &reg),
+            QaResult::Allow
+        );
+        // Unrelated code is unaffected.
+        assert_eq!(
+            check_contract_deploy_full(&[0x00], Some("dapp"), None, &reg),
+            QaResult::Allow
+        );
+    }
+
+    #[test]
+    fn qa_v2_scam_patterns_ignore_push_data() {
+        // Pattern ADD, MUL (0x01 0x02) hidden inside PUSH2 data, then real code.
+        let in_data = vec![0x61, 0x01, 0x02, 0x00];
+        let as_code = vec![0x01, 0x02, 0x00];
+        let reg = RuleRegistry::new().with_scam_patterns(vec![vec![0x01, 0x02]]);
+        assert!(
+            matches!(
+                check_contract_deploy_full(&in_data, Some("dapp"), None, &reg),
+                QaResult::Reject(_)
+            ),
+            "v1 rules match raw bytes, PUSH data included"
+        );
+        let v2 = reg.with_qa_v2_rules(true);
+        assert_eq!(
+            check_contract_deploy_full(&in_data, Some("dapp"), None, &v2),
+            QaResult::Allow
+        );
+        assert!(matches!(
+            check_contract_deploy_full(&as_code, Some("dapp"), None, &v2),
+            QaResult::Reject(_)
+        ));
+    }
+
+    #[test]
+    fn qa_v2_flag_never_comes_from_json() {
+        let reg = RuleRegistry::new().with_qa_v2_rules(true);
+        let json = serde_json::to_string(&reg).unwrap();
+        assert!(!json.contains("qa_v2"));
+        let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        v["qa_v2_rules"] = serde_json::Value::Bool(true);
+        let back = rule_registry_from_json(v.to_string().as_bytes()).unwrap();
+        assert!(!back.qa_v2_rules());
     }
 
     #[test]
