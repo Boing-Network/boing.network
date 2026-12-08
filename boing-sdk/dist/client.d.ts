@@ -1,7 +1,7 @@
 /**
  * Boing JSON-RPC client — typed methods for all node RPCs.
  */
-import type { AccountBalance, AccountProof, AccountState, Block, ExecutionReceipt, GetLogsFilter, RpcLogEntry, FaucetResult, FaucetValidatorGrantResult, QaCheckResponse, QaPoolConfigResult, QaPoolListResult, QaPoolVoteResult, ListSlashRecordsParams, ListSlashRecordsResult, ReverifySlashAppealBallotsParams, ReverifySlashAppealBallotsResult, SubmitSlashAppealResult, ResolveSlashAppealResult, RegisterDappResult, SimulateResult, SubmitIntentResult, SubmitTransactionResult, SyncState, NetworkInfo, BoingHealth, RpcMethodCatalog, RpcOpenApiDocument, BoingRpcPreflightResult, ContractStorageWord, ContractCode, DexPoolListPage, DexTokenListPage, DexTokenListRow, TokenListPage, TokenMetadata, VerifyProofResult, OperatorApplyQaPolicyResult, QaRegistryResult, NetworkFeePolicyResult, JsonRpcBatchResponseItem } from './types.js';
+import type { AccountBalance, AccountProof, AccountState, Block, ExecutionReceipt, GetLogsFilter, RpcLogEntry, FaucetResult, FaucetValidatorGrantResult, QaCheckResponse, QaPoolConfigResult, QaStatsResult, QaPoolListResult, QaPoolVoteResult, ListSlashRecordsParams, ListSlashRecordsResult, ReverifySlashAppealBallotsParams, ReverifySlashAppealBallotsResult, SubmitSlashAppealResult, ResolveSlashAppealResult, RegisterDappResult, SimulateResult, SubmitIntentResult, SubmitTransactionResult, SyncState, NetworkInfo, BoingHealth, RpcMethodCatalog, RpcOpenApiDocument, BoingRpcPreflightResult, ContractStorageWord, ContractCode, DexPoolListPage, DexTokenListPage, DexTokenListRow, TokenListPage, TokenMetadata, VerifyProofResult, OperatorApplyQaPolicyResult, QaRegistryResult, NetworkFeePolicyResult, JsonRpcBatchResponseItem } from './types.js';
 /**
  * Default UA for Node/CLI calls to public RPC (some CDN/WAF edges return HTTP 403 for empty/bot UA).
  * Overridable via {@link BoingClientConfig.extraHeaders}.
@@ -356,6 +356,11 @@ export declare class BoingClient {
     resolveSlashAppeal(appealId: number, approved: boolean): Promise<ResolveSlashAppealResult>;
     /** Read effective QA pool governance config and `pending_count`. */
     qaPoolConfig(): Promise<QaPoolConfigResult>;
+    /**
+     * Deploy QA outcome counts at this node's admission since it started, plus review pool fill
+     * (`boing_qaStats`). Node-local, reset on restart.
+     */
+    qaStats(): Promise<QaStatsResult>;
     /** Read-only: effective QA rule registry JSON (same shape as `qa_registry.json`). No auth. */
     getQaRegistry(): Promise<QaRegistryResult>;
     /**
