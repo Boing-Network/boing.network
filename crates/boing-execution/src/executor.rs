@@ -80,6 +80,7 @@ impl BlockExecutor {
                 .set_equivocation_slash_from(h.equivocation_slash_from);
             self.vm.set_vm_jump_strict_from(h.vm_jump_strict_from);
             self.vm.set_qa_canonical_from(h.qa_canonical_from);
+            self.vm.set_qa_v2_from(h.qa_v2_from);
             self.vm.set_vesting_from(h.vesting_from);
             self.vm.set_multisig_from(h.multisig_from);
             self.vm.set_call_gas_limit(
@@ -94,6 +95,7 @@ impl BlockExecutor {
             self.vm.set_equivocation_slash_from(0);
             self.vm.set_vm_jump_strict_from(0);
             self.vm.set_qa_canonical_from(None);
+            self.vm.set_qa_v2_from(None);
             self.vm.set_vesting_from(Some(0));
             self.vm.set_multisig_from(None);
         }
@@ -390,7 +392,7 @@ impl BlockExecutor {
             if self.vm.governance_consensus_active(block_height) {
                 crate::vm::apply_due_qa_governance(state, block_timestamp);
             }
-            Some(self.vm.with_canonical_qa(state))
+            Some(self.vm.with_canonical_qa(state, block_height))
         } else {
             None
         };

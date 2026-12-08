@@ -174,6 +174,10 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // Native multisig: off until a release sets a height (`BOING_MULTISIG_ACTIVATION_HEIGHT`
         // for rehearsals).
         multisig_from: None,
+        // QA v2 rules (blocklist prefix match, scam patterns at instruction boundaries, stricter
+        // default review pool): off until a release after v0.1.28 sets a height
+        // (`BOING_QA_V2_ACTIVATION_HEIGHT` for rehearsals).
+        qa_v2_from: None,
         reward_pool: None,
     }
 }
@@ -414,6 +418,10 @@ pub fn resolve_vm_hardening_from(
     Ok(())
 }
 
+/// Consensus gate for the QA v2 deploy rules (height, or `off` / `never`). Every node of a network
+/// must agree.
+pub const QA_V2_ACTIVATION_ENV: &str = "BOING_QA_V2_ACTIVATION_HEIGHT";
+
 fn env_height(name: &str) -> Result<Option<u64>, String> {
     match std::env::var(name) {
         Ok(s) => {
@@ -456,6 +464,16 @@ pub fn resolve_consensus_fix_gates(
             .as_deref(),
     )? {
         history.vesting_from = v;
+    }
+    match std::env::var(QA_V2_ACTIVATION_ENV) {
+        Ok(v) if v.trim().eq_ignore_ascii_case("off") || v.trim().eq_ignore_ascii_case("never") => {
+            history.qa_v2_from = None
+        }
+        _ => {
+            if let Some(h) = env_height(QA_V2_ACTIVATION_ENV)? {
+                history.qa_v2_from = Some(h);
+            }
+        }
     }
     match std::env::var("BOING_QA_CANONICAL_ACTIVATION_HEIGHT") {
         Ok(v) if v.trim().eq_ignore_ascii_case("off") => history.qa_canonical_from = None,
