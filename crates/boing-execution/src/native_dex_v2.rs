@@ -10,12 +10,18 @@
 //!   fixed [`NATIVE_CP_SWAP_FEE_BPS`] fee and its fee admin handed to the keyless
 //!   [`NATIVE_CP_NO_FEE_ADMIN`], so nobody can change the fee afterwards. The CREATE2 salt is
 //!   derived from the unordered token pair, so each pair has exactly one canonical pool address.
-//!   `create_pool` is restricted to one creator (the protocol treasury by default): the salt and
+//!   `create_pool` is restricted to one creator baked into the code: the salt and
 //!   directory key are `token_a XOR token_b`, which other pairs can collide with, and the directory
 //!   comes from calldata, so open creation let anyone block a real pair for good.
 //! - [`native_dex_directory_v2_bytecode`] is the v1 directory ABI and storage layout with
 //!   `register_pair` restricted to `CALLER == factory` (baked into the code), and every rejection is
 //!   a fault instead of a soft `STOP`.
+//!
+//! The creator must be a key someone can sign with. On mainnet beta that is the genesis `treasury`
+//! ceremony key, built with [`native_dex_pool_factory_v2_bytecode_for`]. The no-argument
+//! [`native_dex_pool_factory_v2_bytecode`] bakes in the keyless
+//! [`boing_tokenomics::PROTOCOL_TREASURY`] (the gas-fee sink), which no transaction can come from,
+//! so a factory deployed from it can never create a pool.
 //!
 //! Deploy order: the factory first ([`NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT`]), then the
 //! directory built for that factory's address ([`NATIVE_DEX_DIRECTORY_V2_CREATE2_SALT`]).
@@ -222,8 +228,9 @@ pub fn native_dex_directory_v2_bytecode(factory: &AccountId) -> Vec<u8> {
 /// Liquidity is added by the user afterwards, in the same batch: approve the predicted pool
 /// ([`native_dex_v2_pool_address`]), `create_pool`, then the pool's `add_liquidity`.
 ///
-/// Only [`boing_tokenomics::PROTOCOL_TREASURY`] may call `create_pool`; see
-/// [`native_dex_pool_factory_v2_bytecode_for`].
+/// Reference build whose creator is the keyless [`boing_tokenomics::PROTOCOL_TREASURY`]. Nobody
+/// can sign as that account, so this build can never create a pool: it exists for QA checks and
+/// the SDK vectors. Deploy [`native_dex_pool_factory_v2_bytecode_for`] with a real key instead.
 #[must_use]
 pub fn native_dex_pool_factory_v2_bytecode() -> Vec<u8> {
     native_dex_pool_factory_v2_bytecode_for(&boing_tokenomics::PROTOCOL_TREASURY)

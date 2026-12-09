@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Native vesting builder** — `buildVestingCreateTransaction`, `vestingEscrowAccountHex()` and `VESTING_ESCROW_DOMAIN` (default access list: sender + escrow).
+- **Pool factory v2 for a real creator** — `nativeDexPoolFactoryV2BytecodeHexFor(creatorHex)` and an optional `creatorHex` on `predictNativeDexPoolFactoryV2Address`. `NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX` is built for the keyless `PROTOCOL_TREASURY`, which nobody can sign for, so a factory deployed from it can create no pools; deploy the build for the key that will call `create_pool` (mainnet beta: the genesis `treasury` key).
 - **Payout queue batches and vesting** — `BoingPayoutQueue.batch(calls)` (native batch, up to 16 steps) and `vestingCreate({ beneficiaryHex, amount, firstUnlockTime, periodSecs, periodCount })`; `PayoutRequest` gains `kind: 'batch'` and `kind: 'vestingCreate'`. Used by the Quest Rewards payout job (`docs/QUEST-REWARDS.md`).
 
 ## [0.7.0] - 2026-12-03
