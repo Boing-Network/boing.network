@@ -49,9 +49,30 @@ export function nativeDexV2PoolSaltHex(tokenAHex, tokenBHex) {
 export function predictNativeDexV2PoolAddress(factoryHex, tokenAHex, tokenBHex) {
     return predictCreate2ContractAddress(validateHex32(factoryHex), hexToBytes(nativeDexV2PoolSaltHex(tokenAHex, tokenBHex)), hexToBytes(NATIVE_CP_POOL_V12_BYTECODE_HEX)).toLowerCase();
 }
-/** Pool factory v2 AccountId when deployed by `deployerHex` with the canonical salt. */
-export function predictNativeDexPoolFactoryV2Address(deployerHex) {
-    return predictCreate2ContractAddress(validateHex32(deployerHex), hexToBytes(NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT_HEX), hexToBytes(NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX)).toLowerCase();
+/** Keyless `PROTOCOL_TREASURY` baked into {@link NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX} as its creator. */
+const KEYLESS_TREASURY_HEX = '5452454153555259000000000000000000000000000000000000000000000001';
+/**
+ * Pool factory v2 bytecode whose `create_pool` accepts only `creatorHex` (Rust
+ * `native_dex_pool_factory_v2_bytecode_for`). {@link NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX} is the
+ * build for the keyless `PROTOCOL_TREASURY`, which nobody can sign for, so a deployed factory must
+ * use this with a real key (on mainnet beta: the genesis `treasury` key).
+ */
+export function nativeDexPoolFactoryV2BytecodeHexFor(creatorHex) {
+    const creator = validateHex32(creatorHex).slice(2).toLowerCase();
+    const code = NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX.slice(2);
+    const at = code.indexOf(`7f${KEYLESS_TREASURY_HEX}`);
+    if (at < 0 || at % 2 !== 0 || code.indexOf(KEYLESS_TREASURY_HEX, at + 2 + 64) >= 0) {
+        throw new Error('pool factory v2 bytecode: creator slot not found exactly once');
+    }
+    return `0x${code.slice(0, at + 2)}${creator}${code.slice(at + 2 + 64)}`;
+}
+/**
+ * Pool factory v2 AccountId when deployed by `deployerHex` with the canonical salt. Pass
+ * `creatorHex` (normally the deployer) for a usable factory; without it this predicts the
+ * keyless-treasury build, which can create no pools.
+ */
+export function predictNativeDexPoolFactoryV2Address(deployerHex, creatorHex) {
+    return predictCreate2ContractAddress(validateHex32(deployerHex), hexToBytes(NATIVE_DEX_POOL_FACTORY_V2_CREATE2_SALT_HEX), hexToBytes(creatorHex ? nativeDexPoolFactoryV2BytecodeHexFor(creatorHex) : NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX)).toLowerCase();
 }
 /** `create_pool(token_a, token_b, directory)` calldata (128 bytes). */
 export function encodeNativeDexCreatePoolV2Calldata(tokenAHex, tokenBHex, directoryHex) {

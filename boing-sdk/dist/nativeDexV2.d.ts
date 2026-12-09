@@ -31,8 +31,19 @@ export declare const NATIVE_CP_NO_FEE_ADMIN_HEX: "0x4e4f46454541444d494e00000000
 export declare function nativeDexV2PoolSaltHex(tokenAHex: string, tokenBHex: string): `0x${string}`;
 /** Canonical pool AccountId for `(token_a, token_b)` created by `factory` (order-independent). */
 export declare function predictNativeDexV2PoolAddress(factoryHex: string, tokenAHex: string, tokenBHex: string): string;
-/** Pool factory v2 AccountId when deployed by `deployerHex` with the canonical salt. */
-export declare function predictNativeDexPoolFactoryV2Address(deployerHex: string): string;
+/**
+ * Pool factory v2 bytecode whose `create_pool` accepts only `creatorHex` (Rust
+ * `native_dex_pool_factory_v2_bytecode_for`). {@link NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX} is the
+ * build for the keyless `PROTOCOL_TREASURY`, which nobody can sign for, so a deployed factory must
+ * use this with a real key (on mainnet beta: the genesis `treasury` key).
+ */
+export declare function nativeDexPoolFactoryV2BytecodeHexFor(creatorHex: string): `0x${string}`;
+/**
+ * Pool factory v2 AccountId when deployed by `deployerHex` with the canonical salt. Pass
+ * `creatorHex` (normally the deployer) for a usable factory; without it this predicts the
+ * keyless-treasury build, which can create no pools.
+ */
+export declare function predictNativeDexPoolFactoryV2Address(deployerHex: string, creatorHex?: string): string;
 /** `create_pool(token_a, token_b, directory)` calldata (128 bytes). */
 export declare function encodeNativeDexCreatePoolV2Calldata(tokenAHex: string, tokenBHex: string, directoryHex: string): Uint8Array;
 export type CreatePoolV2BatchInput = {

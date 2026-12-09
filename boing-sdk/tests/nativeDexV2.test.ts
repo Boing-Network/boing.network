@@ -21,6 +21,8 @@ const TB = id('b1');
 const DIR = id('d1');
 // From boing_execution (Rust): factory deployed by 0xde..de, pool for (0xa1.., 0xb1..).
 const FACTORY = '0x4398fc65067cf32b9bf9d1afb8d5ca3e3405a2411d25a20866e168cd28f934ef';
+// Same, built for creator = deployer (`native_dex_v2_deploy 0xde..de`).
+const FACTORY_FOR_DEPLOYER = '0x269fc9aec4b389cd9bde863185bed7bc38bfbc607160e2c53379236bba300c8d';
 const POOL = '0xac4aec88a60e84a479903f5dd59f6e9d4d00bb1e9ebacd9667c03bbd211835d3';
 
 describe('native DEX v2', () => {
@@ -31,6 +33,7 @@ describe('native DEX v2', () => {
 
   it('predicts the same factory and pool ids as Rust (pool id is order-independent)', () => {
     expect(predictNativeDexPoolFactoryV2Address(DEPLOYER)).toBe(FACTORY);
+    expect(predictNativeDexPoolFactoryV2Address(DEPLOYER, DEPLOYER)).toBe(FACTORY_FOR_DEPLOYER);
     expect(predictNativeDexV2PoolAddress(FACTORY, TA, TB)).toBe(POOL);
     expect(predictNativeDexV2PoolAddress(FACTORY, TB, TA)).toBe(POOL);
   });
