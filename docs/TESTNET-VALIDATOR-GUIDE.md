@@ -40,7 +40,7 @@ RPC port **8545** only needs to be public if you want to serve RPC to others.
 ```bash
 # testnet-v0.1.30 (replace the tag when a newer testnet release is published):
 curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.30/release-linux-x86_64.zip
-# Expected SHA-256 (testnet-v0.1.30 linux zip): 5f14774c6171ac62d752f4a012a80184ababc7a2f65bba4bfe539150c4c82f31
+# Expected SHA-256 (testnet-v0.1.30 linux zip): 44680b641433b3280dd45385119f8577d1a0bb650aea5e89e4560e0edbf4b5e3
 sha256sum release-linux-x86_64.zip
 unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv boing-linux-x86_64 boing && chmod +x boing-node boing
 ./boing validator --help
