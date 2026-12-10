@@ -29,6 +29,17 @@ const nowPct = rules.vesting.immediate_bps / 100;
           pass the anti-farming checks. Rules <a href="/testnet/passport/rewards-rules-v1.json">v{rules.rules_version}</a>.
         </p>
 
+        <aside class="rewards-fair-play" id="fair-play" role="note" aria-labelledby="fair-play-h">
+          <h2 id="fair-play-h">Fair play</h2>
+          <p>The community quests allocation is for real people. These rules are published before any round is paid, and every payout follows the rules version recorded with its round.</p>
+          <ul>
+            <li>One person, one address. Several addresses, Discord accounts or wallets run by the same person or script count as one linked group.</li>
+            <li>Bot farming, relay chains and faucet waves are filtered out automatically. Accounts that don't meet the rules below are not paid, whatever their tier.</li>
+            <li>Rules can tighten before a round as new farming patterns appear. Every change is listed in the <a href="#rules-changelog">changelog</a> below with its date.</li>
+            <li>If you think you were held by mistake, you can appeal in Discord during the appeal window. Accounts excluded after review are final for that round.</li>
+          </ul>
+        </aside>
+
         <h2>Check your address</h2>
         <form id="rw-form" style="display:flex; gap:.5rem; flex-wrap:wrap; margin: .75rem 0;">
           <input id="rw-addr" class="input" type="text" placeholder="0x… (64 hex)" aria-label="Account address" style="flex:1; min-width:18rem;" />
@@ -62,12 +73,28 @@ const nowPct = rules.vesting.immediate_bps / 100;
           <li>{rules.eligibility.manual_review}</li>
           <li>{rules.eligibility.appeals}</li>
         </ul>
+
+        <h2 id="rules-changelog">Rules changelog</h2>
+        <ul>
+          {rules.changelog.map((c) => (
+            <li><strong>v{c.version}</strong> ({c.date}): {c.notes}</li>
+          ))}
+        </ul>
       </section>
     </div>
   </article>
 </Layout>
 
 <style>
+  .rewards-fair-play {
+    margin: 1rem 0 1.5rem;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.35));
+    border-left: 3px solid var(--accent-amber, #f59e0b);
+    border-radius: 0.5rem;
+    background: var(--bg-tertiary, rgba(148, 163, 184, 0.08));
+  }
+  .rewards-fair-play h2 { margin-top: 0; }
   .rewards-draft {
     margin: 1rem 0 1.25rem;
     padding: 0.85rem 1.1rem;
