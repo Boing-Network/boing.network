@@ -34,6 +34,9 @@ function seed(dbPath) {
     const tier = i === 1 ? 'gold' : 'bronze';
     entries.push({ account_id_hex: a, track: 'user', tier, score: 3 });
     db.prepare('INSERT INTO passport_signals (account_id_hex, tx_sent, active_days, updated_at) VALUES (?, ?, ?, ?)').run(a, 5, i === 28 ? 1 : 4, now);
+    // Verified Discord link from an account made in 2020 (snowflake = ms since 2015 << 22).
+    const discordId = (((BigInt(Date.parse('2020-01-01')) - 1420070400000n) << 22n) + BigInt(i)).toString();
+    db.prepare('INSERT INTO discord_links (account_id_hex, discord_id, linked_at) VALUES (?, ?, ?)').run(a, discordId, now);
     const cluster = i >= 21 && i <= 25;
     db.prepare('INSERT INTO passport_funding (account_id_hex, first_funder, first_funder_is_faucet, updated_at) VALUES (?, ?, ?, ?)')
       .run(a, cluster ? acc(200) : '0xfaucet', cluster ? 0 : 1, now);

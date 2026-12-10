@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  evaluateEligibility, allocate, splitVesting, boingToBase, formatBoing,
+  evaluateEligibility, allocate, capGroups, splitVesting, boingToBase, formatBoing,
 } from '../website/functions/api/portal/_lib/rewards.js';
 import { REWARDS_RULES } from '../website/functions/api/portal/_lib/rewardsRules.js';
 import { merkleRoot, snapshotLeaf } from '../website/functions/api/portal/_lib/passportScore.js';
@@ -97,7 +97,11 @@ function cmdPrepare(db, a) {
   // Held accounts get a provisional amount so a release after review needs no recompute; their share returns to
   // community_quests if they stay held.
   const payable = evals.filter((e) => e.status !== 'ineligible');
-  const amounts = allocate(payable, boingToBase(budgetBoing), boingToBase(REWARDS_RULES.allocation.per_account_cap_boing));
+  const budgetBase = boingToBase(budgetBoing);
+  const allocated = allocate(payable, budgetBase, boingToBase(REWARDS_RULES.allocation.per_account_cap_boing));
+  // A linked group gets at most max_group_share_bps of the budget even if review releases it.
+  const groupBps = BigInt(REWARDS_RULES.allocation.max_group_share_bps ?? 10000);
+  const amounts = capGroups(allocated, payable, (budgetBase * groupBps) / 10000n);
   const now = nowIso();
   let total = 0n;
   db.exec('BEGIN');

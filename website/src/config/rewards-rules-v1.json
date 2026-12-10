@@ -1,6 +1,6 @@
 {
   "name": "Boing Quest Rewards",
-  "rules_version": "1.1.0-draft",
+  "rules_version": "1.2.0-draft",
   "status": "draft",
   "live": false,
   "published": null,
@@ -39,7 +39,9 @@
         "gold": 8
       }
     },
-    "weights_note": "Node operators get half weight because validators also earn from the mainnet staking reserve."
+    "weights_note": "Node operators get half weight because validators also earn from the mainnet staking reserve.",
+    "max_group_share_bps": 50,
+    "group_note": "A linked group (funding cluster or cohort) receives at most 0.5% of a round's budget in total, even if review releases it. The rest stays in community_quests."
   },
   "vesting": {
     "immediate_bps": 2500,
@@ -61,9 +63,15 @@
     },
     "manual_quests": "verified only",
     "one_account_per_discord": true,
+    "requires_verified_discord": true,
+    "min_discord_account_age_days": 90,
     "funding_cluster": {
       "min_cluster_size": 5,
       "rule": "Accounts first funded by the same non-faucet account, descended from the same seed through a chain of first funders, or that sent most of their BOING to the same account, are held for review when 5 or more of them would be paid in the same round."
+    },
+    "cohort": {
+      "min_size": 10,
+      "rule": "10 or more accounts first funded in the same UTC hour that reached exactly the same tiers are held for review."
     },
     "manual_review": "Every Gold account and the 100 largest payouts are reviewed by hand before sending.",
     "appeals": "Held accounts can appeal in Discord during the appeal window."
@@ -73,6 +81,11 @@
     "distributor_accounts_hex": []
   },
   "changelog": [
+    {
+      "version": "1.2.0-draft",
+      "date": "2026-12-10",
+      "notes": "Every payout needs a verified Discord link (one per account) from a Discord account at least 90 days old; same-hour cohorts with identical tiers are held; a linked group gets at most 0.5% of a round."
+    },
     {
       "version": "1.1.0-draft",
       "date": "2026-12-10",

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  computeFunding, findClusters, evaluateEligibility, allocate, splitVesting, accountWeight, boingToBase, formatBoing,
+  computeFunding, findClusters, findCohorts, evaluateEligibility, allocate, capGroups, splitVesting, accountWeight, boingToBase, formatBoing,
+  discordCreatedMs,
 } from '../functions/api/portal/_lib/rewards.js';
 import { REWARDS_RULES } from '../functions/api/portal/_lib/rewardsRules.js';
 import { PASSPORT_RULES } from '../functions/api/portal/_lib/quests.js';
@@ -12,6 +13,9 @@ const A = acc('a');
 const B = acc('b');
 const SINK = acc('5');
 let h = 0;
+/** Discord snowflake for an account created at `iso`. */
+const snowflake = (iso, n = 0) => (((BigInt(Date.parse(iso)) - 1420070400000n) << 22n) + BigInt(n)).toString();
+const linked = (accts) => new Map(accts.map((a, i) => [a, snowflake('2020-01-01T00:00:00Z', i)]));
 const tx = (o) => ({ success: true, block_height: ++h, tx_index: 0, ...o });
 
 test('rules draft is not live and the vesting split adds up', () => {
@@ -62,7 +66,7 @@ test('evaluateEligibility: tiers, registration, activity, clusters, gold review'
     [C, { tx_sent: 5, active_days: 4 }], [D, { tx_sent: 3, active_days: 3 }],
   ]);
   const funding = new Map([A, B, C].map((a) => [a, { account_id_hex: a, first_funder: FAUCET, first_funder_is_faucet: true }]));
-  const res = evaluateEligibility({ entries, signals, funding, registered: new Set([A, B, C, D]), discordOf: new Map() });
+  const res = evaluateEligibility({ entries, signals, funding, registered: new Set([A, B, C, D]), discordOf: linked([A, B, C, D]) });
   const by = Object.fromEntries(res.map((r) => [r.account_id_hex, r]));
   assert.equal(by[A].status, 'eligible');
   assert.equal(by[A].weight, 16 + 1);
@@ -133,10 +137,43 @@ test('rules 1.1: relay hops are ineligible, seed chains cluster, new accounts wa
     [C, { account_id_hex: C, first_funder: FAUCET, first_funder_is_faucet: true, pass_through_bps: 9960, first_funded_at: '2026-11-01T00:00:00Z' }],
     [D, { account_id_hex: D, first_funder: FAUCET, first_funder_is_faucet: true, pass_through_bps: 0, first_funded_at: '2026-12-09T00:00:00Z' }],
   ]);
-  const res = evaluateEligibility({ entries, signals, funding, registered: new Set([A, C, D]), discordOf: new Map(), asOf: '2026-12-10T00:00:00Z' });
+  const res = evaluateEligibility({ entries, signals, funding, registered: new Set([A, C, D]), discordOf: linked([A, C, D]), asOf: '2026-12-10T00:00:00Z' });
   const by = Object.fromEntries(res.map((r) => [r.account_id_hex, r]));
   assert.deepEqual(by[A].reasons, ['relay_account']);
   assert.equal(by[A].status, 'ineligible');
   assert.equal(by[C].status, 'eligible', 'faucet-funded accounts may spend what they got');
   assert.deepEqual(by[D].reasons, ['account_too_new']);
+});
+
+test('rules 1.2: verified, aged Discord required; cohorts held; group cap', () => {
+  assert.equal(discordCreatedMs(snowflake('2021-06-01T00:00:00Z')), Date.parse('2021-06-01T00:00:00Z'));
+  assert.equal(discordCreatedMs('not-a-number'), null);
+
+  const accts = Array.from({ length: 12 }, (_, i) => acc((i + 16).toString(16)));
+  const [p1, p2, ...wave] = accts;
+  const entries = accts.map((a) => ({ account_id_hex: a, track: 'user', tier: 'silver', score: 5 }));
+  const signals = new Map(accts.map((a) => [a, { tx_sent: 9, active_days: 4 }]));
+  const funding = new Map(accts.map((a, i) => [a, {
+    account_id_hex: a, first_funder: FAUCET, first_funder_is_faucet: true,
+    // 10 of them first funded in the same hour: a cohort.
+    first_funded_at: i >= 2 ? `2026-11-20T07:${String(i).padStart(2, '0')}:00Z` : `2026-11-0${i + 1}T12:00:00Z`,
+  }]));
+  const discordOf = linked(wave);
+  discordOf.set(p1, snowflake('2026-11-25T00:00:00Z')); // Discord made two weeks ago
+  const res = evaluateEligibility({ entries, signals, funding, registered: new Set(accts), discordOf, asOf: '2026-12-10T00:00:00Z' });
+  const by = Object.fromEntries(res.map((r) => [r.account_id_hex, r]));
+  assert.deepEqual(by[p1].reasons, ['discord_too_new']);
+  assert.deepEqual(by[p2].reasons, ['no_discord']);
+  for (const a of wave) {
+    assert.equal(by[a].status, 'held');
+    assert.match(by[a].group, /^cohort:2026-11-20T07:user=silver$/);
+  }
+  assert.equal(findCohorts(wave.slice(0, 9).map((a) => ({ account_id_hex: a, tiers: { user: 'silver' }, first_funded_at: '2026-11-20T07:00:00Z' })), 10).size, 0);
+
+  // The whole cohort is capped at 1000 even if review releases it; others keep their share.
+  const solo = acc('f');
+  const amounts = new Map([...wave.map((a) => [a, 500n]), [solo, 800n]]);
+  const capped = capGroups(amounts, [...res, { account_id_hex: solo, group: null }], 1000n);
+  assert.equal(wave.reduce((s, a) => s + capped.get(a), 0n), 1000n);
+  assert.equal(capped.get(solo), 800n);
 });

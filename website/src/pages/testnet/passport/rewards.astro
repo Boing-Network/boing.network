@@ -56,8 +56,9 @@ const nowPct = rules.vesting.immediate_bps / 100;
           <li>Your address was first funded at least {rules.eligibility.min_account_age_days} days before the cutoff.</li>
           <li>Addresses not funded by the faucet that pass on {rules.eligibility.relay.max_pass_through_bps / 100}% or more of what they receive count as relays and don't qualify.</li>
           <li>Manual quests count once they are verified.</li>
-          <li>One account per Discord account.</li>
-          <li>Groups of {rules.eligibility.funding_cluster.min_cluster_size} or more accounts funded from the same account, or sending their BOING to the same account, are held for review.</li>
+          <li>A verified Discord link on your Passport, from a Discord account at least {rules.eligibility.min_discord_account_age_days} days old. One address per Discord account.</li>
+          <li>Groups of {rules.eligibility.funding_cluster.min_cluster_size} or more accounts funded from the same account (directly or through a chain), or sending their BOING to the same account, are held for review. So are {rules.eligibility.cohort.min_size} or more accounts first funded in the same hour that reached exactly the same tiers.</li>
+          <li>A linked group receives at most {rules.allocation.max_group_share_bps / 100}% of a round's budget in total, even after review.</li>
           <li>{rules.eligibility.manual_review}</li>
           <li>{rules.eligibility.appeals}</li>
         </ul>
@@ -92,6 +93,8 @@ const nowPct = rules.vesting.immediate_bps / 100;
       funding_review: 'Held for a funding review',
       relay_account: 'Forwards nearly everything it receives (relay pattern)',
       account_too_new: 'First funded too recently before the cutoff',
+      no_discord: 'No verified Discord link (link it on your Passport page)',
+      discord_too_new: 'Linked Discord account is too new',
     };
     var STATUS = { eligible: 'Eligible', held: 'Held for review', ineligible: 'Not eligible', excluded: 'Excluded after review', paid: 'Paid' };
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
