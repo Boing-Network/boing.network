@@ -1,0 +1,319 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import Icon from '../../components/Icon.astro';
+import rules from '../../config/grants-rules-v1.json';
+
+const DISCORD = 'https://discord.gg/K3w9nbUw4N';
+const fmt = (s) => Number(s).toLocaleString('en-US');
+const pct = (bps) => `${bps / 100}%`;
+const open = rules.applications_open;
+const draft = rules.status !== 'live';
+---
+
+<Layout
+  title="Builder grants — Build on Boing"
+  description="Apply for a Boing builder grant: up to 250,000 BOING per project from the 60M community grants pool, paid in milestones through native vesting."
+  canonical="/build/grants"
+>
+  <article class="page-wrap-full build-page grants-page">
+    <div class="page-wrap-inner grants-content" style="max-width: 900px;">
+      <Breadcrumbs items={[{ label: 'Build on Boing', href: '/build' }, { label: 'Builder grants' }]} />
+
+      {draft && (
+        <aside class="grants-notice" role="note">
+          <p><strong>Draft rules.</strong> {rules.disclaimer.replace(/^Draft\.\s*/, '')}</p>
+        </aside>
+      )}
+
+      <header class="grants-hero">
+        <h1><Icon name="shield" size={30} class="section-icon" /> Builder grants</h1>
+        <p class="lead">{fmt(rules.pool_boing)} BOING from the mainnet <code>community_grants</code> allocation funds people who build apps, games and tools on Boing. You apply here with a dApp that already runs on the public testnet. A person on the Boing team decides every grant, and the BOING is paid in milestones as your app goes live and gets used.</p>
+        <p class="muted">Rules <a href="/api/grants/rules">v{rules.rules_version}</a>. At most {fmt(rules.budget.year_one_boing)} BOING is committed in the first 12 months.</p>
+      </header>
+
+      <section id="tiers">
+        <h2>How much</h2>
+        <table class="grants-table" aria-label="Grant tiers">
+          <thead><tr><th>Tier</th><th>Up to</th><th>For</th><th>Usage target</th></tr></thead>
+          <tbody>
+            {rules.tiers.map((t) => (
+              <tr><td>{t.label}</td><td>{fmt(t.max_boing)} BOING</td><td>{t.for}</td><td>{t.usage_callers} real users</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="muted">Smallest grant {fmt(rules.limits.min_request_boing)} BOING. No project gets more than {fmt(rules.limits.per_project_cap_boing)} BOING, and no developer more than {fmt(rules.limits.per_applicant_cap_boing)} BOING across all grants in 12 months.</p>
+      </section>
+
+      <section id="milestones">
+        <h2>How it is paid</h2>
+        <p>An approved grant is split into three milestones. Each one is paid only when it is reached, in mainnet BOING after the mainnet beta launches.</p>
+        <table class="grants-table" aria-label="Milestones">
+          <thead><tr><th>Milestone</th><th>Share</th><th>When it is approved</th><th>Deadline</th></tr></thead>
+          <tbody>
+            {rules.milestones.map((m) => (
+              <tr><td>{m.label}</td><td>{pct(m.share_bps)}</td><td>{m.check}</td><td>{m.deadline_days ? `${m.deadline_days} days after approval` : 'At approval'}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p>Each milestone is locked for your payout account in a native vesting schedule: {rules.vesting.period_count} monthly steps, the first on the day the milestone is approved. You claim it on <a href="https://boing.finance/vesting" target="_blank" rel="noopener">boing.finance/vesting</a>. {rules.review.missed_deadline}</p>
+      </section>
+
+      <section id="eligibility">
+        <h2>Who can apply</h2>
+        <p>These are checked automatically when you submit. If one fails, you see why and can fix it:</p>
+        <ul class="plain-list">
+          {rules.eligibility.automatic.map((x) => <li>{x}</li>)}
+        </ul>
+        <p>Not eligible:</p>
+        <ul class="plain-list">
+          {rules.eligibility.not_eligible.map((x) => <li>{x}</li>)}
+        </ul>
+        <p>{rules.review.decision} Expect an answer within {rules.review.response_days} days. Reviewers also look at funding links between applicants. {rules.review.usage_review}</p>
+      </section>
+
+      <section id="apply">
+        <h2>Apply</h2>
+        {!open && (
+          <p class="grants-closed"><strong>Applications are not open yet.</strong> The form opens when these rules are published. Until then, ship on testnet and <a href="/testnet/developers/dashboard">register your dApp</a> so you are ready.</p>
+        )}
+        <p class="muted">Before you apply: <a href="/testnet/register/developer">register as a developer</a>, add your contract on the <a href="/testnet/developers/dashboard">Developer Dashboard</a>, and <a href="/testnet/set-password">set a portal password</a>.</p>
+
+        <form id="grant-form" class="grant-form" novalidate data-open={open ? '1' : '0'}>
+          <fieldset disabled={!open}>
+            <div class="row">
+              <label for="g-applicant">Your developer account</label>
+              <div class="inline">
+                <input id="g-applicant" type="text" placeholder="0x… (64 hex)" maxlength="66" required />
+                <button type="button" id="g-load" class="btn btn-secondary">Load my dApps</button>
+              </div>
+            </div>
+            <div class="row">
+              <label for="g-contract">dApp contract (registered on testnet)</label>
+              <input id="g-contract" type="text" list="g-contracts" placeholder="0x… (64 hex)" maxlength="66" required />
+              <datalist id="g-contracts"></datalist>
+            </div>
+            <div class="row">
+              <label for="g-name">Project name</label>
+              <input id="g-name" type="text" maxlength="80" required />
+            </div>
+            <div class="row">
+              <label for="g-summary">One-line summary</label>
+              <input id="g-summary" type="text" maxlength="200" placeholder="What it does, for whom" required />
+            </div>
+            <div class="row">
+              <label for="g-plan">What you will build with the grant</label>
+              <textarea id="g-plan" rows="8" maxlength="4000" placeholder="What works today, what you will ship for mainnet, how you will reach your usage target, and who is on the team. 200 to 4,000 characters." required></textarea>
+              <span class="hint" id="g-plan-count">0 / 4000</span>
+            </div>
+            <div class="row two">
+              <div>
+                <label for="g-repo">Source repository</label>
+                <input id="g-repo" type="url" placeholder="https://github.com/you/your-app" required />
+              </div>
+              <div>
+                <label for="g-demo">Live app (optional)</label>
+                <input id="g-demo" type="url" placeholder="https://…" />
+              </div>
+            </div>
+            <div class="row two">
+              <div>
+                <label for="g-tier">Tier</label>
+                <select id="g-tier" required>
+                  {rules.tiers.map((t) => <option value={t.id}>{t.label} (up to {fmt(t.max_boing)} BOING)</option>)}
+                </select>
+              </div>
+              <div>
+                <label for="g-amount">Amount (BOING)</label>
+                <input id="g-amount" type="number" min={rules.limits.min_request_boing} step="1" inputmode="numeric" required />
+              </div>
+            </div>
+            <div class="row">
+              <label for="g-payout">Payout account (mainnet)</label>
+              <input id="g-payout" type="text" placeholder="Leave empty to use your developer account" maxlength="66" />
+            </div>
+            <div class="row">
+              <label for="g-contact">How we reach you</label>
+              <input id="g-contact" type="text" maxlength="120" placeholder="Discord handle or email" required />
+            </div>
+            <div class="row">
+              <label for="g-password">Portal password (proves you own the account)</label>
+              <input id="g-password" type="password" autocomplete="current-password" required />
+            </div>
+            <label class="check"><input id="g-accept" type="checkbox" /> <span>I have read the grant rules above, and I understand a grant is only promised once it is approved.</span></label>
+            <button type="submit" class="btn btn-primary">{open ? 'Submit application' : 'Applications open soon'}</button>
+          </fieldset>
+        </form>
+        <div id="g-message" class="form-message" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="status">
+        <h2>Check an application</h2>
+        <form id="s-form" class="inline">
+          <input id="s-addr" type="text" placeholder="Developer account 0x…" aria-label="Developer account" maxlength="66" />
+          <button class="btn btn-secondary" type="submit">Check</button>
+        </form>
+        <div id="s-out" class="muted"></div>
+      </section>
+
+      <section id="funded">
+        <h2>Funded projects</h2>
+        <div id="funded-out" class="muted">Loading…</div>
+      </section>
+
+      <p class="muted">Questions? Ask in <a href={DISCORD} target="_blank" rel="noopener">Discord</a>.</p>
+    </div>
+  </article>
+</Layout>
+
+<style>
+  .grants-content { padding: 1.5rem 0 3rem; }
+  .grants-content section { margin-top: 2.25rem; }
+  .grants-hero h1 { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0 0.5rem; }
+  .grants-hero .lead { color: var(--text-secondary); }
+  .grants-content h2 { margin: 0 0 0.8rem; color: var(--text-primary); font-size: 1.3rem; }
+  .grants-content a { color: var(--accent-teal); }
+  .grants-content code { background: var(--bg-tertiary); padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.88em; }
+  .section-icon { color: var(--accent-teal); flex-shrink: 0; }
+  .muted { color: var(--text-secondary); font-size: 0.92rem; }
+  .plain-list { list-style: disc; padding-left: 1.2rem; color: var(--text-secondary); }
+  .plain-list li { margin-bottom: 0.45rem; line-height: 1.5; }
+  .grants-notice, .grants-closed {
+    margin: 1rem 0; padding: 0.85rem 1.1rem; border: 1px solid var(--border-color); border-left: 3px solid var(--accent-teal);
+    border-radius: 0.5rem; background: rgba(255, 255, 255, 0.02);
+  }
+  .grants-notice p { margin: 0; }
+  .grants-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  .grants-table th, .grants-table td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+  .grants-table th { color: var(--text-primary); }
+  .grants-table td { color: var(--text-secondary); }
+  .grant-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.9rem; }
+  .grant-form fieldset[disabled] { opacity: 0.6; }
+  .grant-form label { display: block; font-weight: 600; margin-bottom: 0.3rem; color: var(--text-primary); }
+  .grant-form input[type='text'], .grant-form input[type='url'], .grant-form input[type='number'], .grant-form input[type='password'],
+  .grant-form select, .grant-form textarea, #s-form input {
+    width: 100%; padding: 0.55rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color);
+    background: var(--bg-tertiary); color: var(--text-primary); font: inherit; box-sizing: border-box;
+  }
+  .grant-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+  @media (max-width: 640px) { .grant-form .two { grid-template-columns: 1fr; } }
+  .inline { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .inline input { flex: 1; min-width: 14rem; }
+  .grant-form .check { display: flex; gap: 0.6rem; align-items: flex-start; justify-content: flex-start; text-align: left; font-weight: 400; color: var(--text-secondary); }
+  .grant-form .check input { width: auto; flex: 0 0 auto; margin: 0.25rem 0 0; }
+  .grant-form .check span { flex: 1; }
+  .hint { font-size: 0.8rem; color: var(--text-secondary); }
+  .form-message { margin-top: 0.9rem; }
+  .form-message .err { color: #f87171; }
+  .form-message ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
+</style>
+
+<script is:inline src="/portal-session.js"></script>
+<script is:inline>
+  (function () {
+    var form = document.getElementById('grant-form');
+    var msg = document.getElementById('g-message');
+    var $ = function (id) { return document.getElementById(id); };
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+    function hex(v) { v = String(v || '').trim().toLowerCase(); if (v && v.indexOf('0x') !== 0) v = '0x' + v; return v; }
+    var isHex = function (v) { return /^0x[0-9a-f]{64}$/.test(v); };
+    var STATUS = { in_review: 'In review', approved: 'Approved', declined: 'Declined', withdrawn: 'Withdrawn', completed: 'Completed', cancelled: 'Cancelled' };
+    var MS = { testnet: 'Working on testnet', mainnet: 'Live on mainnet', usage: 'Real usage' };
+
+    var session = window.BoingPortalSession && window.BoingPortalSession.getSession();
+    if (session && session.account_id_hex) { $('g-applicant').value = session.account_id_hex; $('s-addr').value = session.account_id_hex; }
+
+    $('g-plan').addEventListener('input', function () { $('g-plan-count').textContent = $('g-plan').value.length + ' / 4000'; });
+
+    $('g-load').addEventListener('click', function () {
+      var a = hex($('g-applicant').value);
+      if (!isHex(a)) { msg.innerHTML = '<p class="err">Enter your 64-hex developer account first.</p>'; return; }
+      fetch('/api/portal/me?account_id_hex=' + encodeURIComponent(a)).then(function (r) { return r.json(); }).then(function (d) {
+        var list = $('g-contracts');
+        list.innerHTML = '';
+        if (!d.ok || !d.registered) { msg.innerHTML = '<p class="err">This account is not registered. <a href="/testnet/register/developer">Register as a developer</a>.</p>'; return; }
+        var dapps = d.dapps || [];
+        if (!dapps.length) { msg.innerHTML = '<p class="err">No dApps registered to this account yet. Add one on the <a href="/testnet/developers/dashboard">Developer Dashboard</a>.</p>'; return; }
+        dapps.forEach(function (x) { var o = document.createElement('option'); o.value = x.contract_hex; o.label = x.name || x.contract_hex; list.appendChild(o); });
+        if (dapps.length === 1) { $('g-contract').value = dapps[0].contract_hex; if (!$('g-name').value && dapps[0].name) $('g-name').value = dapps[0].name; }
+        msg.innerHTML = '<p>Found ' + dapps.length + ' registered dApp' + (dapps.length === 1 ? '' : 's') + '. Pick one in the contract field.</p>';
+      }).catch(function () { msg.innerHTML = '<p class="err">Could not load your dApps.</p>'; });
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (form.getAttribute('data-open') !== '1') return;
+      var body = {
+        applicant_account_hex: hex($('g-applicant').value),
+        contract_hex: hex($('g-contract').value),
+        payout_account_hex: $('g-payout').value.trim() ? hex($('g-payout').value) : undefined,
+        project_name: $('g-name').value,
+        summary: $('g-summary').value,
+        plan: $('g-plan').value,
+        repo_url: $('g-repo').value.trim(),
+        demo_url: $('g-demo').value.trim() || undefined,
+        tier: $('g-tier').value,
+        amount_boing: $('g-amount').value.trim(),
+        contact: $('g-contact').value,
+        accept_rules: $('g-accept').checked,
+        password: $('g-password').value,
+      };
+      var btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      msg.innerHTML = '<p>Checking your application…</p>';
+      fetch('/api/grants/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (d) {
+          if (d.ok) {
+            msg.innerHTML = '<p><strong>' + esc(d.message) + '</strong> Application #' + esc(d.id) + '.</p>';
+            $('g-password').value = '';
+            check(body.applicant_account_hex);
+            return;
+          }
+          var items = (d.failures || d.errors || []).map(function (x) { return '<li>' + esc(x.message) + '</li>'; }).join('');
+          msg.innerHTML = '<p class="err">' + esc(items ? 'Not submitted. Please fix:' : (d.message || 'Could not submit. Try again later.')) + '</p>' + (items ? '<ul>' + items + '</ul>' : '');
+        })
+        .catch(function () { msg.innerHTML = '<p class="err">Network error. Try again.</p>'; })
+        .finally(function () { btn.disabled = false; });
+    });
+
+    function milestones(ms) {
+      return (ms || []).map(function (m) {
+        var s = esc(MS[m.milestone_id] || m.milestone_id) + ': ' + esc(m.amount_boing) + ' BOING, ' + esc(m.status);
+        if (m.vesting_schedule_id) s += ' (<a href="https://boing.finance/vesting?id=' + esc(m.vesting_schedule_id) + '">schedule ' + esc(m.vesting_schedule_id) + '</a>)';
+        else if (m.status === 'pending' && m.due_at) s += ', due ' + esc(m.due_at.slice(0, 10));
+        return s;
+      }).join('<br>');
+    }
+
+    function check(addr) {
+      var out = $('s-out');
+      out.textContent = 'Checking…';
+      fetch('/api/grants/applications?account_id_hex=' + encodeURIComponent(addr)).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.ok) { out.textContent = d.message || 'Could not check.'; return; }
+        if (!d.applications.length) { out.textContent = 'No applications from this account.'; return; }
+        out.innerHTML = '<table class="grants-table"><thead><tr><th>#</th><th>Project</th><th>Asked</th><th>Status</th><th>Milestones</th></tr></thead><tbody>' +
+          d.applications.map(function (a) {
+            return '<tr><td>' + esc(a.id) + '</td><td>' + esc(a.project_name) + '</td><td>' + esc(a.amount_boing) + '</td><td>' + esc(STATUS[a.status] || a.status) +
+              (a.approved_boing ? ' (' + esc(a.approved_boing) + ')' : '') + '</td><td>' + milestones(a.milestones) + '</td></tr>';
+          }).join('') + '</tbody></table>';
+      }).catch(function () { out.textContent = 'Could not check.'; });
+    }
+    $('s-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var a = hex($('s-addr').value);
+      if (!isHex(a)) { $('s-out').textContent = 'Enter a 64-hex account.'; return; }
+      check(a);
+    });
+
+    fetch('/api/grants/applications').then(function (r) { return r.json(); }).then(function (d) {
+      var out = $('funded-out');
+      if (!d.ok || !d.applications.length) { out.textContent = 'No grants approved yet.'; return; }
+      out.innerHTML = '<table class="grants-table"><thead><tr><th>Project</th><th>Grant</th><th>Links</th><th>Milestones</th></tr></thead><tbody>' +
+        d.applications.map(function (a) {
+          var links = '<a href="' + esc(a.repo_url) + '" target="_blank" rel="noopener">Code</a>' + (a.demo_url ? ' · <a href="' + esc(a.demo_url) + '" target="_blank" rel="noopener">App</a>' : '');
+          return '<tr><td><strong>' + esc(a.project_name) + '</strong><br>' + esc(a.summary) + '</td><td>' + esc(a.approved_boing || a.amount_boing) + ' BOING</td><td>' + links + '</td><td>' + milestones(a.milestones) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }).catch(function () { $('funded-out').textContent = 'No grants approved yet.'; });
+  })();
+</script>

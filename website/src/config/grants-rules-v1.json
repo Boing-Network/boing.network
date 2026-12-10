@@ -1,0 +1,111 @@
+{
+  "name": "Boing Builder Grants",
+  "rules_version": "1.0.0",
+  "status": "live",
+  "applications_open": true,
+  "published": "2026-12-10",
+  "disclaimer": "A grant is only promised once the Boing team approves it, and it is paid in mainnet BOING (chain 6914) from the community_grants allocation after the mainnet beta launches.",
+  "payout_chain_id": 6914,
+  "source_allocation": "community_grants",
+  "pool_boing": "60000000",
+  "budget": {
+    "year_one_boing": "15000000",
+    "note": "At most a quarter of the pool is committed in the first 12 months, so later builders and grants for dApps that are already successful still have funds."
+  },
+  "tiers": [
+    {
+      "id": "small",
+      "label": "Small",
+      "max_boing": "25000",
+      "for": "A working game, tool or app from one or two people.",
+      "usage_callers": 100
+    },
+    {
+      "id": "medium",
+      "label": "Medium",
+      "max_boing": "100000",
+      "for": "A polished app with a public front end and a plan to grow it.",
+      "usage_callers": 250
+    },
+    {
+      "id": "large",
+      "label": "Large",
+      "max_boing": "250000",
+      "for": "A team building core infrastructure or a flagship app. Needs a call with the Boing team before approval.",
+      "usage_callers": 500
+    }
+  ],
+  "limits": {
+    "min_request_boing": "5000",
+    "per_project_cap_boing": "250000",
+    "per_applicant_cap_boing": "500000",
+    "per_applicant_cap_note": "Across every grant approved to one developer account (and accounts the review links to it) in any 12 months.",
+    "open_applications_per_account": 1,
+    "reapply_after_decline_days": 30
+  },
+  "milestones": [
+    {
+      "id": "testnet",
+      "label": "Working on testnet",
+      "share_bps": 1000,
+      "check": "Approved together with the application: the contract is live on testnet and the reviewer has used the app.",
+      "deadline_days": null
+    },
+    {
+      "id": "mainnet",
+      "label": "Live on mainnet",
+      "share_bps": 3000,
+      "check": "Contract deployed on mainnet, registered with the Boing team, and the app's front end points at it.",
+      "deadline_days": 180
+    },
+    {
+      "id": "usage",
+      "label": "Real usage",
+      "share_bps": 6000,
+      "check": "In any 30 days on mainnet, at least as many distinct accounts as the tier's usage target sent successful transactions to the app's contracts. Accounts linked to the grantee, and accounts the anti-farming filter holds (5 or more sharing a funder or a sweep destination), do not count.",
+      "deadline_days": 365
+    }
+  ],
+  "vesting": {
+    "period_secs": 2629746,
+    "period_count": 6,
+    "first_unlock": "milestone_approval",
+    "note": "Each approved milestone is paid with one native VestingCreate to the payout account: 6 monthly steps, the first on the day the milestone is approved. Claim on boing.finance/vesting. Only approved milestones are ever locked, so a project that stops early keeps nothing it has not earned."
+  },
+  "eligibility": {
+    "automatic": [
+      "Applicant is registered on the Testnet Portal with the developer track.",
+      "Applicant proves control of the account (portal password or a signed Authorize message, action grant_apply).",
+      "The contract is registered on the Developer Dashboard to the applicant.",
+      "The contract has bytecode on the public testnet.",
+      "The applicant account's first testnet activity is at least 14 days old, and it sent transactions on at least 3 different days.",
+      "A public source repository on GitHub, GitLab or Codeberg.",
+      "The amount is within the chosen tier and the per-project cap.",
+      "No other open application from the account or for the contract, and no decline in the last 30 days."
+    ],
+    "min_account_age_days": 14,
+    "min_active_days": 3,
+    "repo_hosts": ["github.com", "gitlab.com", "codeberg.org"],
+    "flags_for_review": [
+      "The applicant's first funder or sweep destination is shared with other applicants.",
+      "The payout account differs from the applicant account, or is used by another application.",
+      "The contract has the same bytecode as a contract in another application (templates are fine, copies of someone else's app are not)."
+    ],
+    "not_eligible": [
+      "Boing team members and their projects.",
+      "Apps whose main purpose is farming quest rewards, airdrops or grant usage numbers.",
+      "Copies of another team's app or repository.",
+      "Gambling apps where users can lose BOING to the operator."
+    ]
+  },
+  "review": {
+    "decision": "Every grant is decided by hand by the Boing team. Passing the automatic checks only means the application reaches a reviewer.",
+    "response_days": 21,
+    "usage_review": "Usage numbers are checked against on-chain data before the usage milestone is approved. Faked usage (self-calls, bot swarms, paid clicks) cancels every unpaid milestone.",
+    "missed_deadline": "A milestone not reached by its deadline is cancelled and its BOING stays in community_grants. The builder can apply again."
+  },
+  "changelog": [
+    { "version": "1.0.0-draft", "date": "2026-12-10", "notes": "First draft: tiers, caps, three milestones, vesting per milestone, automatic checks." },
+    { "version": "1.0.0", "date": "2026-12-10", "notes": "Published with the draft numbers unchanged. Applications open." }
+  ]
+}

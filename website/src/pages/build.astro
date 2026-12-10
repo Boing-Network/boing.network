@@ -68,10 +68,11 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
         </div>
         <p>The mainnet genesis sets aside <strong>6% of the initial supply, 60 million BOING, for ecosystem grants and successful dApps</strong>, in its own account next to the quest and bug bounty pots. It is part of the tokenomics locked on 30 November 2026, and it exists to fund people who build useful things on Boing.</p>
         <ul class="plain-list">
-          <li><strong>Who it is for:</strong> builders who ship apps, games and tools people actually use. Grants are capped per project so one team can't drain the pool.</li>
-          <li><strong>When:</strong> grants are paid in mainnet BOING from the genesis allocation, so payouts start after the mainnet beta launches (planned for mid-January 2027). Grant rules and amounts will be published on this site before the first payout.</li>
-          <li><strong>How to get on our radar now:</strong> ship on the public testnet, <a href="/testnet/register/developer">register as a developer</a>, add your contract on the <a href="/testnet/developers/dashboard">Developer Dashboard</a>, and tell us about it in the <a href={DISCORD} target="_blank" rel="noopener">Discord</a>. Registered dApps are how we find the builders to fund.</li>
+          <li><strong>Who it is for:</strong> builders who ship apps, games and tools people actually use. Grants are capped per project so one team can't drain the pool. Read the <a href="/build/grants">grant rules</a>.</li>
+          <li><strong>When:</strong> grants are paid in mainnet BOING from the genesis allocation, so payouts start after the mainnet beta launches (planned for mid-January 2027). Each grant is paid in milestones (working on testnet, live on mainnet, real usage) through native vesting.</li>
+          <li><strong>How to apply:</strong> ship on the public testnet, <a href="/testnet/register/developer">register as a developer</a>, add your contract on the <a href="/testnet/developers/dashboard">Developer Dashboard</a>, then use the <a href="/build/grants#apply">application form</a>. Every grant is decided by a person on the Boing team.</li>
         </ul>
+        <div class="cta build-cta"><a href="/build/grants" class="btn btn-primary">Grant rules and application</a></div>
         <p class="grants-src">Source: <a href={`${GITHUB}/blob/main/crates/boing-node/config/genesis.mainnet-6914.json`} target="_blank" rel="noopener">mainnet genesis allocations</a> (<code>community_grants</code>) and <a href="/#tokenomics">tokenomics</a>.</p>
       </section>
 
@@ -118,7 +119,7 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
         <aside class="honest-box">
           <h3>Straight answers before you start</h3>
           <ul>
-            <li><strong>Grants are paid on mainnet, not testnet.</strong> The 60M BOING grants pool is in the mainnet genesis, so no grant has been paid yet and testnet BOING has no value. Grant rules come before the first payout; Passport activity on its own is a record of participation, not a promise of tokens.</li>
+            <li><strong>Grants are paid on mainnet, not testnet.</strong> The 60M BOING grants pool is in the mainnet genesis, so no grant has been paid yet and testnet BOING has no value. Grants are decided by hand against the <a href="/build/grants">grant rules</a>; Passport activity on its own is a record of participation, not a promise of tokens.</li>
             <li><strong>The testnet can be reset.</strong> Keep your deploys scripted. Nothing on testnet carries over to mainnet. The mainnet beta is planned for mid-January 2027.</li>
             <li><strong>Boing is not EVM.</strong> Accounts are 32-byte Ed25519 keys and there is no Solidity. Most apps don't need custom contracts thanks to the templates; for the rest, see <a href={`${DOCS}/developers/tokens-and-items/#writing-your-own-contracts`}>writing your own contracts</a>.</li>
           </ul>

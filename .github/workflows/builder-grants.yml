@@ -1,0 +1,49 @@
+# Builder Grants (docs/BUILDER-GRANTS.md): application checks, the apply API against an in-memory SQLite database
+# with a fake RPC, and the review script end to end. Never touches a real chain.
+
+name: Builder grants
+
+on:
+  pull_request:
+    paths:
+      - "scripts/builder-grants*.mjs"
+      - "website/functions/api/portal/_lib/grants.js"
+      - "website/functions/api/portal/_lib/ownership.js"
+      - "website/functions/api/grants/**"
+      - "website/src/config/grants-rules-v1.json"
+      - "website/scripts/grants*.test.mjs"
+      - "website/schema.sql"
+      - ".github/workflows/builder-grants.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/builder-grants*.mjs"
+      - "website/functions/api/portal/_lib/grants.js"
+      - "website/functions/api/grants/**"
+      - "website/src/config/grants-rules-v1.json"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Website deps
+        run: npm ci
+        working-directory: website
+
+      - name: Grant checks and apply API
+        run: node --test website/scripts/grants.test.mjs website/scripts/grants-api.test.mjs
+
+      - name: Review script end to end
+        run: node --test scripts/builder-grants.test.mjs
