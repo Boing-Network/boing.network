@@ -37,9 +37,9 @@ const okCtx = (o = {}) => ({
   ...o,
 });
 
-test('rules: draft, closed, milestone shares add up, tier caps within project cap', () => {
-  assert.equal(GRANTS_RULES.status, 'draft');
-  assert.equal(GRANTS_RULES.applications_open, false);
+test('rules: published and open, milestone shares add up, tier caps within project cap', () => {
+  assert.equal(GRANTS_RULES.status, 'live');
+  assert.equal(GRANTS_RULES.applications_open, true);
   assert.equal(GRANTS_RULES.milestones.reduce((s, m) => s + m.share_bps, 0), 10000);
   const cap = boingToBase(GRANTS_RULES.limits.per_project_cap_boing);
   for (const t of GRANTS_RULES.tiers) assert.ok(boingToBase(t.max_boing) <= cap, t.id);

@@ -1,8 +1,8 @@
 # Builder Grants
 
-**Status: draft, applications closed.** Builder Grants pay mainnet BOING (chain 6914) from the `community_grants`
-genesis allocation (60M BOING) to developers who ship dApps on Boing. Nothing is promised until
-[`grants-rules-v1.json`](../website/src/config/grants-rules-v1.json) says `"status": "live"` and a grant is approved.
+**Status: live, applications open (rules 1.0.0, 2026-12-10).** Builder Grants pay mainnet BOING (chain 6914) from the
+`community_grants` genesis allocation (60M BOING) to developers who ship dApps on Boing. A grant is only promised once it is
+approved, and payouts start after the mainnet beta launches.
 
 | Piece | Where |
 |---|---|
@@ -19,7 +19,7 @@ genesis allocation (60M BOING) to developers who ship dApps on Boing. Nothing is
 
 Three tiers: Small up to 25,000 BOING, Medium up to 100,000, Large up to 250,000 (needs a call). Minimum request
 5,000 BOING; at most 250,000 per project and 500,000 per developer in 12 months; at most 15M BOING committed in the first
-year. All of these are proposals in the draft rules.
+year.
 
 An approved grant is split into milestones, and only an approved milestone is ever paid:
 
@@ -81,9 +81,8 @@ Usage milestones: count distinct accounts that sent successful transactions to t
 drop the grantee's own accounts and any group of 5 or more sharing a first funder or sweep destination (the same filter
 as [Quest Rewards](QUEST-REWARDS.md)), and put the numbers in `--evidence`.
 
-## Going live
+## Changing the rules
 
-1. Decide the numbers in the rules file and set `status: "live"`, `applications_open: true`, `published` and a new
-   `rules_version` and changelog entry.
-2. Apply the migration on the server, rebuild the site.
-3. Announce on the Build page and in Discord.
+Edit the rules file with a new `rules_version` and changelog entry, then rebuild the site. Set `applications_open: false`
+to pause applications. Before the first rebuild with grants, apply the migration above on the server, or the form answers
+"not set up on this server yet".

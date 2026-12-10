@@ -1,10 +1,10 @@
 {
   "name": "Boing Builder Grants",
-  "rules_version": "1.0.0-draft",
-  "status": "draft",
-  "applications_open": false,
-  "published": null,
-  "disclaimer": "Draft. Amounts, caps and milestone splits are proposals until status is \"live\". A grant is only promised once the Boing team approves it, and it is paid in mainnet BOING (chain 6914) from the community_grants allocation after the mainnet beta launches.",
+  "rules_version": "1.0.0",
+  "status": "live",
+  "applications_open": true,
+  "published": "2026-12-10",
+  "disclaimer": "A grant is only promised once the Boing team approves it, and it is paid in mainnet BOING (chain 6914) from the community_grants allocation after the mainnet beta launches.",
   "payout_chain_id": 6914,
   "source_allocation": "community_grants",
   "pool_boing": "60000000",
@@ -105,6 +105,7 @@
     "missed_deadline": "A milestone not reached by its deadline is cancelled and its BOING stays in community_grants. The builder can apply again."
   },
   "changelog": [
-    { "version": "1.0.0-draft", "date": "2026-12-10", "notes": "First draft: tiers, caps, three milestones, vesting per milestone, automatic checks." }
+    { "version": "1.0.0-draft", "date": "2026-12-10", "notes": "First draft: tiers, caps, three milestones, vesting per milestone, automatic checks." },
+    { "version": "1.0.0", "date": "2026-12-10", "notes": "Published with the draft numbers unchanged. Applications open." }
   ]
 }

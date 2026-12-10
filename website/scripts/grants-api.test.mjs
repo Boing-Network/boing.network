@@ -72,9 +72,10 @@ test.before(() => {
     return Response.json({ jsonrpc: '2.0', id: 1, result: hasCode ? { bytecode: '0x00', code_hash: '0x' + '1'.repeat(64), size: 1 } : null });
   };
 });
-test.after(() => { globalThis.fetch = realFetch; GRANTS_RULES.applications_open = false; });
+test.after(() => { globalThis.fetch = realFetch; GRANTS_RULES.applications_open = true; });
 
 test('closed rules refuse applications', async () => {
+  GRANTS_RULES.applications_open = false;
   const env = { DB: d1(setup()) };
   const res = await apply({ env, request: req(body()) });
   assert.equal(res.status, 403);
