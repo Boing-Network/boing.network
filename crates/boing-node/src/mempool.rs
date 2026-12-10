@@ -17,6 +17,32 @@ pub const DEFAULT_MAX_FREE_PENDING_PER_SENDER: usize = 4;
 /// Default cap on all pending transactions (security review #7). Override with `BOING_MEMPOOL_MAX_TXS`.
 pub const DEFAULT_MAX_TOTAL_PENDING: usize = 10_000;
 
+/// Default cap on the encoded bytes of all pending transactions (GHSA-95j2-c2vw-3m83): the count
+/// cap alone let 10,000 multi-megabyte txs sit in memory. Override with `BOING_MEMPOOL_MAX_BYTES`.
+pub const DEFAULT_MAX_TOTAL_PENDING_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Default cap on the encoded bytes one sender may hold pending: four full-size inline media blobs.
+/// A sender with nothing pending may always queue one tx, however large (other limits still apply).
+pub const DEFAULT_MAX_PENDING_BYTES_PER_SENDER: u64 =
+    4 * boing_primitives::MAX_MEDIA_BLOB_BYTES as u64;
+
+/// Admission cap on access-list entries (read + write) of one tx (GHSA-95j2-c2vw-3m83). Mempool
+/// policy only, not a block validity rule: a block carrying a longer list stays valid.
+pub const MAX_ACCESS_LIST_ENTRIES: usize = 1024;
+
+fn max_total_bytes_from_env() -> u64 {
+    std::env::var("BOING_MEMPOOL_MAX_BYTES")
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(DEFAULT_MAX_TOTAL_PENDING_BYTES)
+}
+
+/// Bytes a pending tx is charged for (same measure the block builder uses).
+fn pending_tx_bytes(s: &SignedTransaction) -> u64 {
+    builder_tx_bytes(s)
+}
+
 fn max_total_from_env() -> usize {
     std::env::var("BOING_MEMPOOL_MAX_TXS")
         .ok()
@@ -35,6 +61,10 @@ pub struct Mempool {
     /// Global cap on pending txs. When full, eviction prefers lowest-tip then highest-nonce of the
     /// busiest other sender; otherwise reject with [`MempoolError::MempoolFull`].
     max_total: usize,
+    /// Global cap on the encoded bytes of pending txs (same eviction as `max_total`).
+    max_total_bytes: u64,
+    /// Cap on the encoded bytes one sender may hold pending (see [`DEFAULT_MAX_PENDING_BYTES_PER_SENDER`]).
+    max_pending_bytes_per_sender: u64,
     /// QA rule registry (blocklist, content blocklist, etc.). Replace via [Mempool::with_qa_registry] or governance.
     qa_registry: RuleRegistry,
     /// Deploy QA accepts the native-value opcodes (set by the node from the next block height).
@@ -79,6 +109,8 @@ struct MempoolInner {
     by_id: HashMap<boing_primitives::Hash, ()>,
     /// Count of pending txs.
     len: usize,
+    /// Encoded bytes of pending txs ([`pending_tx_bytes`]).
+    bytes: u64,
 }
 
 impl Mempool {
@@ -88,6 +120,8 @@ impl Mempool {
             max_pending_per_sender: DEFAULT_MAX_PENDING_PER_SENDER,
             max_free_pending_per_sender: DEFAULT_MAX_FREE_PENDING_PER_SENDER,
             max_total: max_total_from_env(),
+            max_total_bytes: max_total_bytes_from_env(),
+            max_pending_bytes_per_sender: DEFAULT_MAX_PENDING_BYTES_PER_SENDER,
             qa_registry: default_qa_registry(),
             native_value_opcodes: std::sync::atomic::AtomicBool::new(false),
             blake3_opcodes: std::sync::atomic::AtomicBool::new(false),
@@ -171,6 +205,23 @@ impl Mempool {
     pub fn with_max_free_pending_per_sender(mut self, max: usize) -> Self {
         self.max_free_pending_per_sender = max.max(1);
         self
+    }
+
+    /// Global cap on pending encoded bytes (minimum **1**).
+    pub fn with_max_total_bytes(mut self, max: u64) -> Self {
+        self.max_total_bytes = max.max(1);
+        self
+    }
+
+    /// Per-sender cap on pending encoded bytes (minimum **1**).
+    pub fn with_max_pending_bytes_per_sender(mut self, max: u64) -> Self {
+        self.max_pending_bytes_per_sender = max.max(1);
+        self
+    }
+
+    /// Encoded bytes of all pending transactions.
+    pub fn pending_bytes(&self) -> u64 {
+        self.lock_inner().bytes
     }
 
     /// Global pending-tx cap (minimum **1**).
@@ -309,6 +360,13 @@ impl Mempool {
             .payload
             .validate_batch()
             .map_err(MempoolError::InvalidBatch)?;
+        let list_entries = signed.tx.access_list.read.len() + signed.tx.access_list.write.len();
+        if list_entries > MAX_ACCESS_LIST_ENTRIES {
+            return Err(MempoolError::AccessListTooLarge {
+                got: list_entries,
+                max: MAX_ACCESS_LIST_ENTRIES,
+            });
+        }
         if qa_mode != DeployQaMode::Skip {
             if let Some((bytecode, purpose, desc_hash, asset_name, asset_symbol)) =
                 signed.tx.payload.as_contract_deploy()
@@ -355,6 +413,7 @@ impl Mempool {
         }
         let tx_id = signed.tx.id();
         let tip = signed.priority_tip;
+        let size = pending_tx_bytes(&signed);
         let mut inner = self.lock_inner();
         if inner.by_id.contains_key(&tx_id) {
             return Err(MempoolError::Duplicate);
@@ -371,11 +430,33 @@ impl Mempool {
                 });
             }
         }
-        let is_replacement = inner
+        let replaced_bytes = inner
             .by_sender
             .get(&sender)
-            .map(|m| m.contains_key(&nonce))
-            .unwrap_or(false);
+            .and_then(|m| m.get(&nonce))
+            .map(pending_tx_bytes);
+        let is_replacement = replaced_bytes.is_some();
+        // Byte budgets (GHSA-95j2-c2vw-3m83). A sender with nothing else pending may always queue
+        // one tx, so a single legitimately large tx (inline media blob) is never locked out.
+        if !restoring {
+            let (others, other_bytes) = inner
+                .by_sender
+                .get(&sender)
+                .map(|m| {
+                    m.iter()
+                        .filter(|(n, _)| **n != nonce)
+                        .fold((0usize, 0u64), |(c, b), (_, s)| {
+                            (c + 1, b.saturating_add(pending_tx_bytes(s)))
+                        })
+                })
+                .unwrap_or((0, 0));
+            if others > 0 && other_bytes.saturating_add(size) > self.max_pending_bytes_per_sender {
+                return Err(MempoolError::PendingBytesExceeded {
+                    sender,
+                    limit: self.max_pending_bytes_per_sender,
+                });
+            }
+        }
         if !is_replacement {
             let sender_count = inner.by_sender.get(&sender).map(|m| m.len()).unwrap_or(0);
             if sender_count >= self.max_pending_per_sender {
@@ -402,6 +483,19 @@ impl Mempool {
                 Self::evict_for(&mut inner, sender, sender_count, self.max_total)?;
             }
         }
+        if !restoring {
+            let freed = replaced_bytes.unwrap_or(0);
+            while inner.len > 0
+                && inner.bytes.saturating_sub(freed).saturating_add(size) > self.max_total_bytes
+            {
+                let sender_count = inner.by_sender.get(&sender).map(|m| m.len()).unwrap_or(0);
+                Self::evict_for(&mut inner, sender, sender_count, self.max_total).map_err(
+                    |_| MempoolError::MempoolBytesFull {
+                        limit: self.max_total_bytes,
+                    },
+                )?;
+            }
+        }
         let prev = inner
             .by_sender
             .entry(sender)
@@ -409,9 +503,11 @@ impl Mempool {
             .insert(nonce, signed);
         if let Some(old_signed) = prev {
             inner.by_id.remove(&old_signed.tx.id());
+            inner.bytes = inner.bytes.saturating_sub(pending_tx_bytes(&old_signed));
         } else {
             inner.len += 1;
         }
+        inner.bytes = inner.bytes.saturating_add(size);
         inner.by_id.insert(tx_id, ());
         Ok(())
     }
@@ -450,6 +546,7 @@ impl Mempool {
                 }
                 inner.by_id.remove(&evicted.tx.id());
                 inner.len = inner.len.saturating_sub(1);
+                inner.bytes = inner.bytes.saturating_sub(pending_tx_bytes(&evicted));
                 Ok(())
             }
             _ => Err(MempoolError::MempoolFull { limit: max_total }),
@@ -534,6 +631,7 @@ impl Mempool {
             };
             inner.by_id.remove(&signed.tx.id());
             inner.len = inner.len.saturating_sub(1);
+            inner.bytes = inner.bytes.saturating_sub(pending_tx_bytes(&signed));
             out.push(signed);
             if let Some(n) = next {
                 heap.push(n);
@@ -595,6 +693,7 @@ impl Mempool {
             }
             for (_, signed) in stale {
                 inner.by_id.remove(&signed.tx.id());
+                inner.bytes = inner.bytes.saturating_sub(pending_tx_bytes(&signed));
                 removed += 1;
             }
         }
@@ -659,6 +758,15 @@ pub enum MempoolError {
     FreePendingLimitExceeded { sender: AccountId, limit: usize },
     #[error("Mempool full ({limit} pending txs); try again later")]
     MempoolFull { limit: usize },
+    /// Pending txs already hold the global byte budget and none could be evicted.
+    #[error("Mempool full ({limit} pending bytes); try again later")]
+    MempoolBytesFull { limit: u64 },
+    /// This sender's pending txs would exceed the per-sender byte budget.
+    #[error("Pending bytes exceeded: sender's pending txs would exceed {limit} bytes; wait for inclusion")]
+    PendingBytesExceeded { sender: AccountId, limit: u64 },
+    /// More access-list entries than mempool policy admits.
+    #[error("access list has {got} entries (max {max})")]
+    AccessListTooLarge { got: usize, max: usize },
     /// Same (sender, nonce) replacement must carry a strictly higher `priority_tip`.
     #[error(
         "underpriced replacement: pending tip is {have}, replacement tip is {got} (must be higher)"
@@ -910,6 +1018,103 @@ mod tests {
             },
             key,
         )
+    }
+
+    /// A transfer padded with `entries` repeated access-list accounts.
+    fn padded_transfer(key: &SigningKey, nonce: u64, entries: usize) -> SignedTransaction {
+        let mut s = transfer(key, nonce);
+        s.tx.access_list = AccessList::new(vec![AccountId([3u8; 32]); entries], vec![]);
+        SignedTransaction::new(s.tx, key)
+    }
+
+    #[test]
+    fn oversized_access_list_is_rejected_at_admission() {
+        // GHSA-95j2-c2vw-3m83: 100,000-entry lists were admitted and retained.
+        let pool = Mempool::new();
+        let key = SigningKey::generate(&mut OsRng);
+        assert!(matches!(
+            pool.insert(padded_transfer(&key, 0, MAX_ACCESS_LIST_ENTRIES + 1)),
+            Err(MempoolError::AccessListTooLarge { .. })
+        ));
+        pool.insert(padded_transfer(&key, 0, MAX_ACCESS_LIST_ENTRIES))
+            .unwrap();
+        assert_eq!(pool.len(), 1);
+    }
+
+    #[test]
+    fn pending_bytes_track_insert_replace_drain_and_prune() {
+        let pool = Mempool::new();
+        let key = SigningKey::generate(&mut OsRng);
+        let a = padded_transfer(&key, 0, 10);
+        let b = padded_transfer(&key, 1, 20);
+        let (sa, sb) = (pending_tx_bytes(&a), pending_tx_bytes(&b));
+        pool.insert(a).unwrap();
+        pool.insert(b).unwrap();
+        assert_eq!(pool.pending_bytes(), sa + sb);
+        // replacement with a higher tip swaps the charged size
+        let mut r = padded_transfer(&key, 1, 30);
+        r = SignedTransaction::new_for_chain_with_tip(r.tx, &key, 6913, 5);
+        let sr = pending_tx_bytes(&r);
+        let policy = boing_primitives::TxSigPolicy {
+            chain_id: Some(6913),
+            require_v2: false,
+        };
+        pool.insert_with_policy(r, policy).unwrap();
+        assert_eq!(pool.pending_bytes(), sa + sr);
+        let drained = pool.drain_for_block(1);
+        assert_eq!(drained.len(), 1);
+        assert_eq!(pool.pending_bytes(), sr);
+        let sender = AccountId(key.verifying_key().to_bytes());
+        let included = vec![drained[0].tx.clone()];
+        pool.prune_committed(&included, |id| (*id == sender).then_some(2));
+        assert_eq!(pool.len(), 0);
+        assert_eq!(pool.pending_bytes(), 0);
+    }
+
+    #[test]
+    fn per_sender_byte_budget_allows_one_large_tx_then_refuses_more() {
+        let key = SigningKey::generate(&mut OsRng);
+        let one = pending_tx_bytes(&padded_transfer(&key, 0, 500));
+        let pool = Mempool::new().with_max_pending_bytes_per_sender(one + one / 2);
+        // A first tx is always admitted, even above the budget.
+        let big = Mempool::new().with_max_pending_bytes_per_sender(1);
+        big.insert(padded_transfer(&key, 0, 500)).unwrap();
+        assert!(matches!(
+            big.insert(padded_transfer(&key, 1, 500)),
+            Err(MempoolError::PendingBytesExceeded { .. })
+        ));
+        pool.insert(padded_transfer(&key, 0, 500)).unwrap();
+        assert!(matches!(
+            pool.insert(padded_transfer(&key, 1, 500)),
+            Err(MempoolError::PendingBytesExceeded { .. })
+        ));
+        pool.insert(transfer(&key, 1)).unwrap();
+    }
+
+    #[test]
+    fn global_byte_budget_evicts_heaviest_sender_then_refuses() {
+        let whale = SigningKey::generate(&mut OsRng);
+        let unit = pending_tx_bytes(&padded_transfer(&whale, 0, 500));
+        let pool = Mempool::new().with_max_total_bytes(unit * 4);
+        for n in 0..4 {
+            pool.insert(padded_transfer(&whale, n, 500)).unwrap();
+        }
+        // A newcomer displaces the whale's newest tx instead of growing the pool past the budget.
+        let k1 = SigningKey::generate(&mut OsRng);
+        pool.insert(padded_transfer(&k1, 0, 500)).unwrap();
+        assert!(pool.pending_bytes() <= unit * 4);
+        assert_eq!(pool.len(), 4);
+        // Fill with distinct one-tx senders until nobody holds more than a newcomer: then refuse.
+        for _ in 0..4 {
+            let k = SigningKey::generate(&mut OsRng);
+            let _ = pool.insert(padded_transfer(&k, 0, 500));
+        }
+        let late = SigningKey::generate(&mut OsRng);
+        assert!(matches!(
+            pool.insert(padded_transfer(&late, 0, 500)),
+            Err(MempoolError::MempoolBytesFull { .. })
+        ));
+        assert!(pool.pending_bytes() <= unit * 4);
     }
 
     #[test]

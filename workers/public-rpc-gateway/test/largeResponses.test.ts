@@ -149,6 +149,29 @@ describe("remembered oversize blocks (CPU 1102 on repeated wallet scans)", () =>
     expect(body.error.data.reason).toBe("response_too_large");
   });
 
+  it("treats requests the node answers identically as the same block (GHSA-5rjf-qg28-h7rf)", async () => {
+    respond = () => bigJson(7 * MIB, { declare: false });
+    const call = (params: unknown[]) =>
+      worker.fetch(
+        new Request("https://testnet-rpc.boing.network/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "cf-connecting-ip": "203.0.113.7" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "boing_getBlockByHeight", params }),
+        }),
+        env
+      );
+    await call([1312, false, true, 1]);
+    const posts = upstreamPostHeaders.length;
+    for (const params of [[1312, false, true, 2], [1312], [1312, false], [1312, "x", null, {}], [1312, 0, true]]) {
+      const r = (await (await call(params)).json()) as { error: { data: { reason: string } } };
+      expect(r.error.data.reason).toBe("response_too_large");
+    }
+    expect(upstreamPostHeaders.length).toBe(posts);
+    // Different flags are a different answer and may be looked up again.
+    await call([1312, true]);
+    expect(upstreamPostHeaders.length).toBe(posts + 1);
+  });
+
   it("does not remember small responses", async () => {
     respond = () => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { ok: true } }), { status: 200 });
     await worker.fetch(getBlock(), env);
