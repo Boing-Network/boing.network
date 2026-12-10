@@ -34,7 +34,21 @@ not first funded by the faucet and passed on 90% or more of everything it receiv
 seen on testnet from 2026-12-09, where a bot forwards small amounts through chains of fresh addresses. Accounts are **held**
 for review when 5 or more snapshot accounts share a non-faucet first funder, a seed funder reached by following first
 funders through a chain (`root:`), or a sweep destination (`sweep_bps ≥ 5000`), or when their funding history is not
-indexed yet. Faucet-and-swap waves from many addresses in one hour fail the 3-active-day rule on their own. Every Gold account and the 100 largest payouts are reviewed by hand. Cluster
+indexed yet. Faucet-and-swap waves from many addresses in one hour fail the 3-active-day rule on their own.
+
+Since rules 1.2.0-draft, aimed at a patient bot that spreads activity over 3 days and waits out the 7-day age:
+
+- **Verified Discord required for every payout**, not only Gold: one address per Discord account, and the Discord
+  account must be at least 90 days old at the cutoff (its age comes from the Discord id itself, no API call). Fresh
+  addresses are free for a bot; aged Discord accounts are not.
+- **Cohorts held:** 10 or more accounts first funded in the same UTC hour that reached exactly the same tiers (`cohort:`).
+- **Group cap:** a linked group (any funding cluster or cohort) receives at most 0.5% of a round's budget in total
+  (`allocation.max_group_share_bps`), even if review releases it. The difference stays in `community_quests`.
+
+What still gets through: a bot operator with many aged Discord accounts, funding each address from the faucet at
+different times and acting on different days. The per-account cap (20,000 BOING), manual review of Gold and the 100
+largest payouts, and the appeal window are the remaining checks; reviewing the `review` CSV for look-alike accounts
+matters. Every Gold account and the 100 largest payouts are reviewed by hand. Cluster
 details are never shown publicly; the lookup says "held for a funding review".
 
 ## Running a round

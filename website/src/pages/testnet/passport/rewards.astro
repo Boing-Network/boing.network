@@ -29,6 +29,17 @@ const nowPct = rules.vesting.immediate_bps / 100;
           pass the anti-farming checks. Rules <a href="/testnet/passport/rewards-rules-v1.json">v{rules.rules_version}</a>.
         </p>
 
+        <aside class="rewards-fair-play" id="fair-play" role="note" aria-labelledby="fair-play-h">
+          <h2 id="fair-play-h">Fair play</h2>
+          <p>The community quests allocation is for real people. These rules are published before any round is paid, and every payout follows the rules version recorded with its round.</p>
+          <ul>
+            <li>One person, one address. Several addresses, Discord accounts or wallets run by the same person or script count as one linked group.</li>
+            <li>Bot farming, relay chains and faucet waves are filtered out automatically. Accounts that don't meet the rules below are not paid, whatever their tier.</li>
+            <li>Rules can tighten before a round as new farming patterns appear. Every change is listed in the <a href="#rules-changelog">changelog</a> below with its date.</li>
+            <li>If you think you were held by mistake, you can appeal in Discord during the appeal window. Accounts excluded after review are final for that round.</li>
+          </ul>
+        </aside>
+
         <h2>Check your address</h2>
         <form id="rw-form" style="display:flex; gap:.5rem; flex-wrap:wrap; margin: .75rem 0;">
           <input id="rw-addr" class="input" type="text" placeholder="0x… (64 hex)" aria-label="Account address" style="flex:1; min-width:18rem;" />
@@ -56,10 +67,18 @@ const nowPct = rules.vesting.immediate_bps / 100;
           <li>Your address was first funded at least {rules.eligibility.min_account_age_days} days before the cutoff.</li>
           <li>Addresses not funded by the faucet that pass on {rules.eligibility.relay.max_pass_through_bps / 100}% or more of what they receive count as relays and don't qualify.</li>
           <li>Manual quests count once they are verified.</li>
-          <li>One account per Discord account.</li>
-          <li>Groups of {rules.eligibility.funding_cluster.min_cluster_size} or more accounts funded from the same account, or sending their BOING to the same account, are held for review.</li>
+          <li>A verified Discord link on your Passport, from a Discord account at least {rules.eligibility.min_discord_account_age_days} days old. One address per Discord account.</li>
+          <li>Groups of {rules.eligibility.funding_cluster.min_cluster_size} or more accounts funded from the same account (directly or through a chain), or sending their BOING to the same account, are held for review. So are {rules.eligibility.cohort.min_size} or more accounts first funded in the same hour that reached exactly the same tiers.</li>
+          <li>A linked group receives at most {rules.allocation.max_group_share_bps / 100}% of a round's budget in total, even after review.</li>
           <li>{rules.eligibility.manual_review}</li>
           <li>{rules.eligibility.appeals}</li>
+        </ul>
+
+        <h2 id="rules-changelog">Rules changelog</h2>
+        <ul>
+          {rules.changelog.map((c) => (
+            <li><strong>v{c.version}</strong> ({c.date}): {c.notes}</li>
+          ))}
         </ul>
       </section>
     </div>
@@ -67,6 +86,15 @@ const nowPct = rules.vesting.immediate_bps / 100;
 </Layout>
 
 <style>
+  .rewards-fair-play {
+    margin: 1rem 0 1.5rem;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.35));
+    border-left: 3px solid var(--accent-amber, #f59e0b);
+    border-radius: 0.5rem;
+    background: var(--bg-tertiary, rgba(148, 163, 184, 0.08));
+  }
+  .rewards-fair-play h2 { margin-top: 0; }
   .rewards-draft {
     margin: 1rem 0 1.25rem;
     padding: 0.85rem 1.1rem;
@@ -92,6 +120,8 @@ const nowPct = rules.vesting.immediate_bps / 100;
       funding_review: 'Held for a funding review',
       relay_account: 'Forwards nearly everything it receives (relay pattern)',
       account_too_new: 'First funded too recently before the cutoff',
+      no_discord: 'No verified Discord link (link it on your Passport page)',
+      discord_too_new: 'Linked Discord account is too new',
     };
     var STATUS = { eligible: 'Eligible', held: 'Held for review', ineligible: 'Not eligible', excluded: 'Excluded after review', paid: 'Paid' };
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }

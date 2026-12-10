@@ -73,6 +73,37 @@ export function computeFunding(account, txs, faucetHex = PASSPORT_RULES.verifica
   };
 }
 
+/** Creation time (ms) of a Discord account from its snowflake id; null when it is not a snowflake. */
+export function discordCreatedMs(discordId) {
+  try {
+    const id = BigInt(String(discordId));
+    if (id <= 0n) return null;
+    return Number((id >> 22n) + 1420070400000n);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cohorts: accounts first funded in the same UTC hour that also reached the exact same tiers. Real people
+ * rarely line up like that; a scripted wave (faucet drip, then the same quest actions) does.
+ * Returns Map(account -> { key, size }) for cohorts of at least minSize.
+ */
+export function findCohorts(rows, minSize) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (!r.first_funded_at) continue;
+    const hour = String(r.first_funded_at).slice(0, 13);
+    const sig = Object.entries(r.tiers || {}).sort(([x], [y]) => (x < y ? -1 : 1)).map(([t, v]) => `${t}=${v}`).join(',');
+    const key = `cohort:${hour}:${sig}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(lc(r.account_id_hex));
+  }
+  const out = new Map();
+  for (const [key, list] of groups) if (list.length >= minSize) for (const a of list) out.set(a, { key, size: list.length });
+  return out;
+}
+
 /** Weight of one account: sum over its tracks of the tier weight. */
 export function accountWeight(tiersByTrack, weights = REWARDS_RULES.allocation.weights) {
   let w = 0;
@@ -127,7 +158,8 @@ export function findClusters(fundingRows, minSize = REWARDS_RULES.eligibility.fu
  * @param {Map<string,object>} p.funding account -> passport_funding row
  * @param {Set<string>} p.registered registered accounts
  * @param {Map<string,string>} p.discordOf account -> discord_id
- * @returns {{account_id_hex, tiers, weight, status: 'eligible'|'held'|'ineligible', reasons: string[]}[]}
+ * @param {string|null} p.asOf ISO time account and Discord ages are measured at (activity cutoff or snapshot time)
+ * @returns {{account_id_hex, tiers, weight, status: 'eligible'|'held'|'ineligible', reasons: string[], group: string|null}[]}
  */
 export function evaluateEligibility({ entries, signals, funding, registered, discordOf, asOf = null, rules = REWARDS_RULES }) {
   const el = rules.eligibility;
@@ -139,6 +171,10 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
     if (TIERS.indexOf(e.tier) >= minRank) byAcct.get(a)[e.track] = e.tier;
   }
   const clusters = findClusters([...funding.values()].filter((f) => byAcct.has(lc(f.account_id_hex))), el.funding_cluster.min_cluster_size);
+  const cohorts = el.cohort
+    ? findCohorts([...byAcct.entries()].map(([a, tiers]) => ({ account_id_hex: a, tiers, first_funded_at: funding.get(a)?.first_funded_at })), el.cohort.min_size)
+    : new Map();
+  const asOfMs = asOf ? Date.parse(asOf) : null;
   // One account per Discord: the account that linked first keeps it (discordOf is unique by design; this guards copies).
   const seenDiscord = new Set();
   const out = [];
@@ -152,9 +188,15 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
     if (el.requires_non_faucet_tx && !(Number(sig?.tx_sent || 0) >= 1)) { reasons.push('no_own_tx'); status = 'ineligible'; }
     if (Number(sig?.active_days || 0) < el.min_active_days) { reasons.push('few_active_days'); status = 'ineligible'; }
     const d = discordOf.get(a);
+    if (el.requires_verified_discord && !d) { reasons.push('no_discord'); status = 'ineligible'; }
     if (el.one_account_per_discord && d) {
       if (seenDiscord.has(d)) { reasons.push('duplicate_discord'); status = 'ineligible'; }
       seenDiscord.add(d);
+    }
+    const minDiscordAge = el.min_discord_account_age_days;
+    if (d && minDiscordAge && asOfMs) {
+      const born = discordCreatedMs(d);
+      if (born == null || asOfMs - born < minDiscordAge * 86400000) { reasons.push('discord_too_new'); status = 'ineligible'; }
     }
     const f = funding.get(a);
     const relayBps = el.relay?.max_pass_through_bps;
@@ -165,13 +207,16 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
     if (minAge && asOf && f?.first_funded_at && Date.parse(asOf) - Date.parse(f.first_funded_at) < minAge * 86400000) {
       reasons.push('account_too_new'); status = 'ineligible';
     }
+    let group = null;
     if (status === 'eligible') {
       const c = clusters.get(a);
-      if (c) { reasons.push(`cluster:${c.key}:${c.size}`); status = 'held'; }
+      if (c) { reasons.push(`cluster:${c.key}:${c.size}`); status = 'held'; group = c.key; }
+      const h = cohorts.get(a);
+      if (h) { reasons.push(`cluster:${h.key}:${h.size}`); status = 'held'; group = group || h.key; }
       if (!funding.get(a)) { reasons.push('funding_unknown'); status = 'held'; }
       if (Object.values(tiers).includes('gold')) reasons.push('review_gold');
     }
-    out.push({ account_id_hex: a, tiers, weight: status === 'ineligible' ? 0 : weight, status, reasons });
+    out.push({ account_id_hex: a, tiers, weight: status === 'ineligible' ? 0 : weight, status, reasons, group });
   }
   return out;
 }
@@ -205,6 +250,27 @@ export function allocate(weighted, budget, cap) {
     for (const x of over) { out.set(x.a, cap); left -= cap; }
     const capped = new Set(over.map((x) => x.a));
     open = open.filter((x) => !capped.has(x.a));
+  }
+  return out;
+}
+
+/**
+ * Cap what one linked group (a funding cluster or cohort) can receive in a round, even if review releases
+ * it: members are scaled down in proportion so the group total is at most `groupCap`. The difference is not
+ * redistributed; it stays in community_quests. Returns a new Map.
+ */
+export function capGroups(amounts, evals, groupCap) {
+  const out = new Map(amounts);
+  const byGroup = new Map();
+  for (const e of evals) {
+    if (!e.group || !out.has(e.account_id_hex)) continue;
+    if (!byGroup.has(e.group)) byGroup.set(e.group, []);
+    byGroup.get(e.group).push(e.account_id_hex);
+  }
+  for (const members of byGroup.values()) {
+    const total = members.reduce((s, a) => s + out.get(a), 0n);
+    if (total <= groupCap) continue;
+    for (const a of members) out.set(a, (out.get(a) * groupCap) / total);
   }
   return out;
 }

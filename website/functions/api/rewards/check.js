@@ -8,7 +8,7 @@ import { checkRateLimit, clientIp, rateLimitedResponse } from '../portal/_lib/ra
 import { REWARDS_RULES } from '../portal/_lib/rewardsRules.js';
 import { formatBoing } from '../portal/_lib/rewards.js';
 
-const PUBLIC_REASONS = new Set(['below_min_tier', 'not_registered', 'no_own_tx', 'few_active_days', 'duplicate_discord', 'funding_unknown', 'relay_account', 'account_too_new']);
+const PUBLIC_REASONS = new Set(['below_min_tier', 'not_registered', 'no_own_tx', 'few_active_days', 'duplicate_discord', 'funding_unknown', 'relay_account', 'account_too_new', 'no_discord', 'discord_too_new']);
 
 /** Reasons safe to show the account owner. Cluster keys name other accounts, so they become a generic hold. */
 export function publicReasons(raw) {
@@ -17,7 +17,7 @@ export function publicReasons(raw) {
   const out = [];
   for (const r of list) {
     if (PUBLIC_REASONS.has(r)) out.push(r);
-    else if (String(r).startsWith('cluster:')) out.push('funding_review');  // funder:, root: and sweep: keys name other accounts
+    else if (String(r).startsWith('cluster:')) out.push('funding_review');  // funder:, root:, sweep: and cohort: keys name other accounts
   }
   return [...new Set(out)];
 }
