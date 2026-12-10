@@ -5697,13 +5697,11 @@ async fn dispatch_jsonrpc_request(
                     // Historical: `hash` is bare hex (no 0x); tip helpers use 0x-prefixed forms.
                     obj.insert("hash".to_string(), serde_json::json!(hex::encode(hash.0)));
                     if include_receipts {
-                        let arr: Vec<serde_json::Value> = block
-                            .transactions
+                        let arr: Vec<serde_json::Value> = n
+                            .receipts_in_block(&block)
                             .iter()
-                            .enumerate()
-                            .map(|(i, tx)| {
-                                n.receipt_in_block(block.header.height, i, &tx.id())
-                                    .as_ref()
+                            .map(|r| {
+                                r.as_ref()
                                     .map(execution_receipt_to_json)
                                     .unwrap_or(serde_json::Value::Null)
                             })
@@ -5926,13 +5924,11 @@ async fn dispatch_jsonrpc_request(
                         serde_json::json!(hex::encode(block.hash().0)),
                     );
                     if include_receipts {
-                        let arr_r: Vec<serde_json::Value> = block
-                            .transactions
+                        let arr_r: Vec<serde_json::Value> = n
+                            .receipts_in_block(&block)
                             .iter()
-                            .enumerate()
-                            .map(|(i, tx)| {
-                                n.receipt_in_block(block.header.height, i, &tx.id())
-                                    .as_ref()
+                            .map(|r| {
+                                r.as_ref()
                                     .map(execution_receipt_to_json)
                                     .unwrap_or(serde_json::Value::Null)
                             })

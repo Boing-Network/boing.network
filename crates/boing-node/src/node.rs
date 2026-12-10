@@ -991,6 +991,35 @@ impl BoingNode {
             .find(|r| r.tx_id == *tx_id && r.tx_index as usize == tx_index)
     }
 
+    /// Receipts for every tx of `block`, in order (`None` where unknown). Reads the persisted
+    /// per-height receipt file at most once, on the first in-memory miss (GHSA-6fpx-vjfx-7h9j:
+    /// calling [`Self::receipt_in_block`] per tx re-read and re-decoded the whole file each time).
+    pub fn receipts_in_block(&self, block: &Block) -> Vec<Option<ExecutionReceipt>> {
+        let height = block.header.height;
+        let mut from_disk: Option<HashMap<u32, ExecutionReceipt>> = None;
+        block
+            .transactions
+            .iter()
+            .enumerate()
+            .map(|(i, tx)| {
+                let id = tx.id();
+                if let Some(r) = self.receipts.get(&id) {
+                    if r.block_height == height {
+                        return Some(r.clone());
+                    }
+                }
+                let disk = from_disk.get_or_insert_with(|| {
+                    self.persistence
+                        .as_ref()
+                        .and_then(|p| p.load_receipts_for_height(height).ok().flatten())
+                        .map(|list| list.into_iter().map(|r| (r.tx_index, r)).collect())
+                        .unwrap_or_default()
+                });
+                disk.get(&(i as u32)).filter(|r| r.tx_id == id).cloned()
+            })
+            .collect()
+    }
+
     /// Drop in-memory receipts older than the retention window (see [`crate::receipt_retention`]).
     fn prune_receipts_if_due(&mut self, height: u64) {
         if crate::receipt_retention::prune_due(height) {

@@ -489,7 +489,14 @@ function oversizeKey(body: ArrayBuffer | null): string | null {
     const params = Array.isArray(o.params) ? o.params : [];
     // "latest"/tip-relative params are not immutable.
     if (params.length === 0 || typeof params[0] !== "number" && typeof params[0] !== "string") return null;
-    return `https://oversize.boing-gateway.invalid/${o.method}/${encodeURIComponent(JSON.stringify(params))}`;
+    // Key on what the node actually reads (GHSA-5rjf-qg28-h7rf): the block id, then
+    // `include_receipts` (only `true` counts) and `include_code` (only `false` counts). Extra or
+    // non-boolean params do not change the node's answer, so they must not change the key.
+    const block =
+      typeof params[0] === "string" ? params[0].trim().toLowerCase().replace(/^0x/, "") : String(params[0]);
+    const receipts = params[1] === true ? 1 : 0;
+    const code = params[2] === false ? 0 : 1;
+    return `https://oversize.boing-gateway.invalid/${o.method}/${encodeURIComponent(block)}/${receipts}/${code}`;
   } catch {
     return null;
   }
