@@ -11,7 +11,7 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
 
 <Layout
   title="Build on Boing"
-  description="Build dApps and games on Boing Network. Ready-made token, NFT and item templates, a wallet with an EIP-1193-style provider, TypeScript and C# SDKs, ~2 s blocks, and a public testnet you can use today."
+  description="Build dApps and games on Boing Network. 60M BOING set aside for builder grants. Ready-made token, NFT and item templates, a wallet with an EIP-1193-style provider, TypeScript and C# SDKs, ~2 s blocks, and a public testnet you can use today."
   canonical="/build"
 >
   <article class="page-wrap-full build-page">
@@ -19,11 +19,11 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
       <div class="page-wrap-inner" style="max-width: 860px;">
         <span class="stage-badge-global">Builders wanted</span>
         <h1 class="build-title"><Icon name="code" size={36} class="build-title-icon" /> <span class="fx-shimmer">Build on Boing</span></h1>
-        <p class="lead">Boing has a wallet, an explorer, a DEX and a growing group of testnet users. What it needs now is apps. Build one of the first, and it is one of the first things people find.</p>
+        <p class="lead">Boing has a wallet, an explorer, a DEX and a growing group of testnet users. What it needs now is apps. Build one of the first, and it is one of the first things people find. And <strong>60 million BOING is set aside for builder grants</strong>.</p>
         <div class="cta build-cta">
           <a href={`${DOCS}/developers/build-a-game/`} class="btn btn-primary">Start building</a>
+          <a href="#grants" class="btn btn-secondary">Builder grants</a>
           <a href="/developers/quickstart" class="btn btn-secondary">5-minute quickstart</a>
-          <a href={DISCORD} class="btn btn-secondary" target="_blank" rel="noopener">Talk to the team</a>
         </div>
       </div>
     </header>
@@ -57,6 +57,22 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
             <p>Every deploy passes the protocol's <a href={`${DOCS}/protocol/quality-gate/`}>Quality Gate</a>, and outcomes are public on <a href="https://boing.observer/qa" target="_blank" rel="noopener">Boing Observer</a>. Users can see your contract was screened.</p>
           </div>
         </div>
+      </section>
+
+      <section data-reveal id="grants" class="grants">
+        <h2><Icon name="shield" size={22} class="section-icon" /> Builder grants: 60M BOING</h2>
+        <div class="grants-stats">
+          <div><span class="grants-value">60,000,000</span><span class="grants-label">BOING for ecosystem grants</span></div>
+          <div><span class="grants-value">6%</span><span class="grants-label">of the 1B genesis supply</span></div>
+          <div><span class="grants-value">Locked</span><span class="grants-label">in the mainnet genesis file</span></div>
+        </div>
+        <p>The mainnet genesis sets aside <strong>6% of the initial supply, 60 million BOING, for ecosystem grants and successful dApps</strong>, in its own account next to the quest and bug bounty pots. It is part of the tokenomics locked on 30 November 2026, and it exists to fund people who build useful things on Boing.</p>
+        <ul class="plain-list">
+          <li><strong>Who it is for:</strong> builders who ship apps, games and tools people actually use. Grants are capped per project so one team can't drain the pool.</li>
+          <li><strong>When:</strong> grants are paid in mainnet BOING from the genesis allocation, so payouts start after the mainnet beta launches (planned for mid-January 2027). Grant rules and amounts will be published on this site before the first payout.</li>
+          <li><strong>How to get on our radar now:</strong> ship on the public testnet, <a href="/testnet/register/developer">register as a developer</a>, add your contract on the <a href="/testnet/developers/dashboard">Developer Dashboard</a>, and tell us about it in the <a href={DISCORD} target="_blank" rel="noopener">Discord</a>. Registered dApps are how we find the builders to fund.</li>
+        </ul>
+        <p class="grants-src">Source: <a href={`${GITHUB}/blob/main/crates/boing-node/config/genesis.mainnet-6914.json`} target="_blank" rel="noopener">mainnet genesis allocations</a> (<code>community_grants</code>) and <a href="/#tokenomics">tokenomics</a>.</p>
       </section>
 
       <section data-reveal id="ideas">
@@ -102,7 +118,7 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
         <aside class="honest-box">
           <h3>Straight answers before you start</h3>
           <ul>
-            <li><strong>No grants or dApp rewards are running today.</strong> The published tokenomics reserve a Community &amp; Grants allocation, including a usage-based dApp incentive pool, but none of it is active. Passport activity is a record of participation, not a promise of tokens.</li>
+            <li><strong>Grants are paid on mainnet, not testnet.</strong> The 60M BOING grants pool is in the mainnet genesis, so no grant has been paid yet and testnet BOING has no value. Grant rules come before the first payout; Passport activity on its own is a record of participation, not a promise of tokens.</li>
             <li><strong>The testnet can be reset.</strong> Keep your deploys scripted. Nothing on testnet carries over to mainnet. The mainnet beta is planned for mid-January 2027.</li>
             <li><strong>Boing is not EVM.</strong> Accounts are 32-byte Ed25519 keys and there is no Solidity. Most apps don't need custom contracts thanks to the templates; for the rest, see <a href={`${DOCS}/developers/tokens-and-items/#writing-your-own-contracts`}>writing your own contracts</a>.</li>
           </ul>
@@ -159,6 +175,16 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
   .honest-box ul { padding-left: 1.1rem; margin: 0; color: var(--text-secondary); font-size: 0.92rem; }
   .honest-box li { margin-bottom: 0.5rem; line-height: 1.5; }
   .honest-box strong { color: var(--text-primary); }
+
+  .grants { padding: 1.4rem 1.4rem 1.1rem; border: 1px solid rgba(var(--boing-accent-rgb, 45, 212, 191), 0.35); border-radius: 0.9rem; background: radial-gradient(ellipse 70% 80% at 0% 0%, rgba(var(--boing-accent-rgb, 45, 212, 191), 0.10), transparent 70%); }
+  .grants > p { color: var(--text-secondary); line-height: 1.55; margin: 0 0 0.9rem; }
+  .grants > p strong { color: var(--text-primary); }
+  .grants-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin: 0 0 1.1rem; text-align: center; }
+  .grants-value { display: block; font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; color: var(--accent-teal); }
+  .grants-label { font-size: 0.85rem; color: var(--text-secondary); }
+  .grants .plain-list { margin-bottom: 0.9rem; }
+  .grants-src { font-size: 0.85rem; margin: 0 !important; }
+  @media (max-width: 640px) { .grants-stats { grid-template-columns: 1fr; } .grants { padding: 1.1rem 1rem 0.9rem; } }
 
   .help-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.5rem 1.5rem; }
   .help-link { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 0; text-decoration: none; border-bottom: 1px solid var(--border-color); }
