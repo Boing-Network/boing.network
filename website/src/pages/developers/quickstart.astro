@@ -1,6 +1,11 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
+import { TESTNET_NODE_RELEASE } from '../../config/testnet';
+import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL } from '../../config/faucet';
+
+const relUrl = `https://github.com/Boing-Network/boing.network/releases/tag/${TESTNET_NODE_RELEASE}`;
+const dlBase = `https://github.com/Boing-Network/boing.network/releases/download/${TESTNET_NODE_RELEASE}`;
 ---
 
 <Layout title="Developer Quickstart" description="Build on Boing Network with the CLI and RPC.">
@@ -10,7 +15,7 @@ import Icon from '../../components/Icon.astro';
         <span class="stage-badge-global">Testnet</span>
         <h1 class="quickstart-title"><Icon name="rocket" size={36} class="quickstart-title-icon" /> <span class="fx-shimmer">Developer Quickstart</span></h1>
         <p class="lead">From zero to your first native token on Boing Testnet in five steps.</p>
-        <p>Building a web app or game? Follow the <a href="https://docs.boing.network/developers/build-a-game/">integration guide</a> (wallet connect, sign-in, balances, transactions) and <a href="https://docs.boing.network/developers/tokens-and-items/">tokens, NFTs &amp; game items</a>.</p>
+        <p>New here? See <a href="/build">why build on Boing</a> and what users are waiting for. Building a web app or game? Follow the <a href="https://docs.boing.network/developers/build-a-game/">integration guide</a> (wallet connect, sign-in, balances, transactions) and <a href="https://docs.boing.network/developers/tokens-and-items/">tokens, NFTs &amp; game items</a>.</p>
       </div>
     </header>
     <div class="page-wrap-inner quickstart-content" style="max-width: 800px;">
@@ -18,9 +23,9 @@ import Icon from '../../components/Icon.astro';
       <h2><Icon name="rocket" size={22} class="section-icon" /> Five steps</h2>
       <ol class="steps" data-reveal-stagger="left">
         <li>
-          <strong>Install the CLI.</strong> Download the zip for your platform from the <a href="https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.29" target="_blank" rel="noopener">testnet-v0.1.24 release</a> (<code>release-linux-x86_64.zip</code>, <code>release-macos-aarch64.zip</code>, or <code>release-windows-x86_64.zip</code>), unzip it, and put the <code>boing-&lt;platform&gt;</code> binary on your <code>PATH</code> as <code>boing</code>:
+          <strong>Install the CLI.</strong> Download the zip for your platform from the <a href={relUrl} target="_blank" rel="noopener">{TESTNET_NODE_RELEASE} release</a> (<code>release-linux-x86_64.zip</code>, <code>release-macos-aarch64.zip</code>, or <code>release-windows-x86_64.zip</code>), unzip it, and put the <code>boing-&lt;platform&gt;</code> binary on your <code>PATH</code> as <code>boing</code>:
           <pre><code># Linux example (macOS: release-macos-aarch64.zip / boing-macos-aarch64)
-curl -LO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.29/release-linux-x86_64.zip
+curl -LO {dlBase}/release-linux-x86_64.zip
 unzip release-linux-x86_64.zip
 chmod +x boing-linux-x86_64 &amp;&amp; sudo mv boing-linux-x86_64 /usr/local/bin/boing
 boing token --help</code></pre>
@@ -35,7 +40,7 @@ export BOING_SECRET_HEX=&lt;64-hex private key&gt;</code></pre>
           Never commit it or paste it into chat. Use a dedicated testnet wallet.
         </li>
         <li>
-          <strong>Fund it.</strong> Request testnet BOING from the <a href="/faucet">faucet</a>. A token deploy costs about 10–20 BOING, so you may need two requests (one every 60 seconds).
+          <strong>Fund it.</strong> Request testnet BOING from the <a href="/faucet">faucet</a>. Each request sends {FAUCET_AMOUNT_BOING} BOING, and each address can request once every {FAUCET_COOLDOWN_LABEL}. A token deploy costs about 10–20 BOING, so one request usually covers it; if it runs short, wait for the cooldown or send BOING from another wallet.
         </li>
         <li>
           <strong>Deploy a token.</strong>

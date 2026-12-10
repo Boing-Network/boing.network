@@ -53,6 +53,7 @@ const isNotFound = pathNorm === '404';
 const noindex = Boolean(noindexProp) || isAuthPage || isNotFound;
 const navCurrent = {
   overview: isHome,
+  build: path === '/build' || path === '/build/',
   resources: path === '/resources' || path.startsWith('/resources/'),
   about: path === '/about',
   library: path === '/library' || path.startsWith('/library/'),
@@ -262,6 +263,7 @@ const navCurrent = {
             <>
               <div class="site-nav-cluster">
                 <a href="/" class="nav-link" aria-current={navCurrent.overview ? 'page' : undefined}>Overview</a>
+                <a href="/build" class="nav-link" aria-current={navCurrent.build ? 'page' : undefined}>Build</a>
                 <a href="https://docs.boing.network" class="nav-link" target="_blank" rel="noopener">Docs</a>
                 <a href="/resources" class="nav-link" aria-current={navCurrent.resources ? 'page' : undefined}>Resources</a>
                 <a href="/library" class="nav-link" aria-current={navCurrent.library ? 'page' : undefined}>Library</a>
@@ -323,6 +325,7 @@ const navCurrent = {
           <div class="footer-group">
             <h2 class="footer-heading">Docs</h2>
             <ul class="footer-list">
+              <li><a href="/build">Build on Boing</a></li>
               <li><a href="https://docs.boing.network" target="_blank" rel="noopener">Documentation</a></li>
               <li><a href="/pdfs/BOING-NETWORK-WHITEPAPER.pdf" target="_blank" rel="noopener">Whitepaper</a></li>
               <li><a href="/resources">Resources</a></li>
