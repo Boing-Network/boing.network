@@ -2906,6 +2906,14 @@ impl BoingNode {
         if self.mempool.contains_tx_id(&signed.tx.id()) {
             return Err(MempoolError::Duplicate);
         }
+        // Before any dry run walks it (GHSA-95j2-c2vw-3m83); the mempool checks it again on insert.
+        let list_entries = signed.tx.access_list.read.len() + signed.tx.access_list.write.len();
+        if list_entries > crate::mempool::MAX_ACCESS_LIST_ENTRIES {
+            return Err(MempoolError::AccessListTooLarge {
+                got: list_entries,
+                max: crate::mempool::MAX_ACCESS_LIST_ENTRIES,
+            });
+        }
         self.precheck_sender_viable(&signed)?;
         self.precheck_native_value_tx(&signed)?;
         self.precheck_gas_limit(&signed)?;

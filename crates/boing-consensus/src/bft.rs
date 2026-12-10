@@ -124,6 +124,9 @@ pub struct BftSafetyState {
 
 /// Cap on buffered messages for the next height (bounded memory under spam).
 const MAX_FUTURE_MSGS: usize = 4096;
+/// Cap on the encoded bytes of buffered next-height messages (GHSA-rvrw-jpg8-jgx7): the count cap
+/// alone allowed 4,096 frames of up to 17 MiB each. Room for a few full-size proposals plus votes.
+const MAX_FUTURE_BYTES: u64 = 64 * 1024 * 1024;
 /// Cap on distinct `(view, phase, hash)` vote buckets per height.
 const MAX_VOTE_BUCKETS: usize = 4096;
 /// Cap on tracked `(view, phase, validator)` first votes per height.
@@ -149,7 +152,10 @@ pub struct Bft {
     current_proposal: Option<ProposalV2>,
     /// Timeout certificate that moved this node into its current view (justifies a proposal).
     entry_tc: Option<TimeoutCert>,
-    future: VecDeque<ConsensusMsgV2>,
+    /// Buffered next-height messages with their encoded size.
+    future: VecDeque<(ConsensusMsgV2, u64)>,
+    /// Sum of the sizes in `future`.
+    future_bytes: u64,
     committed: bool,
 }
 
@@ -176,6 +182,7 @@ impl Bft {
             current_proposal: None,
             entry_tc: None,
             future: VecDeque::new(),
+            future_bytes: 0,
             committed: false,
         }
     }
@@ -228,7 +235,7 @@ impl Bft {
 
     /// Move to `height` (after a commit or a sync), keeping buffered messages for it.
     pub fn reset<M: BftMembership>(&mut self, m: &M, height: u64) -> Vec<BftOutput> {
-        let future: Vec<ConsensusMsgV2> = self.future.drain(..).collect();
+        let future: Vec<ConsensusMsgV2> = self.future.drain(..).map(|(msg, _)| msg).collect();
         let key = self.key.take();
         *self = Self::new(self.chain_id, height, key);
         let mut out = Vec::new();
@@ -246,10 +253,45 @@ impl Bft {
     }
 
     fn buffer(&mut self, msg: ConsensusMsgV2) {
-        if self.future.len() >= MAX_FUTURE_MSGS {
-            self.future.pop_front();
+        let size = bincode::serialized_size(&msg).unwrap_or(u64::MAX);
+        if size > MAX_FUTURE_BYTES {
+            return;
         }
-        self.future.push_back(msg);
+        while self.future.len() >= MAX_FUTURE_MSGS
+            || self.future_bytes.saturating_add(size) > MAX_FUTURE_BYTES
+        {
+            let Some((_, dropped)) = self.future.pop_front() else {
+                break;
+            };
+            self.future_bytes = self.future_bytes.saturating_sub(dropped);
+        }
+        self.future_bytes = self.future_bytes.saturating_add(size);
+        self.future.push_back((msg, size));
+    }
+
+    /// Cheap checks a next-height message must pass before it may take buffer space
+    /// (GHSA-rvrw-jpg8-jgx7): right chain, and signed by a current validator (a timeout
+    /// certificate must carry a quorum of them). Signatures on proposals, votes and timeouts were
+    /// already checked by the P2P decoder. A member that joins exactly at the next height is
+    /// refused here, but its proposal and timeout are re-sent on every view-timer tick.
+    fn future_admissible<M: BftMembership>(&self, m: &M, msg: &ConsensusMsgV2) -> bool {
+        match msg {
+            ConsensusMsgV2::Proposal(p) => {
+                p.chain_id == self.chain_id && m.is_validator(&p.proposer)
+            }
+            ConsensusMsgV2::Vote(v) => v.chain_id == self.chain_id && m.is_validator(&v.validator),
+            ConsensusMsgV2::Timeout(t) => {
+                t.chain_id == self.chain_id && m.is_validator(&t.validator)
+            }
+            ConsensusMsgV2::TimeoutCert(tc) => {
+                tc.chain_id == self.chain_id && tc.verify(m.quorum(), |a| m.counts(a)).is_ok()
+            }
+        }
+    }
+
+    /// Encoded bytes currently held for future heights (tests and metrics).
+    pub fn future_buffered_bytes(&self) -> u64 {
+        self.future_bytes
     }
 
     /// Route any gossip message. A proposal for this height must already be executed by the host
@@ -261,6 +303,9 @@ impl Bft {
     ) -> Result<Vec<BftOutput>, BftReject> {
         let h = msg.height();
         if h > self.safety.height && h <= self.safety.height + 2 {
+            if !self.future_admissible(m, &msg) {
+                return Err(BftReject::NotValidator);
+            }
             self.buffer(msg);
             return Ok(Vec::new());
         }

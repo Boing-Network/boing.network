@@ -131,6 +131,70 @@ fn happy_path_commits_in_view_zero() {
     }
 }
 
+/// A proposal for `height` whose block carries `body` bytes of deploy payload.
+fn big_proposal(signer: &SigningKey, height: u64, view: u64, body: usize) -> ConsensusMsgV2 {
+    use boing_primitives::{AccessList, Transaction, TransactionPayload};
+    let mut b = block(id(signer), height, view);
+    b.transactions.push(Transaction {
+        nonce: view,
+        sender: id(signer),
+        payload: TransactionPayload::ContractDeploy {
+            bytecode: vec![0; body],
+            create2_salt: None,
+        },
+        access_list: AccessList::default(),
+    });
+    ConsensusMsgV2::Proposal(Box::new(ProposalV2::sign(
+        CHAIN, view, b, None, None, signer,
+    )))
+}
+
+#[test]
+fn nonvalidator_future_proposals_are_not_buffered() {
+    // GHSA-rvrw-jpg8-jgx7: self-signed next-height proposals from a non-member took buffer space.
+    let (m, keys) = Set::new(4);
+    let outsider = key(200);
+    let mut bft = Bft::new(CHAIN, HEIGHT, Some(keys[0].clone()));
+    for view in 0..8 {
+        let msg = big_proposal(&outsider, HEIGHT + 1, view, 64 * 1024);
+        assert!(matches!(
+            bft.on_message(&m, msg),
+            Err(BftReject::NotValidator)
+        ));
+    }
+    assert_eq!(bft.future_buffered_bytes(), 0);
+    let replay = bft.reset(&m, HEIGHT + 1);
+    assert!(replay.is_empty());
+
+    // A member's next-height proposal is still kept and replayed after the height change.
+    let mut bft = Bft::new(CHAIN, HEIGHT, Some(keys[0].clone()));
+    let member = big_proposal(&keys[1], HEIGHT + 1, 0, 1024);
+    bft.on_message(&m, member).unwrap();
+    assert!(bft.future_buffered_bytes() > 0);
+    let replay = bft.reset(&m, HEIGHT + 1);
+    assert_eq!(
+        replay
+            .iter()
+            .filter(|o| matches!(o, BftOutput::ReplayProposal(_)))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn future_buffer_is_bounded_in_bytes() {
+    // Even members cannot make the next-height buffer hold more than MAX_FUTURE_BYTES.
+    let (m, keys) = Set::new(4);
+    let mut bft = Bft::new(CHAIN, HEIGHT, Some(keys[0].clone()));
+    let body = 8 * 1024 * 1024;
+    for view in 0..12 {
+        bft.on_message(&m, big_proposal(&keys[1], HEIGHT + 1, view, body))
+            .unwrap();
+        assert!(bft.future_buffered_bytes() <= MAX_FUTURE_BYTES);
+    }
+    assert!(bft.future_buffered_bytes() > MAX_FUTURE_BYTES / 2);
+}
+
 #[test]
 fn proposal_from_non_leader_or_with_bad_signature_is_rejected() {
     // H3: proposals are signed by the view's leader and nothing else is accepted.
