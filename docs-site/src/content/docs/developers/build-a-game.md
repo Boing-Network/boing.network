@@ -302,3 +302,4 @@ The `*WithSimulationRetry` helpers make one simulate call (heavy read) and one s
 - [Tokens, NFTs & game items](/developers/tokens-and-items/): choosing and deploying a currency, NFTs and items
 - [SDK](/developers/sdk/) · [JSON-RPC](/developers/rpc/) · [Wallet & dApps](/developers/wallet-dapps/)
 - Runnable examples: [examples/native-boing-tutorial](https://github.com/Boing-Network/boing.network/tree/main/examples/native-boing-tutorial), [examples/boing-dapp-starter](https://github.com/Boing-Network/boing.network/tree/main/examples/boing-dapp-starter)
+- **Shipped something?** Register as a developer and add your contract on the [Developer Dashboard](https://boing.network/testnet/developers/dashboard) so it appears on the public [published dApps](https://boing.network/testnet/developers/community) list, and share it in the [Discord](https://discord.gg/K3w9nbUw4N).

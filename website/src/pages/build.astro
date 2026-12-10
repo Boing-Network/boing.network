@@ -1,0 +1,174 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { RECOMMENDED_SDK_VERSION } from '../config/testnet';
+import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL } from '../config/faucet';
+
+const DOCS = 'https://docs.boing.network';
+const DISCORD = 'https://discord.gg/K3w9nbUw4N';
+const GITHUB = 'https://github.com/Boing-Network/boing.network';
+---
+
+<Layout
+  title="Build on Boing"
+  description="Build dApps and games on Boing Network. Ready-made token, NFT and item templates, a wallet with an EIP-1193-style provider, TypeScript and C# SDKs, ~2 s blocks, and a public testnet you can use today."
+  canonical="/build"
+>
+  <article class="page-wrap-full build-page">
+    <header class="page-hero-full">
+      <div class="page-wrap-inner" style="max-width: 860px;">
+        <span class="stage-badge-global">Builders wanted</span>
+        <h1 class="build-title"><Icon name="code" size={36} class="build-title-icon" /> <span class="fx-shimmer">Build on Boing</span></h1>
+        <p class="lead">Boing has a wallet, an explorer, a DEX and a growing group of testnet users. What it needs now is apps. Build one of the first, and it is one of the first things people find.</p>
+        <div class="cta build-cta">
+          <a href={`${DOCS}/developers/build-a-game/`} class="btn btn-primary">Start building</a>
+          <a href="/developers/quickstart" class="btn btn-secondary">5-minute quickstart</a>
+          <a href={DISCORD} class="btn btn-secondary" target="_blank" rel="noopener">Talk to the team</a>
+        </div>
+      </div>
+    </header>
+
+    <div class="page-wrap-inner build-content" style="max-width: 960px;">
+      <section data-reveal id="why">
+        <h2><Icon name="rocket" size={22} class="section-icon" /> Why build here</h2>
+        <div class="why-grid" data-reveal-stagger="drop">
+          <div class="why-card">
+            <h3>Be early, be seen</h3>
+            <p>The network is young and the app list is short. Register your dApp in the <a href="/testnet/developers">Developer Hub</a> and it appears on the public <a href="/testnet/developers/community">published dApps</a> list.</p>
+          </div>
+          <div class="why-card">
+            <h3>Ship without writing a contract</h3>
+            <p>Ready-made templates for coins, NFTs, stackable game items and soulbound badges. Deploy them from the SDK, the CLI, or the no-code wizard on <a href="https://boing.finance" target="_blank" rel="noopener">Boing Finance</a>.</p>
+          </div>
+          <div class="why-card">
+            <h3>Wallet connect that feels familiar</h3>
+            <p><a href="https://boing.express" target="_blank" rel="noopener">Boing Express</a> exposes an EIP-1193-style <code>request()</code> provider, plus a web wallet for mobile, Safari and Firefox. Sign in with Boing is built in.</p>
+          </div>
+          <div class="why-card">
+            <h3>SDKs for web and games</h3>
+            <p>TypeScript <code>@boing-network/boing-sdk</code> for browsers and Node, and a C# SDK (<code>BoingNetwork.Sdk</code>) for Unity, Godot and .NET servers.</p>
+          </div>
+          <div class="why-card">
+            <h3>Fast, with building blocks</h3>
+            <p>~2 s target block time. Plug into the native DEX for swaps and pools, <a href={`${DOCS}/developers/names/`}>.boing names</a> for player profiles, and on-chain <a href={`${DOCS}/protocol/media-blobs/`}>media blobs</a> on testnet.</p>
+          </div>
+          <div class="why-card">
+            <h3>Trust users can check</h3>
+            <p>Every deploy passes the protocol's <a href={`${DOCS}/protocol/quality-gate/`}>Quality Gate</a>, and outcomes are public on <a href="https://boing.observer/qa" target="_blank" rel="noopener">Boing Observer</a>. Users can see your contract was screened.</p>
+          </div>
+        </div>
+      </section>
+
+      <section data-reveal id="ideas">
+        <h2><Icon name="quest" size={22} class="section-icon" /> What users are waiting for</h2>
+        <p class="section-sub">Testnet users already have a wallet, free BOING and a DEX. Give them something to do with it. A few starting points:</p>
+        <ul class="idea-list" data-reveal-stagger="left">
+          <li><strong>Games with real item economies:</strong> mint gold, gear and loot with the multi-token template; let players trade on the DEX.</li>
+          <li><strong>Collectibles and badges:</strong> NFT drops, event POAPs, soulbound achievements for your community.</li>
+          <li><strong>Social and tipping:</strong> tip jars, paid posts, guestbooks and profiles keyed to <code>.boing</code> names.</li>
+          <li><strong>Payments and commerce:</strong> checkout buttons, subscriptions, invoices paid in BOING or your own token.</li>
+          <li><strong>DeFi on the native DEX:</strong> dashboards, routers, launchpads and portfolio trackers using the DEX discovery RPC.</li>
+          <li><strong>Tools for other builders:</strong> bots, indexers, analytics, explorers and SDK wrappers for more languages.</li>
+        </ul>
+      </section>
+
+      <section data-reveal id="start">
+        <h2><Icon name="link" size={22} class="section-icon" /> Start in four steps</h2>
+        <ol class="start-steps" data-reveal-stagger="left">
+          <li>
+            <strong>Get a wallet and testnet BOING.</strong> Install <a href="https://boing.express" target="_blank" rel="noopener">Boing Express</a>, then claim {FAUCET_AMOUNT_BOING} BOING from the <a href="/faucet">faucet</a> (one claim per address every {FAUCET_COOLDOWN_LABEL}).
+          </li>
+          <li>
+            <strong>Install the SDK.</strong>
+            <pre><code>npm install @boing-network/boing-sdk@^{RECOMMENDED_SDK_VERSION}</code></pre>
+            Building in Unity, Godot or .NET? <code>dotnet add package BoingNetwork.Sdk</code>.
+          </li>
+          <li>
+            <strong>Follow the build guide.</strong> <a href={`${DOCS}/developers/build-a-game/`}>Build a game or web app</a> walks through wallet connect, sign-in, balances, transactions and server payouts. Then pick a template in <a href={`${DOCS}/developers/tokens-and-items/`}>Tokens, NFTs &amp; game items</a>.
+          </li>
+          <li>
+            <strong>Ship it and register it.</strong> Deploy to the public testnet (<code>https://testnet-rpc.boing.network/</code>), then <a href="/testnet/register/developer">register as a developer</a> and add your contract on the <a href="/testnet/developers/dashboard">Developer Dashboard</a> so it is listed.
+          </li>
+        </ol>
+      </section>
+
+      <section data-reveal id="recognition">
+        <h2><Icon name="shield" size={22} class="section-icon" /> Get recognized</h2>
+        <ul class="plain-list">
+          <li><strong>Testnet Passport, Builders track.</strong> Deploys earn the <em>First deploy</em>, <em>Builder</em> and <em>Prolific builder</em> badges on your <a href="/testnet/passport">Testnet Passport</a> and the <a href="/testnet/passport/leaderboard">Builders leaderboard</a>.</li>
+          <li><strong>Published dApps list.</strong> Registered contracts are listed for everyone on the <a href="/testnet/developers/community">Developer Community</a> page.</li>
+          <li><strong>Show it off.</strong> Share what you built in the <a href={DISCORD} target="_blank" rel="noopener">Discord</a>; we want to see it and help people find it.</li>
+        </ul>
+        <aside class="honest-box">
+          <h3>Straight answers before you start</h3>
+          <ul>
+            <li><strong>No grants or dApp rewards are running today.</strong> The published tokenomics reserve a Community &amp; Grants allocation, including a usage-based dApp incentive pool, but none of it is active. Passport activity is a record of participation, not a promise of tokens.</li>
+            <li><strong>The testnet can be reset.</strong> Keep your deploys scripted. Nothing on testnet carries over to mainnet. The mainnet beta is planned for mid-January 2027.</li>
+            <li><strong>Boing is not EVM.</strong> Accounts are 32-byte Ed25519 keys and there is no Solidity. Most apps don't need custom contracts thanks to the templates; for the rest, see <a href={`${DOCS}/developers/tokens-and-items/#writing-your-own-contracts`}>writing your own contracts</a>.</li>
+          </ul>
+        </aside>
+      </section>
+
+      <section data-reveal id="help">
+        <h2><Icon name="book" size={22} class="section-icon" /> Docs and help</h2>
+        <div class="help-grid">
+          <a class="help-link fx-lift" href={`${DOCS}/developers/build-a-game/`}><strong>Build guide</strong><span>Wallet, sign-in, transactions, payouts</span></a>
+          <a class="help-link fx-lift" href={`${DOCS}/developers/sdk/`}><strong>SDK</strong><span>TypeScript and C# reference</span></a>
+          <a class="help-link fx-lift" href={`${DOCS}/developers/rpc/`}><strong>JSON-RPC</strong><span>Every method and error code</span></a>
+          <a class="help-link fx-lift" href={`${GITHUB}/tree/main/examples`} target="_blank" rel="noopener"><strong>Examples</strong><span>dApp starter and tutorial scripts</span></a>
+          <a class="help-link fx-lift" href={DISCORD} target="_blank" rel="noopener"><strong>Discord</strong><span>Ask the team and other builders</span></a>
+          <a class="help-link fx-lift" href={`${GITHUB}/issues`} target="_blank" rel="noopener"><strong>GitHub issues</strong><span>Report bugs, request features</span></a>
+        </div>
+      </section>
+    </div>
+  </article>
+</Layout>
+
+<style>
+  .build-title { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; margin: 0 0 0.5rem; }
+  .build-title-icon { color: var(--accent-teal); flex-shrink: 0; }
+  .page-hero-full .lead { margin: 0 auto; color: var(--text-secondary); max-width: 680px; }
+  .build-cta { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; margin-top: 1.5rem; }
+  .build-content { padding-bottom: 3rem; }
+  .build-content section { margin-top: 2.75rem; }
+  .build-content h2 { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.9rem; color: var(--text-primary); font-size: 1.35rem; }
+  .section-icon { color: var(--accent-teal); flex-shrink: 0; }
+  .section-sub { color: var(--text-secondary); margin: 0 0 1rem; }
+  .build-content a { color: var(--accent-teal); }
+  .build-content a:hover { color: var(--accent-cyan); }
+  .build-content code { background: var(--bg-tertiary); padding: 0.15em 0.4em; border-radius: 4px; font-size: 0.88em; word-break: break-word; }
+
+  .why-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .why-card { padding: 1.2rem 1.15rem; border-top: 2px solid var(--boing-accent, var(--accent-teal)); border-radius: 0 0 0.75rem 0.75rem; background: rgba(255, 255, 255, 0.02); }
+  .why-card h3 { margin: 0 0 0.4rem; font-size: 1.05rem; color: var(--text-primary); }
+  .why-card p { margin: 0; font-size: 0.92rem; line-height: 1.5; color: var(--text-secondary); }
+
+  .idea-list, .plain-list { list-style: disc; padding-left: 1.2rem; margin: 0; color: var(--text-secondary); }
+  .idea-list li, .plain-list li { margin-bottom: 0.65rem; line-height: 1.5; }
+  .idea-list strong, .plain-list strong { color: var(--text-primary); }
+
+  .start-steps { list-style: decimal; padding-left: 1.4rem; margin: 0; color: var(--text-secondary); }
+  .start-steps li::marker { color: var(--accent-teal); font-weight: 700; }
+  .start-steps li { margin-bottom: 1.1rem; line-height: 1.5; }
+  .start-steps strong { color: var(--text-primary); }
+  .start-steps pre { margin: 0.5rem 0; padding: 0.75rem; background: var(--bg-tertiary); border-radius: 6px; overflow-x: auto; }
+  .start-steps pre code { background: none; padding: 0; white-space: pre; }
+
+  .honest-box { margin-top: 1.5rem; padding: 1.1rem 1.25rem; border: 1px solid var(--border-color); border-left: 3px solid var(--accent-teal); border-radius: 0.5rem; background: rgba(255, 255, 255, 0.02); }
+  .honest-box h3 { margin: 0 0 0.6rem; font-size: 1rem; color: var(--text-primary); }
+  .honest-box ul { padding-left: 1.1rem; margin: 0; color: var(--text-secondary); font-size: 0.92rem; }
+  .honest-box li { margin-bottom: 0.5rem; line-height: 1.5; }
+  .honest-box strong { color: var(--text-primary); }
+
+  .help-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.5rem 1.5rem; }
+  .help-link { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 0; text-decoration: none; border-bottom: 1px solid var(--border-color); }
+  .help-link:hover { border-color: var(--accent-teal); }
+  .help-link strong { color: var(--accent-teal); }
+  .help-link span { color: var(--text-secondary); font-size: 0.88rem; }
+
+  @media (max-width: 640px) {
+    .build-content { padding-bottom: 2rem; }
+    .build-content section { margin-top: 2rem; }
+    .build-title { font-size: clamp(1.6rem, 7vw, 2.2rem); }
+  }
+</style>
