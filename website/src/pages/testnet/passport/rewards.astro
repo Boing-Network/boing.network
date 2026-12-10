@@ -53,6 +53,8 @@ const nowPct = rules.vesting.immediate_bps / 100;
         <ul>
           <li>A registered Passport account at Bronze or higher in at least one track.</li>
           <li>Your own transactions on at least {rules.eligibility.min_active_days} different days. Faucet drips alone don't count.</li>
+          <li>Your address was first funded at least {rules.eligibility.min_account_age_days} days before the cutoff.</li>
+          <li>Addresses not funded by the faucet that pass on {rules.eligibility.relay.max_pass_through_bps / 100}% or more of what they receive count as relays and don't qualify.</li>
           <li>Manual quests count once they are verified.</li>
           <li>One account per Discord account.</li>
           <li>Groups of {rules.eligibility.funding_cluster.min_cluster_size} or more accounts funded from the same account, or sending their BOING to the same account, are held for review.</li>
@@ -88,6 +90,8 @@ const nowPct = rules.vesting.immediate_bps / 100;
       duplicate_discord: 'Discord account already used by another address',
       funding_unknown: 'Funding history still being indexed',
       funding_review: 'Held for a funding review',
+      relay_account: 'Forwards nearly everything it receives (relay pattern)',
+      account_too_new: 'First funded too recently before the cutoff',
     };
     var STATUS = { eligible: 'Eligible', held: 'Held for review', ineligible: 'Not eligible', excluded: 'Excluded after review', paid: 'Paid' };
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }

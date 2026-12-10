@@ -91,7 +91,9 @@ function cmdPrepare(db, a) {
   const registered = new Set(db.prepare('SELECT account_id_hex FROM portal_registrations').all().map((r) => lc(r.account_id_hex)));
   const discordOf = new Map(db.prepare('SELECT account_id_hex, discord_id FROM discord_links ORDER BY linked_at').all().map((r) => [lc(r.account_id_hex), r.discord_id]));
 
-  const evals = evaluateEligibility({ entries, signals, funding, registered, discordOf });
+  // Account age is measured at the published activity cutoff, else when the snapshot was taken.
+  const asOf = REWARDS_RULES.activity_cutoff || snap.created_at;
+  const evals = evaluateEligibility({ entries, signals, funding, registered, discordOf, asOf });
   // Held accounts get a provisional amount so a release after review needs no recompute; their share returns to
   // community_quests if they stay held.
   const payable = evals.filter((e) => e.status !== 'ineligible');

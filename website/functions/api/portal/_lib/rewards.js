@@ -37,6 +37,7 @@ export function computeFunding(account, txs, faucetHex = PASSPORT_RULES.verifica
   let first = null;
   let faucetDrips = 0;
   let nonFaucetIn = 0;
+  let inTotal = 0n;
   const outBy = new Map();
   let outTotal = 0n;
   for (const t of ordered) {
@@ -46,6 +47,7 @@ export function computeFunding(account, txs, faucetHex = PASSPORT_RULES.verifica
         if (!first) first = { from: sender, at: t.timestamp ? new Date(t.timestamp * 1000).toISOString() : null, height: t.block_height };
         if (sender === faucet) faucetDrips++;
         else nonFaucetIn++;
+        inTotal += tr.amount;
       }
       if (sender === acct && tr.to !== acct) {
         outBy.set(tr.to, (outBy.get(tr.to) || 0n) + tr.amount);
@@ -65,6 +67,9 @@ export function computeFunding(account, txs, faucetHex = PASSPORT_RULES.verifica
     sweep_to: sweepTo,
     sweep_bps: outTotal > 0n ? Number((sweepAmt * 10000n) / outTotal) : 0,
     sent_out_base: outTotal.toString(),
+    received_in_base: inTotal.toString(),
+    // Share of everything received that was sent on (relay hops forward ~99.6%).
+    pass_through_bps: inTotal > 0n ? Number(((outTotal > inTotal ? inTotal : outTotal) * 10000n) / inTotal) : 0,
   };
 }
 
@@ -81,13 +86,26 @@ export function accountWeight(tiersByTrack, weights = REWARDS_RULES.allocation.w
  */
 export function findClusters(fundingRows, minSize = REWARDS_RULES.eligibility.funding_cluster.min_cluster_size) {
   const groups = new Map();
+  // Root funder: follow first_funder links through known accounts (A funded B funded C ...), so a chain of
+  // fresh relay addresses groups under its seed even though every hop has a different direct funder.
+  const parent = new Map(fundingRows.filter((f) => f.first_funder && !f.first_funder_is_faucet).map((f) => [lc(f.account_id_hex), lc(f.first_funder)]));
+  const rootOf = (a) => {
+    let cur = a;
+    const seen = new Set();
+    while (parent.has(cur) && !seen.has(cur)) { seen.add(cur); cur = parent.get(cur); }
+    return cur;
+  };
   const add = (key, acct) => {
     if (!groups.has(key)) groups.set(key, new Set());
     groups.get(key).add(acct);
   };
   for (const f of fundingRows) {
     const acct = lc(f.account_id_hex);
-    if (f.first_funder && !f.first_funder_is_faucet) add(`funder:${lc(f.first_funder)}`, acct);
+    if (f.first_funder && !f.first_funder_is_faucet) {
+      add(`funder:${lc(f.first_funder)}`, acct);
+      const root = rootOf(acct);
+      if (root !== lc(f.first_funder)) add(`root:${root}`, acct);
+    }
     if (f.sweep_to && Number(f.sweep_bps || 0) >= 5000) add(`sweep:${lc(f.sweep_to)}`, acct);
   }
   const out = new Map();
@@ -111,7 +129,7 @@ export function findClusters(fundingRows, minSize = REWARDS_RULES.eligibility.fu
  * @param {Map<string,string>} p.discordOf account -> discord_id
  * @returns {{account_id_hex, tiers, weight, status: 'eligible'|'held'|'ineligible', reasons: string[]}[]}
  */
-export function evaluateEligibility({ entries, signals, funding, registered, discordOf, rules = REWARDS_RULES }) {
+export function evaluateEligibility({ entries, signals, funding, registered, discordOf, asOf = null, rules = REWARDS_RULES }) {
   const el = rules.eligibility;
   const minRank = TIERS.indexOf(el.min_tier);
   const byAcct = new Map();
@@ -137,6 +155,15 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
     if (el.one_account_per_discord && d) {
       if (seenDiscord.has(d)) { reasons.push('duplicate_discord'); status = 'ineligible'; }
       seenDiscord.add(d);
+    }
+    const f = funding.get(a);
+    const relayBps = el.relay?.max_pass_through_bps;
+    if (relayBps != null && f && !f.first_funder_is_faucet && Number(f.pass_through_bps || 0) >= relayBps) {
+      reasons.push('relay_account'); status = 'ineligible';
+    }
+    const minAge = el.min_account_age_days;
+    if (minAge && asOf && f?.first_funded_at && Date.parse(asOf) - Date.parse(f.first_funded_at) < minAge * 86400000) {
+      reasons.push('account_too_new'); status = 'ineligible';
     }
     if (status === 'eligible') {
       const c = clusters.get(a);
