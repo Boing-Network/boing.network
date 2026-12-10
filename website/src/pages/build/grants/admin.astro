@@ -1,0 +1,316 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import rules from '../../../config/grants-rules-v1.json';
+
+const FLAG_TEXT = {
+  shared_funder: 'First funded by the same account as another applicant.',
+  shared_sweep: 'Sends most of its BOING to the same account as another applicant.',
+  funded_by_applicant: 'First funded by another applicant.',
+  payout_differs: 'Payout account is not the applicant account.',
+  payout_shared: 'Payout account is used by another application.',
+  same_bytecode: 'Same contract bytecode as another application (fine for templates, check the app itself).',
+  large_tier: 'Large tier: schedule a call before approving.',
+  funding_not_indexed: 'Funding history not indexed yet when it was submitted.',
+};
+const TIERS = Object.fromEntries(rules.tiers.map((t) => [t.id, { label: t.label, max: t.max_boing }]));
+---
+
+<Layout title="Grants admin" description="Private review page for Boing builder grants." noindex={true}>
+  <article class="page-wrap-full grants-admin">
+    <div class="page-wrap-inner" style="max-width: 1100px;">
+      <header class="ga-head">
+        <h1>Builder grants admin</h1>
+        <div id="ga-who" class="muted"></div>
+      </header>
+
+      <section id="ga-signin" class="ga-card" hidden>
+        <h2>Sign in</h2>
+        <p class="muted">Only accounts listed as grants admins on the server can sign in. Use your portal password.</p>
+        <form id="ga-signin-form" class="ga-form">
+          <label>Account <input id="ga-account" type="text" placeholder="0x… (64 hex)" maxlength="66" autocomplete="username" required /></label>
+          <label>Portal password <input id="ga-password" type="password" autocomplete="current-password" required /></label>
+          <button class="btn btn-primary" type="submit">Sign in</button>
+        </form>
+        <p id="ga-signin-msg" class="ga-msg" role="status"></p>
+      </section>
+
+      <section id="ga-main" hidden>
+        <div id="ga-summary" class="ga-summary"></div>
+        <div class="ga-toolbar">
+          <div class="ga-tabs" role="tablist">
+            <button type="button" data-status="in_review" class="active">In review</button>
+            <button type="button" data-status="approved">Approved</button>
+            <button type="button" data-status="">All</button>
+          </div>
+          <button type="button" id="ga-refresh" class="btn btn-secondary">Refresh</button>
+        </div>
+        <div id="ga-list"></div>
+        <div id="ga-detail"></div>
+      </section>
+    </div>
+  </article>
+</Layout>
+
+<style is:global>
+  .grants-admin { padding: 1.5rem 0 3rem; }
+  .grants-admin .ga-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .grants-admin .ga-head h1 { margin: 0.5rem 0 1rem; font-size: 1.8rem; }
+  .grants-admin .muted { color: var(--text-secondary); font-size: 0.92rem; }
+  .grants-admin .ga-card { padding: 1.2rem 1.3rem; border: 1px solid var(--border-color); border-radius: 0.6rem; background: rgba(255, 255, 255, 0.02); margin-bottom: 1rem; }
+  .grants-admin .ga-card h2, .grants-admin .ga-card h3 { margin: 0 0 0.6rem; }
+  .grants-admin .ga-card h2 { font-size: 1.35rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+  .grants-admin .ga-card h3 { font-size: 1.05rem; }
+  .grants-admin .ga-form { display: grid; gap: 0.7rem; max-width: 520px; }
+  .grants-admin .ga-form label, .grants-admin .ga-act label { display: grid; gap: 0.25rem; font-weight: 600; font-size: 0.9rem; color: var(--text-primary); }
+  .grants-admin input[type='text'], .grants-admin input[type='password'], .grants-admin textarea {
+    width: 100%; padding: 0.5rem 0.65rem; border-radius: 6px; border: 1px solid var(--border-color);
+    background: var(--bg-tertiary); color: var(--text-primary); font: inherit; box-sizing: border-box;
+  }
+  .grants-admin .ga-msg { margin: 0.6rem 0 0; }
+  .grants-admin .ga-msg.err, .grants-admin .err { color: #f87171; }
+  .grants-admin .ok { color: #4ade80; }
+  .grants-admin .ga-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+  .grants-admin .ga-summary div { padding: 0.7rem 0.8rem; border: 1px solid var(--border-color); border-radius: 0.5rem; }
+  .grants-admin .ga-summary b { display: block; font-size: 1.15rem; color: var(--text-primary); }
+  .grants-admin .ga-summary span { font-size: 0.8rem; color: var(--text-secondary); }
+  .grants-admin .ga-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
+  .grants-admin .ga-tabs button { background: none; border: 1px solid var(--border-color); color: var(--text-secondary); padding: 0.35rem 0.8rem; border-radius: 999px; cursor: pointer; font: inherit; }
+  .grants-admin .ga-tabs button.active { border-color: var(--accent-teal); color: var(--text-primary); }
+  .grants-admin .ga-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .grants-admin .ga-table th, .grants-admin .ga-table td { text-align: left; padding: 0.5rem 0.55rem; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+  .grants-admin .ga-table th { color: var(--text-primary); }
+  .grants-admin .ga-table td { color: var(--text-secondary); }
+  .grants-admin .ga-table tr.row { cursor: pointer; }
+  .grants-admin .ga-table tr.row:hover td, .grants-admin .ga-table tr.row.sel td { background: rgba(255, 255, 255, 0.04); }
+  .grants-admin .pill { display: inline-block; padding: 0.05rem 0.45rem; margin: 0 0.2rem 0.2rem 0; border-radius: 999px; font-size: 0.75rem; border: 1px solid rgba(245, 165, 36, 0.6); color: #f5a524; }
+  .grants-admin .st { font-size: 0.8rem; padding: 0.05rem 0.45rem; border-radius: 4px; background: var(--bg-tertiary); color: var(--text-primary); white-space: nowrap; }
+  .grants-admin #ga-detail { margin-top: 1.2rem; }
+  .grants-admin .ga-grid { display: grid; grid-template-columns: 170px 1fr; gap: 0.35rem 1rem; font-size: 0.92rem; }
+  .grants-admin .ga-grid dt { color: var(--text-secondary); }
+  .grants-admin .ga-grid dd { margin: 0; color: var(--text-primary); word-break: break-all; }
+  .grants-admin .ga-plan { white-space: pre-wrap; background: var(--bg-tertiary); padding: 0.8rem; border-radius: 6px; font-size: 0.9rem; color: var(--text-primary); max-height: 420px; overflow: auto; }
+  .grants-admin .ga-act { display: grid; gap: 0.6rem; margin-top: 0.6rem; }
+  .grants-admin .ga-act .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+  .grants-admin .ga-act .row label { flex: 1; min-width: 12rem; }
+  .grants-admin .ga-act .check { display: flex; gap: 0.4rem; align-items: center; font-weight: 400; }
+  .grants-admin .ga-act .check input { width: auto; }
+  .grants-admin pre.ga-json { background: var(--bg-tertiary); padding: 0.7rem; border-radius: 6px; white-space: pre-wrap; word-break: break-all; font-size: 0.82rem; }
+  .grants-admin #ga-detail .ga-card { overflow-x: auto; }
+  .grants-admin .btn-danger { background: transparent; border: 1px solid #f87171; color: #f87171; }
+  .grants-admin a { color: var(--accent-teal); }
+  @media (max-width: 640px) { .grants-admin .ga-grid { grid-template-columns: 1fr; } }
+</style>
+
+<script is:inline src="/portal-session.js"></script>
+<script define:vars={{ FLAG_TEXT, TIERS }}>
+  (function () {
+    var KEY = 'boing_grants_admin';
+    var $ = function (id) { return document.getElementById(id); };
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+    function safeUrl(u) { return /^https:\/\//i.test(String(u || '')) ? esc(u) : ''; }
+    var STATUS = { in_review: 'In review', approved: 'Approved', declined: 'Declined', withdrawn: 'Withdrawn', completed: 'Completed', cancelled: 'Cancelled' };
+    var MS_STATUS = { pending: 'Pending', approved: 'Approved, to pay', paid: 'Paid', cancelled: 'Cancelled' };
+    var filter = 'in_review';
+    var current = null;
+
+    function session() { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (_) { return null; } }
+    function setSession(s) { try { s ? sessionStorage.setItem(KEY, JSON.stringify(s)) : sessionStorage.removeItem(KEY); } catch (_) {} }
+
+    function api(path, opts) {
+      var s = session();
+      opts = opts || {};
+      opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {}, s ? { Authorization: 'Bearer ' + s.token } : {});
+      return fetch(path, opts).then(function (r) {
+        return r.json().catch(function () { return { ok: false, message: 'Bad response (' + r.status + ')' }; }).then(function (d) {
+          if (r.status === 401 || r.status === 403) { setSession(null); show(); }
+          return d;
+        });
+      });
+    }
+
+    function show() {
+      var s = session();
+      var signedIn = s && new Date(s.expires_at).getTime() > Date.now();
+      $('ga-signin').hidden = !!signedIn;
+      $('ga-main').hidden = !signedIn;
+      if (!signedIn) {
+        $('ga-who').textContent = '';
+        var p = window.BoingPortalSession && window.BoingPortalSession.getSession();
+        if (p && p.account_id_hex && !$('ga-account').value) $('ga-account').value = p.account_id_hex;
+        return;
+      }
+      $('ga-who').innerHTML = 'Signed in as <code>' + esc(s.account.slice(0, 10)) + '…' + esc(s.account.slice(-6)) + '</code> · <a href="#" id="ga-out">Sign out</a>';
+      $('ga-out').addEventListener('click', function (e) {
+        e.preventDefault();
+        api('/api/grants/admin/session', { method: 'DELETE' }).finally(function () { setSession(null); show(); });
+      });
+      loadList();
+    }
+
+    $('ga-signin-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var msg = $('ga-signin-msg');
+      var acct = $('ga-account').value.trim().toLowerCase();
+      if (acct && acct.indexOf('0x') !== 0) acct = '0x' + acct;
+      msg.className = 'ga-msg';
+      msg.textContent = 'Signing in…';
+      fetch('/api/grants/admin/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account_id_hex: acct, password: $('ga-password').value }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.ok) { msg.className = 'ga-msg err'; msg.textContent = d.message || 'Could not sign in.'; return; }
+          $('ga-password').value = '';
+          msg.textContent = '';
+          setSession({ token: d.token, expires_at: d.expires_at, account: d.account_id_hex });
+          show();
+        })
+        .catch(function () { msg.className = 'ga-msg err'; msg.textContent = 'Network error.'; });
+    });
+
+    document.querySelectorAll('.ga-tabs button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('.ga-tabs button').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        filter = b.getAttribute('data-status');
+        loadList();
+      });
+    });
+    $('ga-refresh').addEventListener('click', function () { loadList(); if (current) openApp(current); });
+
+    function loadList() {
+      $('ga-list').innerHTML = '<p class="muted">Loading…</p>';
+      api('/api/grants/admin/applications' + (filter ? '?status=' + encodeURIComponent(filter) : '')).then(function (d) {
+        if (!d.ok) { $('ga-list').innerHTML = '<p class="err">' + esc(d.message) + '</p>'; return; }
+        var s = d.summary;
+        $('ga-summary').innerHTML =
+          '<div><b>' + esc(s.applications.in_review) + '</b><span>In review</span></div>' +
+          '<div><b>' + esc(s.applications.approved) + '</b><span>Approved, running</span></div>' +
+          '<div><b>' + esc(s.approved_unpaid_boing) + '</b><span>BOING approved, not paid</span></div>' +
+          '<div><b>' + esc(s.paid_boing) + '</b><span>BOING paid</span></div>' +
+          '<div><b>' + esc(s.committed_boing) + '</b><span>BOING committed of ' + esc(Number(s.year_one_budget_boing).toLocaleString('en-US')) + ' year-one budget</span></div>';
+        if (!d.applications.length) { $('ga-list').innerHTML = '<p class="muted">Nothing here.</p>'; return; }
+        $('ga-list').innerHTML = '<table class="ga-table"><thead><tr><th>#</th><th>Project</th><th>Tier</th><th>Asked</th><th>Status</th><th>Flags</th><th>Submitted</th></tr></thead><tbody>' +
+          d.applications.map(function (a) {
+            return '<tr class="row' + (current === a.id ? ' sel' : '') + '" data-id="' + esc(a.id) + '"><td>' + esc(a.id) + '</td><td><strong>' + esc(a.project_name) + '</strong><br>' + esc(a.summary) +
+              '</td><td>' + esc((TIERS[a.tier] || {}).label || a.tier) + '</td><td>' + esc(a.amount_boing) + (a.approved_boing ? '<br><span class="muted">approved ' + esc(a.approved_boing) + '</span>' : '') +
+              '</td><td><span class="st">' + esc(STATUS[a.status] || a.status) + '</span></td><td>' + a.flags.map(function (f) { return '<span class="pill" title="' + esc(FLAG_TEXT[f] || f) + '">' + esc(f.replace(/_/g, ' ')) + '</span>'; }).join('') +
+              '</td><td>' + esc((a.submitted_at || '').slice(0, 10)) + '</td></tr>';
+          }).join('') + '</tbody></table>';
+        document.querySelectorAll('#ga-list tr.row').forEach(function (tr) {
+          tr.addEventListener('click', function () { openApp(Number(tr.getAttribute('data-id'))); });
+        });
+      });
+    }
+
+    function acctLink(h) { return '<a href="https://boing.observer/account/' + esc(h) + '" target="_blank" rel="noopener"><code>' + esc(h) + '</code></a>'; }
+
+    function openApp(id) {
+      current = id;
+      if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+      document.querySelectorAll('#ga-list tr.row').forEach(function (tr) { tr.classList.toggle('sel', Number(tr.getAttribute('data-id')) === id); });
+      var box = $('ga-detail');
+      box.innerHTML = '<p class="muted">Loading #' + esc(id) + '…</p>';
+      api('/api/grants/admin/applications?id=' + id).then(function (d) {
+        if (!d.ok) { box.innerHTML = '<p class="err">' + esc(d.message) + '</p>'; return; }
+        var a = d.application;
+        var tier = TIERS[a.tier] || { label: a.tier, max: '' };
+        var html = '<div class="ga-card"><h2>#' + esc(a.id) + ' ' + esc(a.project_name) + ' <span class="st">' + esc(STATUS[a.status] || a.status) + '</span></h2>' +
+          '<p>' + esc(a.summary) + '</p><dl class="ga-grid">' +
+          '<dt>Asked</dt><dd>' + esc(a.amount_boing) + ' BOING, ' + esc(tier.label) + ' tier (up to ' + esc(tier.max) + ')</dd>' +
+          (a.approved_boing ? '<dt>Approved</dt><dd>' + esc(a.approved_boing) + ' BOING on ' + esc((a.decided_at || '').slice(0, 10)) + '</dd>' : '') +
+          '<dt>Applicant</dt><dd>' + acctLink(a.applicant_account_hex) + '</dd>' +
+          '<dt>Contract (testnet)</dt><dd>' + acctLink(a.contract_hex) + '</dd>' +
+          '<dt>Payout (mainnet)</dt><dd><code>' + esc(a.payout_account_hex) + '</code></dd>' +
+          '<dt>Repo</dt><dd>' + (safeUrl(a.repo_url) ? '<a href="' + safeUrl(a.repo_url) + '" target="_blank" rel="noopener">' + esc(a.repo_url) + '</a>' : esc(a.repo_url)) + '</dd>' +
+          (a.demo_url ? '<dt>Live app</dt><dd>' + (safeUrl(a.demo_url) ? '<a href="' + safeUrl(a.demo_url) + '" target="_blank" rel="noopener">' + esc(a.demo_url) + '</a>' : esc(a.demo_url)) + '</dd>' : '') +
+          '<dt>Contact</dt><dd>' + esc(a.contact) + '</dd>' +
+          '<dt>Submitted</dt><dd>' + esc(a.submitted_at) + ' (rules ' + esc(a.rules_version) + ')</dd>' +
+          (a.review_note ? '<dt>Review note</dt><dd>' + esc(a.review_note) + '</dd>' : '') +
+          '<dt>Review flags</dt><dd>' + (a.flags.length ? a.flags.map(function (f) { return '<div><span class="pill">' + esc(f.code.replace(/_/g, ' ')) + '</span> ' + esc(FLAG_TEXT[f.code] || f.message || '') + '</div>'; }).join('') : 'None') + '</dd>' +
+          '</dl><h3 style="margin-top:1rem">Plan</h3><div class="ga-plan">' + esc(a.plan) + '</div>';
+
+        if (a.status === 'in_review') {
+          html += '<div class="ga-act" id="ga-decide"><h3>Decision</h3><div class="row">' +
+            '<label>Amount to approve (BOING)<input type="text" id="gd-amount" value="' + esc(String(a.amount_boing).split('.')[0]) + '" /></label>' +
+            '<label>Note (kept private)<input type="text" id="gd-note" maxlength="2000" /></label></div>' +
+            '<label class="check"><input type="checkbox" id="gd-force" /> Override the per-developer cap and year-one budget</label>' +
+            '<div class="row"><button type="button" class="btn btn-primary" data-do="approved">Approve</button>' +
+            '<button type="button" class="btn btn-danger" data-do="declined">Decline</button>' +
+            '<button type="button" class="btn btn-secondary" data-do="withdrawn">Mark withdrawn</button></div><p class="ga-msg" id="gd-msg"></p></div>';
+        }
+
+        if (a.milestones.length) {
+          html += '<h3 style="margin-top:1rem">Milestones</h3><table class="ga-table"><thead><tr><th>Milestone</th><th>Amount</th><th>Status</th><th>Details</th><th></th></tr></thead><tbody>' +
+            a.milestones.map(function (m) {
+              var det = '';
+              if (m.status === 'pending') det = m.due_at ? 'Due ' + esc(m.due_at.slice(0, 10)) : '';
+              if (m.status === 'approved') det = 'Approved ' + esc((m.approved_at || '').slice(0, 10)) + (m.evidence ? '<br>' + esc(m.evidence) : '');
+              if (m.status === 'paid') det = 'Schedule <a href="https://boing.finance/vesting?id=' + esc(m.vesting_schedule_id) + '" target="_blank" rel="noopener">' + esc(m.vesting_schedule_id) + '</a>, tx <code>' + esc((m.vesting_tx_hash || '').slice(0, 12)) + '…</code>';
+              if (m.status === 'cancelled') det = esc(m.evidence || '');
+              var act = '';
+              if (a.status === 'approved' && m.status === 'pending') {
+                act = '<div class="ga-act"><input type="text" placeholder="Evidence: link or usage numbers" data-ev="' + esc(m.milestone_id) + '" />' +
+                  '<div class="row"><button type="button" class="btn btn-primary" data-ms="' + esc(m.milestone_id) + '" data-op="approve">Approve</button>' +
+                  '<button type="button" class="btn btn-danger" data-ms="' + esc(m.milestone_id) + '" data-op="cancel">Cancel</button></div></div>';
+              }
+              if (m.status === 'approved' && m.pay_plan) {
+                act = '<details><summary>Pay this milestone</summary><p class="muted">Send this VestingCreate on mainnet from the community_grants allocation (for example with the create form on boing.finance/vesting), then record it below.</p>' +
+                  '<pre class="ga-json">' + esc(JSON.stringify(m.pay_plan, null, 2)) + '</pre>' +
+                  '<div class="ga-act"><div class="row"><label>Tx hash<input type="text" data-tx="' + esc(m.milestone_id) + '" placeholder="0x…" /></label>' +
+                  '<label>Vesting schedule id<input type="text" data-sched="' + esc(m.milestone_id) + '" placeholder="e.g. 41" /></label></div>' +
+                  '<div class="row"><button type="button" class="btn btn-primary" data-paid="' + esc(m.milestone_id) + '">Record payment</button></div></div></details>';
+              }
+              return '<tr><td>' + esc(m.label) + '</td><td>' + esc(m.amount_boing) + '</td><td><span class="st">' + esc(MS_STATUS[m.status] || m.status) + '</span></td><td>' + det + '</td><td>' + act + '</td></tr>';
+            }).join('') + '</tbody></table><p class="ga-msg" id="gm-msg"></p>';
+        }
+        html += '</div>';
+        box.innerHTML = html;
+        wire(a);
+        box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    function act(body, msgEl) {
+      msgEl.className = 'ga-msg';
+      msgEl.textContent = 'Saving…';
+      return api('/api/grants/admin/action', { method: 'POST', body: JSON.stringify(body) }).then(function (d) {
+        if (!d.ok) { msgEl.className = 'ga-msg err'; msgEl.textContent = d.message || 'Failed.'; return; }
+        loadList();
+        openApp(body.id);
+      });
+    }
+
+    function wire(a) {
+      document.querySelectorAll('#ga-decide [data-do]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var status = b.getAttribute('data-do');
+          var amount = $('gd-amount').value.trim();
+          var label = status === 'approved' ? 'Approve #' + a.id + ' for ' + amount + ' BOING?' : (status === 'declined' ? 'Decline #' + a.id + '?' : 'Mark #' + a.id + ' withdrawn?');
+          if (!window.confirm(label)) return;
+          act({ action: 'decide', id: a.id, status: status, amount_boing: amount, note: $('gd-note').value.trim() || undefined, force: $('gd-force').checked }, $('gd-msg'));
+        });
+      });
+      document.querySelectorAll('[data-ms]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var ms = b.getAttribute('data-ms');
+          var op = b.getAttribute('data-op');
+          var ev = document.querySelector('[data-ev="' + ms + '"]');
+          if (!window.confirm((op === 'approve' ? 'Approve' : 'Cancel') + ' the ' + ms + ' milestone of #' + a.id + '?')) return;
+          act({ action: 'milestone', id: a.id, milestone_id: ms, op: op, evidence: ev && ev.value.trim() || undefined }, $('gm-msg'));
+        });
+      });
+      document.querySelectorAll('[data-paid]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var ms = b.getAttribute('data-paid');
+          act({ action: 'paid', id: a.id, milestone_id: ms,
+            tx_hash: document.querySelector('[data-tx="' + ms + '"]').value.trim(),
+            schedule_id: document.querySelector('[data-sched="' + ms + '"]').value.trim() }, $('gm-msg'));
+        });
+      });
+    }
+
+    var h = Number((location.hash || '').slice(1));
+    if (h) { filter = ''; document.querySelectorAll('.ga-tabs button').forEach(function (x) { x.classList.toggle('active', x.getAttribute('data-status') === ''); }); }
+    show();
+    if (h && !$('ga-main').hidden) openApp(h);
+  })();
+</script>
