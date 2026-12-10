@@ -1,0 +1,142 @@
+---
+/**
+ * "More" dropdown in the main site nav: Docs, Resources, Library, Brand, Faucet.
+ * Grouped so the desktop nav pill no longer runs into the logo wordmark.
+ * Desktop: floating panel under the pill. Mobile menu: expands inline.
+ */
+interface Props {
+  /** Which grouped page is current (adds aria-current and highlights the toggle). */
+  current?: 'resources' | 'library' | 'brand' | 'faucet' | null;
+}
+const { current = null } = Astro.props;
+const items = [
+  { key: 'docs', label: 'Docs', href: 'https://docs.boing.network', external: true },
+  { key: 'resources', label: 'Resources', href: '/resources' },
+  { key: 'library', label: 'Library', href: '/library' },
+  { key: 'brand', label: 'Brand', href: '/brand' },
+  { key: 'faucet', label: 'Faucet', href: '/faucet' },
+];
+---
+<details class:list={['nav-more', current && 'nav-more--current']} data-nav-more>
+  <summary class="nav-more-toggle">
+    More
+    <svg class="nav-more-caret" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" focusable="false">
+      <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </summary>
+  <ul class="nav-more-menu">
+    {items.map((item) => (
+      <li>
+        <a
+          href={item.href}
+          class="nav-link"
+          aria-current={current === item.key ? 'page' : undefined}
+          target={item.external ? '_blank' : undefined}
+          rel={item.external ? 'noopener' : undefined}
+        >{item.label}</a>
+      </li>
+    ))}
+  </ul>
+</details>
+<script is:inline>
+  (function() {
+    var menus = document.querySelectorAll('[data-nav-more]');
+    if (!menus.length) return;
+    document.addEventListener('click', function(e) {
+      menus.forEach(function(d) {
+        if (d.open && !d.contains(e.target)) d.open = false;
+      });
+    });
+    document.addEventListener('keydown', function(e) {
+      if (e.key !== 'Escape') return;
+      menus.forEach(function(d) {
+        if (!d.open) return;
+        d.open = false;
+        var s = d.querySelector('summary');
+        if (s && d.contains(document.activeElement)) s.focus();
+      });
+    });
+  })();
+</script>
+<style is:global>
+  .nav-more { position: relative; }
+  .nav-more-toggle {
+    list-style: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--text-tertiary);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-size: 0.8125rem;
+    letter-spacing: 0.02em;
+    padding: 0.42rem 0.55rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    border-radius: 999px;
+    user-select: none;
+    transition: color 0.2s ease, background 0.2s ease;
+  }
+  .nav-more-toggle::-webkit-details-marker { display: none; }
+  .nav-more-toggle:hover,
+  .nav-more[open] > .nav-more-toggle {
+    color: var(--accent-teal);
+    background: rgba(59, 140, 255, 0.08);
+  }
+  .nav-more--current > .nav-more-toggle {
+    color: var(--accent-teal);
+    background: rgba(59, 140, 255, 0.12);
+    box-shadow: 0 0 16px rgba(59, 140, 255, 0.1);
+  }
+  .nav-more-toggle:focus-visible {
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 2px;
+  }
+  .nav-more-caret { transition: transform 0.2s ease; }
+  .nav-more[open] .nav-more-caret { transform: rotate(180deg); }
+  .nav-more-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.55rem);
+    z-index: 60;
+    min-width: 170px;
+    margin: 0;
+    padding: 0.35rem;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    background: var(--bg-secondary, #0b1020);
+    border: 1px solid rgba(40, 58, 100, 0.8);
+    border-radius: 0.75rem;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+  .site-header .nav-more-menu a {
+    display: flex;
+    width: 100%;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.7rem;
+  }
+
+  @media (max-width: 1319px) {
+    .nav-more { width: 100%; }
+    .nav-more-toggle {
+      display: flex;
+      width: 100%;
+      justify-content: space-between;
+    }
+    .nav-more-menu {
+      position: static;
+      min-width: 0;
+      margin: 0.1rem 0 0.2rem;
+      padding: 0 0 0 0.75rem;
+      background: none;
+      border: 0;
+      border-left: 1px solid rgba(59, 140, 255, 0.15);
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .site-header .nav-more-menu a { display: flex; }
+  }
+</style>
