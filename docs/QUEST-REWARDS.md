@@ -9,7 +9,7 @@
 | Rules (budget, weights, cap, vesting, eligibility) | `website/src/config/rewards-rules-v1.json`, served at `GET /api/rewards/rules` and `/testnet/passport/rewards-rules-v1.json` |
 | Anti-farming signals | `passport_funding`, written by the credibility indexer each refresh (`computeFunding`) |
 | Eligibility and amounts | `website/functions/api/portal/_lib/rewards.js` (pure, tested in `website/scripts/rewards.test.mjs`) |
-| Rounds and items | `payout_rounds`, `payout_items` (`website/migrations/2026-12-07-quest-rewards.sql`) |
+| Rounds and items | `payout_rounds`, `payout_items` (`website/migrations/2026-12-07-quest-rewards.sql`; relay columns: `2026-12-10-quest-rewards-relay.sql`) |
 | Payout job | `scripts/quest-rewards-round.mjs` (tested end to end in `scripts/quest-rewards-round.test.mjs`) |
 | Lookup | `/testnet/passport/rewards`, `GET /api/rewards/check?account_id_hex=0x…`, Boing Bot `/rewards` |
 | Claiming vested BOING | boing.finance/vesting (`?id=<schedule id>`) over native vesting ([BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)) |
@@ -28,9 +28,13 @@ per account (6 monthly steps, the first one month after payout). The beneficiary
 ## Who qualifies
 
 From the round's Passport snapshot, an account needs Bronze or better in a track and must be registered, have sent its
-own transactions on at least 3 days, and not share a Discord account with another address. Accounts are **held** for review
-when 5 or more snapshot accounts share a non-faucet first funder or a sweep destination (`sweep_bps ≥ 5000`), or when
-their funding history is not indexed yet. Every Gold account and the 100 largest payouts are reviewed by hand. Cluster
+own transactions on at least 3 days, and not share a Discord account with another address. Since rules 1.1.0-draft it must
+also have been first funded at least 7 days before the activity cutoff (or the snapshot), and it is **not eligible** if it was
+not first funded by the faucet and passed on 90% or more of everything it received (`pass_through_bps`): the relay pattern
+seen on testnet from 2026-12-09, where a bot forwards small amounts through chains of fresh addresses. Accounts are **held**
+for review when 5 or more snapshot accounts share a non-faucet first funder, a seed funder reached by following first
+funders through a chain (`root:`), or a sweep destination (`sweep_bps ≥ 5000`), or when their funding history is not
+indexed yet. Faucet-and-swap waves from many addresses in one hour fail the 3-active-day rule on their own. Every Gold account and the 100 largest payouts are reviewed by hand. Cluster
 details are never shown publicly; the lookup says "held for a funding review".
 
 ## Running a round

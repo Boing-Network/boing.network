@@ -179,7 +179,7 @@ const REWARD_STATUS = { eligible: 'Eligible', held: 'Held for review', ineligibl
 const REWARD_REASON = {
   below_min_tier: 'below Bronze', not_registered: 'not registered', no_own_tx: 'no transactions sent',
   few_active_days: 'active on too few days', duplicate_discord: 'Discord already used', funding_unknown: 'funding still being indexed',
-  funding_review: 'funding review',
+  funding_review: 'funding review', relay_account: 'forwards nearly everything it receives', account_too_new: 'funded too recently',
 };
 
 export function rewardsUrl(site, accountHex) {

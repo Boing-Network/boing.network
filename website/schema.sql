@@ -242,6 +242,8 @@ CREATE TABLE IF NOT EXISTS passport_funding (
   sweep_to TEXT,
   sweep_bps INTEGER NOT NULL DEFAULT 0,
   sent_out_base TEXT NOT NULL DEFAULT '0',
+  received_in_base TEXT NOT NULL DEFAULT '0',
+  pass_through_bps INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_passport_funding_funder ON passport_funding(first_funder);

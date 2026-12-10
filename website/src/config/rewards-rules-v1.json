@@ -1,6 +1,6 @@
 {
   "name": "Boing Quest Rewards",
-  "rules_version": "1.0.0-draft",
+  "rules_version": "1.1.0-draft",
   "status": "draft",
   "live": false,
   "published": null,
@@ -23,9 +23,21 @@
     "method": "Per round, an account's share = budget x (sum of its tier weights over tracks) / (sum of weights of all eligible accounts). Shares above the per-account cap are capped and the excess is shared among the others in proportion to weight, repeated until nobody is over the cap.",
     "per_account_cap_boing": "20000",
     "weights": {
-      "user": { "bronze": 2, "silver": 6, "gold": 16 },
-      "developer": { "bronze": 2, "silver": 6, "gold": 16 },
-      "node_operator": { "bronze": 1, "silver": 3, "gold": 8 }
+      "user": {
+        "bronze": 2,
+        "silver": 6,
+        "gold": 16
+      },
+      "developer": {
+        "bronze": 2,
+        "silver": 6,
+        "gold": 16
+      },
+      "node_operator": {
+        "bronze": 1,
+        "silver": 3,
+        "gold": 8
+      }
     },
     "weights_note": "Node operators get half weight because validators also earn from the mainnet staking reserve."
   },
@@ -42,11 +54,16 @@
     "registration_required": true,
     "min_active_days": 3,
     "requires_non_faucet_tx": true,
+    "min_account_age_days": 7,
+    "relay": {
+      "max_pass_through_bps": 9000,
+      "rule": "An account that was not first funded by the faucet and sent on 90% or more of everything it received is a relay hop and is not eligible."
+    },
     "manual_quests": "verified only",
     "one_account_per_discord": true,
     "funding_cluster": {
       "min_cluster_size": 5,
-      "rule": "Accounts first funded by the same non-faucet account, or that sent most of their BOING to the same account, are held for review when 5 or more of them would be paid in the same round."
+      "rule": "Accounts first funded by the same non-faucet account, descended from the same seed through a chain of first funders, or that sent most of their BOING to the same account, are held for review when 5 or more of them would be paid in the same round."
     },
     "manual_review": "Every Gold account and the 100 largest payouts are reviewed by hand before sending.",
     "appeals": "Held accounts can appeal in Discord during the appeal window."
@@ -56,6 +73,15 @@
     "distributor_accounts_hex": []
   },
   "changelog": [
-    { "version": "1.0.0-draft", "date": "2026-12-07", "notes": "First draft: tier weights, cap, 25/75 vesting, anti-farming filter." }
+    {
+      "version": "1.1.0-draft",
+      "date": "2026-12-10",
+      "notes": "After the Dec 9-10 relay-bot and faucet waves: relay hops (90%+ pass-through, not faucet-funded) are not eligible; accounts must be first funded at least 7 days before the cutoff; clusters also group by seed funder through chains."
+    },
+    {
+      "version": "1.0.0-draft",
+      "date": "2026-12-07",
+      "notes": "First draft: tier weights, cap, 25/75 vesting, anti-farming filter."
+    }
   ]
 }

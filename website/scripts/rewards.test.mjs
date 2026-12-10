@@ -105,3 +105,38 @@ test('GET /api/rewards/rules is readable from any origin', async () => {
   assert.equal(res.headers.get('access-control-allow-origin'), '*');
   assert.equal((await res.json()).rules_version, REWARDS_RULES.rules_version);
 });
+
+test('rules 1.1: relay hops are ineligible, seed chains cluster, new accounts wait', () => {
+  // Relay: received 100 from a non-faucet account, forwarded 99.6.
+  const relayTxs = [
+    tx({ sender: B, payload: { kind: 'transfer', to: A, amount: '1000' } }),
+    tx({ sender: A, payload: { kind: 'transfer', to: SINK, amount: '996' } }),
+  ];
+  const rf = computeFunding(A, relayTxs);
+  assert.equal(rf.received_in_base, '1000');
+  assert.equal(rf.pass_through_bps, 9960);
+
+  // A chain seed -> h1 -> h2 -> ... -> h6: every hop has a different direct funder but the same root.
+  const seed = acc('e');
+  const hops = [1, 2, 3, 4, 5, 6].map((i) => acc(String(i)));
+  const rows = hops.map((h, i) => ({ account_id_hex: h, first_funder: i === 0 ? seed : hops[i - 1], first_funder_is_faucet: false }));
+  const c = findClusters(rows, 5);
+  assert.equal(c.get(hops[5]).key, `root:${seed}`);
+  assert.equal(c.get(hops[5]).size, 5);
+
+  const C = acc('c');
+  const D = acc('d');
+  const entries = [A, C, D].map((a) => ({ account_id_hex: a, track: 'user', tier: 'bronze', score: 2 }));
+  const signals = new Map([A, C, D].map((a) => [a, { tx_sent: 5, active_days: 5 }]));
+  const funding = new Map([
+    [A, { account_id_hex: A, first_funder: B, first_funder_is_faucet: false, pass_through_bps: 9960, first_funded_at: '2026-11-01T00:00:00Z' }],
+    [C, { account_id_hex: C, first_funder: FAUCET, first_funder_is_faucet: true, pass_through_bps: 9960, first_funded_at: '2026-11-01T00:00:00Z' }],
+    [D, { account_id_hex: D, first_funder: FAUCET, first_funder_is_faucet: true, pass_through_bps: 0, first_funded_at: '2026-12-09T00:00:00Z' }],
+  ]);
+  const res = evaluateEligibility({ entries, signals, funding, registered: new Set([A, C, D]), discordOf: new Map(), asOf: '2026-12-10T00:00:00Z' });
+  const by = Object.fromEntries(res.map((r) => [r.account_id_hex, r]));
+  assert.deepEqual(by[A].reasons, ['relay_account']);
+  assert.equal(by[A].status, 'ineligible');
+  assert.equal(by[C].status, 'eligible', 'faucet-funded accounts may spend what they got');
+  assert.deepEqual(by[D].reasons, ['account_too_new']);
+});
