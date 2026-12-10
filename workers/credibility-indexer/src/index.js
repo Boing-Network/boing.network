@@ -92,13 +92,14 @@ async function refreshAccount(env, ctx, row) {
   const f = computeFunding(acct, hist.txs);
   stmts.push(env.DB.prepare(
     `INSERT INTO passport_funding (account_id_hex, first_funder, first_funded_at, first_funder_is_faucet, faucet_drips_in, non_faucet_in,
-       sweep_to, sweep_bps, sent_out_base, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       sweep_to, sweep_bps, sent_out_base, received_in_base, pass_through_bps, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(account_id_hex) DO UPDATE SET first_funder=excluded.first_funder, first_funded_at=excluded.first_funded_at,
        first_funder_is_faucet=excluded.first_funder_is_faucet, faucet_drips_in=excluded.faucet_drips_in, non_faucet_in=excluded.non_faucet_in,
-       sweep_to=excluded.sweep_to, sweep_bps=excluded.sweep_bps, sent_out_base=excluded.sent_out_base, updated_at=excluded.updated_at`,
+       sweep_to=excluded.sweep_to, sweep_bps=excluded.sweep_bps, sent_out_base=excluded.sent_out_base,
+       received_in_base=excluded.received_in_base, pass_through_bps=excluded.pass_through_bps, updated_at=excluded.updated_at`,
   ).bind(acct, hist.complete ? f.first_funder : null, hist.complete ? f.first_funded_at : null, hist.complete && f.first_funder_is_faucet ? 1 : 0,
-    f.faucet_drips_in, f.non_faucet_in, f.sweep_to, f.sweep_bps, f.sent_out_base, ctx.nowIso));
+    f.faucet_drips_in, f.non_faucet_in, f.sweep_to, f.sweep_bps, f.sent_out_base, f.received_in_base, f.pass_through_bps, ctx.nowIso));
   // Badges are permanent once earned (first earned_at wins).
   for (const b of badges) {
     stmts.push(env.DB.prepare(
