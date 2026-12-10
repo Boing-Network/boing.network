@@ -7,12 +7,14 @@
  *
  * Runs the automatic checks from the rules file. An application that fails any of them is not stored and the
  * reasons are returned so the builder can fix them. One that passes is stored as in_review for a person to
- * decide; review flags are stored with it but never returned.
+ * decide; review flags are stored with it but never returned. A private Discord alert is sent when configured
+ * (_lib/grantsAlert.js).
  */
 import { GRANTS_RULES, validateApplication, evaluateGrantChecks } from '../portal/_lib/grants.js';
 import { verifyAccountOwnership } from '../portal/_lib/ownership.js';
 import { checkRateLimit, clientIp, rateLimitedResponse } from '../portal/_lib/rateLimit.js';
 import { DEFAULT_RPC_URL, rpcCall } from '../portal/_lib/passportVerify.js';
+import { grantAlertMessage, sendGrantAlert } from '../portal/_lib/grantsAlert.js';
 
 export async function onRequestPost(context) {
   const { env, request } = context;
@@ -139,9 +141,15 @@ export async function onRequestPost(context) {
       )
       .run();
 
+    const id = res?.meta?.last_row_id ?? null;
+    const site = env.PUBLIC_SITE_URL || new URL(request.url).origin;
+    const alert = sendGrantAlert(env, grantAlertMessage({ id, app, flags: checks.flags, site }));
+    if (typeof context.waitUntil === 'function') context.waitUntil(alert);
+    else await alert;
+
     return Response.json({
       ok: true,
-      id: res?.meta?.last_row_id ?? null,
+      id,
       status: 'in_review',
       message: `Application received. It passed the automatic checks and is waiting for review (usually within ${GRANTS_RULES.review.response_days} days).`,
     });

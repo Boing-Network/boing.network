@@ -24,49 +24,49 @@ function setup() {
   return file;
 }
 
-function cli(file, ...args) {
+async function cli(file, ...args) {
   const lines = [];
-  run([...args, '--db', file], (s) => lines.push(s));
+  await run([...args, '--db', file], (s) => lines.push(s));
   return lines.join('\n');
 }
 
-test('review → approve → milestones → pay → complete', () => {
+test('review → approve → milestones → pay → complete', async () => {
   const f = setup();
-  assert.match(cli(f, 'list', '--status', 'in_review'), /Loot.*payout_differs/);
+  assert.match(await cli(f, 'list', '--status', 'in_review'), /Loot.*payout_differs/);
 
-  assert.throws(() => cli(f, 'decide', '--id', '1', '--status', 'approved', '--amount', '30000'), /tier maximum/);
-  const out = cli(f, 'decide', '--id', '1', '--status', 'approved', '--amount', '20000');
+  await assert.rejects(() => cli(f, 'decide', '--id', '1', '--status', 'approved', '--amount', '30000'), /tier maximum/);
+  const out = await cli(f, 'decide', '--id', '1', '--status', 'approved', '--amount', '20000');
   assert.match(out, /testnet: 2000 BOING[\s\S]*mainnet: 6000 BOING[\s\S]*usage: 12000 BOING/);
-  assert.throws(() => cli(f, 'decide', '--id', '1', '--status', 'declined'), /not in_review/);
+  await assert.rejects(() => cli(f, 'decide', '--id', '1', '--status', 'declined'), /not in review/);
 
-  const plan = JSON.parse(cli(f, 'pay-plan', '--id', '1', '--milestone', 'testnet'));
+  const plan = JSON.parse(await cli(f, 'pay-plan', '--id', '1', '--milestone', 'testnet'));
   assert.equal(plan.beneficiary, acc('a'));
   assert.equal(plan.amount, boingToBase('2000').toString());
   assert.equal(plan.period_count, 6);
-  assert.throws(() => cli(f, 'pay-plan', '--id', '1', '--milestone', 'mainnet'), /pending/);
+  await assert.rejects(() => cli(f, 'pay-plan', '--id', '1', '--milestone', 'mainnet'), /pending/);
 
-  cli(f, 'paid', '--id', '1', '--milestone', 'testnet', '--tx', '0x' + 'e'.repeat(64), '--schedule', '7');
-  cli(f, 'milestone', '--id', '1', '--milestone', 'mainnet', '--approve', '--evidence', 'deployed');
-  cli(f, 'paid', '--id', '1', '--milestone', 'mainnet', '--tx', '0x' + 'f'.repeat(64), '--schedule', '8');
-  const done = cli(f, 'milestone', '--id', '1', '--milestone', 'usage', '--cancel', '--note', 'no users');
+  await cli(f, 'paid', '--id', '1', '--milestone', 'testnet', '--tx', '0x' + 'e'.repeat(64), '--schedule', '7');
+  await cli(f, 'milestone', '--id', '1', '--milestone', 'mainnet', '--approve', '--evidence', 'deployed');
+  await cli(f, 'paid', '--id', '1', '--milestone', 'mainnet', '--tx', '0x' + 'f'.repeat(64), '--schedule', '8');
+  const done = await cli(f, 'milestone', '--id', '1', '--milestone', 'usage', '--cancel', '--note', 'no users');
   assert.match(done, /application completed/);
 
-  const s = JSON.parse(cli(f, 'summary'));
+  const s = JSON.parse(await cli(f, 'summary'));
   assert.equal(s.paid_boing, '8000');
   assert.equal(s.committed_boing, '8000');
   assert.equal(s.applications.completed, 1);
 });
 
-test('per-applicant cap and decline', () => {
+test('per-applicant cap and decline', async () => {
   const f = setup();
-  cli(f, 'decide', '--id', '2', '--status', 'approved', '--amount', '250000');
-  cli(f, 'decide', '--id', '3', '--status', 'approved', '--amount', '250000');
+  await cli(f, 'decide', '--id', '2', '--status', 'approved', '--amount', '250000');
+  await cli(f, 'decide', '--id', '3', '--status', 'approved', '--amount', '250000');
   const f2 = setup();
-  cli(f2, 'decide', '--id', '2', '--status', 'approved', '--amount', '250000');
+  await cli(f2, 'decide', '--id', '2', '--status', 'approved', '--amount', '250000');
   // 250k + 250k = 500k is exactly the cap; one more BOING would not be allowed.
   const db = new DatabaseSync(f2);
   db.prepare("UPDATE grant_applications SET approved_base = ? WHERE id = 2").run((boingToBase('250000') + 1n).toString());
   db.close();
-  assert.throws(() => cli(f2, 'decide', '--id', '3', '--status', 'approved', '--amount', '250000'), /cap/);
-  assert.match(cli(f2, 'decide', '--id', '3', '--status', 'declined', '--note', 'dup'), /declined/);
+  await assert.rejects(() => cli(f2, 'decide', '--id', '3', '--status', 'approved', '--amount', '250000'), /cap/);
+  assert.match(await cli(f2, 'decide', '--id', '3', '--status', 'declined', '--note', 'dup'), /declined/);
 });

@@ -347,3 +347,11 @@ CREATE TABLE IF NOT EXISTS grant_milestones (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (application_id, milestone_id)
 );
+
+-- Sessions for the private Builder Grants admin page (/build/grants/admin). Token stored only as its SHA-256.
+CREATE TABLE IF NOT EXISTS grant_admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  account_id_hex TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);

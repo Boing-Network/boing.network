@@ -12,7 +12,8 @@ approved, and payouts start after the mainnet beta launches.
 | Submit | `POST /api/grants/apply` (tested against SQLite and a fake RPC in `website/scripts/grants-api.test.mjs`) |
 | Lookup | `GET /api/grants/applications` (funded list), `?account_id_hex=0x…` (one applicant) |
 | Storage | `grant_applications`, `grant_milestones` (`website/migrations/2026-12-10-builder-grants.sql`) |
-| Review and payout bookkeeping | `scripts/builder-grants.mjs` (tested in `scripts/builder-grants.test.mjs`) |
+| Review and payout bookkeeping | Private page `/build/grants/admin` (API under `/api/grants/admin/*`) or `scripts/builder-grants.mjs`; both use `website/functions/api/portal/_lib/grantsAdmin.js` |
+| New-application alert | `website/functions/api/portal/_lib/grantsAlert.js` (Discord) |
 | Claiming | boing.finance/vesting over native vesting ([BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)) |
 
 ## The deal
@@ -50,12 +51,38 @@ applicant, funded by another applicant, payout account differs from the applican
 another application (normal for templates, so check the app), Large tier, or funding not indexed yet. Rate limit: 10
 submissions per IP per hour.
 
-## Reviewing and paying
+## Alerts
 
-Run on the server that holds the site database (Node 22.5+). Apply the migration once:
+Each application that passes the checks posts a private Discord message (project, amount, repo, review flags and a
+link to the admin page; never the contact details or the plan, and it never pings anyone). Set one of these in the
+site environment:
+
+| Variable | Meaning |
+|---|---|
+| `GRANTS_ALERT_WEBHOOK_URL` | Webhook of a private channel (Channel settings > Integrations > Webhooks). Secret. |
+| `GRANTS_ALERT_CHANNEL_ID` + `DISCORD_BOT_TOKEN` | Boing Bot posts to that channel instead. The bot needs View Channel and Send Messages there. |
+
+With neither set, no alert is sent and applications are still saved.
+
+## Admin page
+
+`/build/grants/admin` (not indexed) lists applications with their flags, shows the full plan and contact, and has
+buttons to approve (with the amount), decline, approve or cancel milestones, show the `VestingCreate` parameters, and
+record a payment. It calls the same code as the script below.
+
+Only accounts in `GRANTS_ADMIN_ACCOUNTS` (comma separated `0x…` accounts, site environment) can sign in, with their
+portal password or a signed Authorize message (action `grant_admin`). A sign-in lasts 12 hours; the token is kept in
+the browser tab only and stored on the server as a SHA-256 hash (`grant_admin_sessions`, migration
+`website/migrations/2026-12-11-builder-grants-admin.sql`). Removing an account from the variable ends its access at
+once. Sign-in is rate limited to 10 tries per IP per 15 minutes.
+
+## Reviewing and paying from the command line
+
+Run on the server that holds the site database (Node 22.5+). Apply the migrations once:
 
 ```bash
 sqlite3 /path/to/site.sqlite < website/migrations/2026-12-10-builder-grants.sql
+sqlite3 /path/to/site.sqlite < website/migrations/2026-12-11-builder-grants-admin.sql
 ```
 
 ```bash
