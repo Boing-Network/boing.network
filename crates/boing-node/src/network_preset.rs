@@ -221,7 +221,7 @@ pub fn block_sigs_from(history: Option<&ExecutionHistory>) -> u64 {
 /// (see `docs/CONSENSUS-V2-TESTNET-ACTIVATION.md`). `None` = legacy consensus. Every testnet node
 /// must run a release with the same value before the chain reaches it; `BOING_CONSENSUS_V2_FROM`
 /// overrides it per node.
-pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = None;
+pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = Some(210_000);
 
 pub fn consensus_v2_from(history: Option<&ExecutionHistory>) -> Result<Option<u64>, String> {
     let from = match std::env::var("BOING_CONSENSUS_V2_FROM") {
