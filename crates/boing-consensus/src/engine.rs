@@ -814,6 +814,26 @@ mod tests {
         );
     }
 
+    /// Testnet shape (one anchor plus one open validator), as consensus v2 sees it: only the
+    /// anchor's signature counts toward a certificate, so the open validator can never certify a
+    /// block alone, and from view 1 the leader is the anchor (an offline open leader costs one view).
+    #[test]
+    fn v2_membership_counts_only_the_anchor_in_testnet_shape() {
+        use crate::bft::BftMembership;
+        let anchor = AccountId::from_bytes([1u8; 32]);
+        let open = AccountId::from_bytes([2u8; 32]);
+        let mut engine = ConsensusEngine::new(vec![anchor, open]);
+        engine.set_anchors(vec![anchor]);
+        let m = engine.v2_membership();
+        assert!(m.is_validator(&open));
+        assert!(m.counts(&anchor));
+        assert!(!m.counts(&open));
+        assert_eq!(m.quorum(), 1);
+        for h in 0..4u64 {
+            assert_eq!(m.leader(h, 1), anchor);
+        }
+    }
+
     #[test]
     fn open_votes_alone_never_commit_in_anchor_mode() {
         let anchors = vec![
