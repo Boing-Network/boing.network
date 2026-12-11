@@ -13,7 +13,7 @@
 
 **Do not invent history.** Where evidence is thin, rows say **uncertain** or **approximate**. Prefer heights + release tags over month guesses.
 
-Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + product whitepaper), [BOING-NETWORK-ESSENTIALS.md](BOING-NETWORK-ESSENTIALS.md) (plain overview), [BOING-NETWORK-TECHNICAL-ESSENTIALS.md](BOING-NETWORK-TECHNICAL-ESSENTIALS.md) (technical companion), [BUILD-ROADMAP.md](BUILD-ROADMAP.md) (plan), [NEXT-STEPS-FUTURE-WORK.md](NEXT-STEPS-FUTURE-WORK.md) (backlog).
+Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md) (every feature in one place), [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + product whitepaper), [BOING-NETWORK-ESSENTIALS.md](BOING-NETWORK-ESSENTIALS.md) (plain overview), [BOING-NETWORK-TECHNICAL-ESSENTIALS.md](BOING-NETWORK-TECHNICAL-ESSENTIALS.md) (technical companion), [BUILD-ROADMAP.md](BUILD-ROADMAP.md) (plan), [NEXT-STEPS-FUTURE-WORK.md](NEXT-STEPS-FUTURE-WORK.md) (backlog).
 
 ---
 
@@ -27,7 +27,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Chain | **6913** / Boing Testnet |
 | Tip (probe) | **174963** |
 | Validators | 1 active anchor (open mode, quorum 1); open registration live (100 BOING bond), 6 registered open validators all jailed at probe |
-| Consensus | `single_round_quorum_commit` (consensus v2 not scheduled) |
+| Consensus | `single_round_quorum_commit` at probe; consensus v2 scheduled for block **210,000** in `testnet-v0.1.31` |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since **2026-12-06**; Fly `/ip4/169.155.48.188/tcp/4001` retired **2026-12-04**) |
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
@@ -38,7 +38,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 
 ### Activation heights (testnet 6913)
 
-| Height | Feature | Status at tip 174963 |
+| Height | Feature | Status (2026-12-11) |
 |-------:|---------|--------------------|
 | 400 | Open validator set (ops env) | testnet live when set |
 | 640 | `.boing` name registry (ops env) | testnet live when set |
@@ -52,6 +52,8 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | **1500** | Storage-tree v2 + account-tree v3 + VM hardening | **crossed** (2026-10-30; tags `testnet-v0.1.20` / `0.1.21`) |
 | **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **crossed** |
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
+| **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
+| **210,000** | Consensus v2 (locked two-phase BFT, commit certificates) | scheduled (`testnet-v0.1.31`, required) |
 | unset / never | Blake3 opcode `0x20` + fungible v3; governance consensus txs 37–39; BLS committee flip | **gated off** until env height set |
 
 ---
