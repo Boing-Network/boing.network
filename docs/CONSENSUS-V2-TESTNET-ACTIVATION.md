@@ -1,6 +1,6 @@
 # Consensus v2 on the public testnet: activation runbook
 
-**Status:** scheduled. Mainnet (6914) and new chains run consensus v2 from genesis. The public testnet (6913) switches at block **210,000** (`BOING_TESTNET_CONSENSUS_V2_FROM` in `crates/boing-node/src/network_preset.rs`), pinned in the release after `testnet-v0.1.30`. Every testnet node must run that release before the chain reaches 210,000. Reason: on 2026-12-11 a restarting bootnode took an open validator's block at 194,629 through legacy catch-up sync, which carries no proof that the anchor approved it; from v2 a synced block needs a commit certificate signed by the anchor.
+**Status:** scheduled. Mainnet (6914) and new chains run consensus v2 from genesis. The public testnet (6913) switches at block **210,000** (`BOING_TESTNET_CONSENSUS_V2_FROM` in `crates/boing-node/src/network_preset.rs`), pinned in `testnet-v0.1.31` (2026-12-11). Every testnet node must run that release before the chain reaches 210,000. Reason: on 2026-12-11 a restarting bootnode took an open validator's block at 194,629 through legacy catch-up sync, which carries no proof that the anchor approved it; from v2 a synced block needs a commit certificate signed by the anchor.
 
 ## What changes at the activation height `H`
 

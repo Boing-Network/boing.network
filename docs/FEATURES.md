@@ -32,7 +32,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.30` (**2026-12-10**; security fixes, same consensus rules; v0.1.28 or newer is **required** before block **177,700**: native vesting activates) |
+| Latest node tag | `testnet-v0.1.31` (**2026-12-11**; **required** before block **210,000**: consensus v2 activates) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
@@ -214,6 +214,7 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 | 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
 | 2026-12-07 | `testnet-v0.1.26` | Pipelined catch-up sync (`BOING_SYNC_PIPELINE_MAX`, default 32); `boing_faucetValidatorGrant` RPC; same consensus rules |
 | 2026-12-07 | `testnet-v0.1.27` | Fast multi-threaded startup load with progress lines; one node process per data dir (`LOCK`); refuses to start on inconsistent saved data; same consensus rules |
+| 2026-12-11 | `testnet-v0.1.31` | **Consensus change:** consensus v2 (locked two-phase BFT with commit certificates, anchor-only quorum) activates at block **210,000** (`BOING_TESTNET_CONSENSUS_V2_FROM`); synced blocks need a certificate signed by the anchor. Required upgrade |
 | 2026-12-10 | `testnet-v0.1.30` | Security fixes (GHSA-rvrw-jpg8-jgx7, GHSA-95j2-c2vw-3m83, GHSA-6fpx-vjfx-7h9j, GHSA-5rjf-qg28-h7rf): bounded BFT future-message buffer (validators only, 64 MiB cap), mempool byte limits and access-list cap, historical receipts loaded once per block, gateway oversize-memo key covers all params; same consensus rules, recommended upgrade |
 | 2026-12-08 | `testnet-v0.1.29` | Security fixes (GHSA-hv5c-q788-hxqp, GHSA-xhjc-wwj3-r63g, GHSA-73r8-xw46-r75r, GHSA-mpxf-5383-2j7r): cheaper DEX discovery, declared gas limits must cover fixed gas and blocks are capped under the gossip frame, treasury-only v2 pool factory; same consensus rules, recommended upgrade |
 | 2026-12-07 | `testnet-v0.1.28` | **Consensus change:** native vesting activates at block **177,700** (`BOING_TESTNET_VESTING_FROM`). Required upgrade |

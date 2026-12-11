@@ -47,7 +47,7 @@ export const isTestnetLive =
  * Current public testnet node release tag (Windows / Linux / macOS zips on GitHub Releases).
  * Keep in sync with `/api/networks` meta.boing_testnet_download_tag and TESTNET-VALIDATOR-GUIDE.md.
  */
-export const TESTNET_NODE_RELEASE = 'testnet-v0.1.30' as const;
+export const TESTNET_NODE_RELEASE = 'testnet-v0.1.31' as const;
 
 /** Recommended Boing Express (wallet) version; matches live `client_hints.recommended_wallet_version` (2026-12-06). */
 export const RECOMMENDED_WALLET_VERSION = '0.1.27' as const;
