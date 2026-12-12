@@ -682,3 +682,175 @@ fn simulator_two_byzantine_of_seven() {
         assert!(s.check_agreement().is_some(), "seed {seed}: no decision");
     }
 }
+
+/// Public-testnet open-validator shape: one counting anchor, one non-counting open validator,
+/// quorum one.
+struct AnchorOpen {
+    anchor: AccountId,
+    open: AccountId,
+}
+
+impl BftMembership for AnchorOpen {
+    fn is_validator(&self, a: &AccountId) -> bool {
+        *a == self.anchor || *a == self.open
+    }
+    fn counts(&self, a: &AccountId) -> bool {
+        *a == self.anchor
+    }
+    fn quorum(&self) -> usize {
+        1
+    }
+    fn join_threshold(&self) -> usize {
+        1
+    }
+    fn leader(&self, _: u64, _: u64) -> AccountId {
+        self.anchor
+    }
+}
+
+/// GHSA-87m2-hvcj-chg3: an unsigned non-counting timeout entry carrying an unsigned prepare
+/// certificate must not verify, so it can never become a receiver's lock.
+#[test]
+fn timeout_cert_rejects_unverified_non_counting_entry() {
+    let (anchor, open) = (key(0), key(1));
+    let m = AnchorOpen {
+        anchor: id(&anchor),
+        open: id(&open),
+    };
+    let fake_hash = Hash([0xee; 32]);
+    let fake_qc = QuorumCert {
+        chain_id: CHAIN,
+        height: HEIGHT,
+        view: 99,
+        phase: VotePhase::Prepare,
+        block_hash: fake_hash,
+        signatures: vec![],
+    };
+    let forged = TimeoutV2 {
+        chain_id: CHAIN,
+        height: HEIGHT,
+        view: 0,
+        high_qc: Some(fake_qc.clone()),
+        validator: AccountId([0xfa; 32]),
+        signature: boing_primitives::Signature([0; 64]),
+    };
+    let tc = TimeoutCert {
+        chain_id: CHAIN,
+        height: HEIGHT,
+        view: 0,
+        timeouts: vec![TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor), forged],
+    };
+    assert!(tc.verify(1, |a| m.counts(a)).is_err());
+    let mut n = Bft::new(CHAIN, HEIGHT, None);
+    assert!(matches!(
+        n.on_timeout_cert(&m, tc),
+        Err(BftReject::Invalid(_))
+    ));
+    assert!(n.high_qc().is_none());
+
+    // A validly signed non-counting entry with an unsigned certificate is rejected too.
+    let signed_bad_qc = TimeoutV2::sign(CHAIN, HEIGHT, 0, Some(fake_qc), &open);
+    let tc = TimeoutCert {
+        chain_id: CHAIN,
+        height: HEIGHT,
+        view: 0,
+        timeouts: vec![
+            TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor),
+            signed_bad_qc,
+        ],
+    };
+    assert!(tc.verify(1, |a| m.counts(a)).is_err());
+
+    // A validly signed non-counting entry with no lock is still accepted (and not counted).
+    let tc = TimeoutCert {
+        chain_id: CHAIN,
+        height: HEIGHT,
+        view: 0,
+        timeouts: vec![
+            TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor),
+            TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &open),
+        ],
+    };
+    assert!(tc.verify(1, |a| m.counts(a)).is_ok());
+    assert!(tc.verify(2, |a| m.counts(a)).is_err());
+}
+
+/// GHSA-h6fm-c9fh-gxm5: future-view spam from a non-counting validator must not stop the anchor's
+/// real-view vote from forming a certificate.
+#[test]
+fn future_view_vote_spam_cannot_block_counting_votes() {
+    let (anchor, open) = (key(0), key(1));
+    let m = AnchorOpen {
+        anchor: id(&anchor),
+        open: id(&open),
+    };
+    let mut n = Bft::new(CHAIN, HEIGHT, Some(anchor.clone()));
+    let mut far = 0;
+    for i in 0..4096u64 {
+        let v = VoteV2::sign(
+            CHAIN,
+            HEIGHT,
+            i + 1,
+            VotePhase::Prepare,
+            Hash([(i as u8).wrapping_add(1); 32]),
+            &open,
+        );
+        if matches!(n.on_vote(&m, v), Err(BftReject::FarFutureView { .. })) {
+            far += 1;
+        }
+    }
+    assert_eq!(far, 4096 - MAX_VIEW_AHEAD as usize);
+    let h = Hash([0xa5; 32]);
+    n.on_vote(
+        &m,
+        VoteV2::sign(CHAIN, HEIGHT, 0, VotePhase::Prepare, h, &anchor),
+    )
+    .unwrap();
+    assert_eq!(n.high_qc().map(|q| q.block_hash), Some(h));
+}
+
+/// Bucket cap: even when non-counting votes fill every bucket in the view window, a counting vote
+/// is still admitted.
+#[test]
+fn vote_bucket_cap_never_drops_counting_votes() {
+    let (anchor, open) = (key(0), key(1));
+    let m = AnchorOpen {
+        anchor: id(&anchor),
+        open: id(&open),
+    };
+    let mut n = Bft::new(CHAIN, HEIGHT, None);
+    // Fill the buckets directly (the view window alone keeps one signer far below the cap).
+    for i in 0..MAX_VOTE_BUCKETS as u64 {
+        let mut hb = [0u8; 32];
+        hb[..8].copy_from_slice(&i.to_le_bytes());
+        n.votes
+            .entry((1, VotePhase::Prepare, Hash(hb)))
+            .or_default();
+    }
+    let h = Hash([0xa5; 32]);
+    n.on_vote(
+        &m,
+        VoteV2::sign(CHAIN, HEIGHT, 0, VotePhase::Prepare, h, &anchor),
+    )
+    .unwrap();
+    assert_eq!(n.high_qc().map(|q| q.block_hash), Some(h));
+}
+
+/// Far-future timeouts are dropped; timeouts within the window still let a node join a view.
+#[test]
+fn far_future_timeouts_are_dropped() {
+    let (anchor, open) = (key(0), key(1));
+    let m = AnchorOpen {
+        anchor: id(&anchor),
+        open: id(&open),
+    };
+    let mut n = Bft::new(CHAIN, HEIGHT, None);
+    let t = TimeoutV2::sign(CHAIN, HEIGHT, MAX_VIEW_AHEAD + 1, None, &open);
+    assert!(matches!(
+        n.on_timeout(&m, t),
+        Err(BftReject::FarFutureView { .. })
+    ));
+    let t = TimeoutV2::sign(CHAIN, HEIGHT, MAX_VIEW_AHEAD, None, &anchor);
+    n.on_timeout(&m, t).unwrap();
+    assert!(n.view() > 0);
+}

@@ -311,7 +311,8 @@ pub struct TimeoutCert {
 }
 
 impl TimeoutCert {
-    /// Verify every timeout and its reported lock, and that counted signers reach `quorum`.
+    /// Verify every timeout and its reported lock (non-counting entries included), and that
+    /// counted signers reach `quorum`.
     pub fn verify(
         &self,
         quorum: usize,
@@ -329,12 +330,15 @@ impl TimeoutCert {
             if !seen.insert(t.validator) {
                 return Err(ConsensusV2Error::DuplicateSigner);
             }
-            if !counts(&t.validator) {
-                continue;
-            }
+            // Every entry is verified, counted or not (GHSA-87m2-hvcj-chg3): `max_qc` reads the
+            // reported lock of every entry, so an unverified non-counting entry could install an
+            // unsigned prepare certificate as a receiver's lock.
             t.verify()?;
             if let Some(q) = &t.high_qc {
                 q.verify(quorum, &counts)?;
+            }
+            if !counts(&t.validator) {
+                continue;
             }
             counted += 1;
         }
@@ -349,6 +353,7 @@ impl TimeoutCert {
 
     /// Highest-view prepare certificate reported in the certificate (ties: any; two certificates
     /// for one `(height, view)` always name the same block when quorums intersect honestly).
+    /// Only meaningful after [`TimeoutCert::verify`], which checks every reported certificate.
     pub fn max_qc(&self) -> Option<&QuorumCert> {
         self.timeouts
             .iter()
