@@ -2857,6 +2857,21 @@ impl Vm {
         let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(block_timestamp);
         // Ballots count with the voter's bonded stake now (not at vote time), and cast stake must
         // be at least a third of all bonded stake, so one small staker can't pass a proposal alone.
+        // Everyone gets the minimum voting period before votes close (cheap check first).
+        if !state
+            .governance()
+            .engine()
+            .voting_period_elapsed(
+                proposal_id,
+                now,
+                boing_governance::CONSENSUS_MIN_VOTING_PERIOD,
+            )
+            .map_err(|e| VmError::MediaBlob(e.to_string()))?
+        {
+            return Err(VmError::MediaBlob(
+                boing_governance::GovernanceError::VotingPeriodOpen.to_string(),
+            ));
+        }
         let total_stake = state.compute_native_aggregates().total_stake;
         let stake_by_voter: std::collections::HashMap<String, u128> = state
             .governance()
@@ -7272,7 +7287,8 @@ mod governance_consensus_tx_tests {
             &mut state,
             VmExecutionContext {
                 block_height: 3,
-                block_timestamp: 12,
+                // After the minimum voting period.
+                block_timestamp: 10 + boing_governance::CONSENSUS_MIN_VOTING_PERIOD.as_secs(),
                 ..Default::default()
             },
         )
@@ -7285,8 +7301,9 @@ mod governance_consensus_tx_tests {
         assert_ne!(root1, state.state_root());
     }
 
-    /// A small staker alone can't move a proposal to cooling: cast stake must be at least a third
-    /// of all bonded stake. Once the big staker votes too, it advances.
+    /// Cooling waits for the minimum voting period, and a small staker alone can't move a proposal
+    /// to cooling: cast stake must be at least a third of all bonded stake. Once the big staker
+    /// votes too, it advances.
     #[test]
     fn governance_cooling_needs_turnout() {
         let mut vm = Vm::new();
@@ -7298,7 +7315,8 @@ mod governance_consensus_tx_tests {
         funded(&mut state, big, 90);
         let ctx = |h: u64| VmExecutionContext {
             block_height: h,
-            block_timestamp: 10 + h,
+            // Blocks two days apart: the voting period (3 days) has passed by height 3.
+            block_timestamp: 10 + h * 2 * 86_400,
             ..Default::default()
         };
         let r = vm
@@ -7329,6 +7347,19 @@ mod governance_consensus_tx_tests {
             ctx(2),
         )
         .unwrap();
+        // Two days after the proposal: votes are still open, so cooling can't start.
+        let err = vm
+            .execute_with_context(
+                &tx(
+                    small,
+                    2,
+                    TransactionPayload::GovernanceAdvanceCooling { proposal_id: id },
+                ),
+                &mut state,
+                ctx(2),
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("voting period"), "{err}");
         let err = vm
             .execute_with_context(
                 &tx(
