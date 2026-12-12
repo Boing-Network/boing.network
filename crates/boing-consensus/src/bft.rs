@@ -396,7 +396,7 @@ impl Bft {
             }
         }
         // The block must be the highest certified block the leader can prove, when there is one.
-        if let Some(qc) = proposal_evidence(p) {
+        if let Some(qc) = proposal_evidence(m, p) {
             if qc.block_hash != p.block.hash() {
                 return Err(BftReject::MustRepropose);
             }
@@ -437,7 +437,7 @@ impl Bft {
             p.clone(),
         ))));
 
-        let evidence = proposal_evidence(&p).cloned();
+        let evidence = proposal_evidence(m, &p).cloned();
         let safe = match &self.safety.high_qc {
             None => true,
             Some(lock) => {
@@ -688,7 +688,7 @@ impl Bft {
         if view < self.safety.view {
             return Vec::new();
         }
-        if let Some(q) = tc.max_qc().cloned() {
+        if let Some(q) = tc.max_qc(|a| m.counts(a)).cloned() {
             self.raise_lock(q);
         }
         self.enter_view(view + 1, Some(tc.clone()));
@@ -845,8 +845,8 @@ impl Bft {
 }
 
 /// Highest prepare certificate a proposal proves (its timeout certificate's or its own).
-fn proposal_evidence(p: &ProposalV2) -> Option<&QuorumCert> {
-    let from_tc = p.justify.as_ref().and_then(|tc| tc.max_qc());
+fn proposal_evidence<'a, M: BftMembership>(m: &M, p: &'a ProposalV2) -> Option<&'a QuorumCert> {
+    let from_tc = p.justify.as_ref().and_then(|tc| tc.max_qc(|a| m.counts(a)));
     match (from_tc, p.high_qc.as_ref()) {
         (Some(a), Some(b)) => Some(if b.view > a.view { b } else { a }),
         (a, b) => a.or(b),
