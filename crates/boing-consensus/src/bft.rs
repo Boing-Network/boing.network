@@ -105,6 +105,8 @@ pub enum BftReject {
     MustRepropose,
     #[error("duplicate message")]
     Duplicate,
+    #[error("view {got} too far ahead of {current}")]
+    FarFutureView { got: u64, current: u64 },
 }
 
 /// What a validator must never forget across restarts for its current height (persist before
@@ -127,10 +129,18 @@ const MAX_FUTURE_MSGS: usize = 4096;
 /// Cap on the encoded bytes of buffered next-height messages (GHSA-rvrw-jpg8-jgx7): the count cap
 /// alone allowed 4,096 frames of up to 17 MiB each. Room for a few full-size proposals plus votes.
 const MAX_FUTURE_BYTES: u64 = 64 * 1024 * 1024;
-/// Cap on distinct `(view, phase, hash)` vote buckets per height.
+/// Cap on distinct `(view, phase, hash)` vote buckets per height. Applies to signers that do not
+/// count toward quorum only (GHSA-h6fm-c9fh-gxm5): a counting signer's vote is always admitted, so
+/// non-counting spam can never crowd out the votes that form certificates.
 const MAX_VOTE_BUCKETS: usize = 4096;
-/// Cap on tracked `(view, phase, validator)` first votes per height.
+/// Cap on tracked `(view, phase, validator)` first votes per height (non-counting signers only,
+/// as above).
 const MAX_FIRST_VOTES: usize = 65_536;
+/// Votes and timeouts more than this many views ahead of the engine's view are dropped
+/// (GHSA-h6fm-c9fh-gxm5). A node that falls further behind catches up through the timeout
+/// certificate its peers re-send every view-timer tick ([`Bft::on_timeout_cert`] has no window:
+/// a certificate carries a verified quorum).
+pub const MAX_VIEW_AHEAD: u64 = 64;
 
 /// Consensus v2 state for one height.
 pub struct Bft {
@@ -317,6 +327,16 @@ impl Bft {
         }
     }
 
+    fn check_view_window(&self, view: u64) -> Result<(), BftReject> {
+        if view > self.safety.view.saturating_add(MAX_VIEW_AHEAD) {
+            return Err(BftReject::FarFutureView {
+                got: view,
+                current: self.safety.view,
+            });
+        }
+        Ok(())
+    }
+
     fn check_height(&self, chain_id: u64, height: u64) -> Result<(), BftReject> {
         if chain_id != self.chain_id {
             return Err(BftReject::WrongChain);
@@ -490,6 +510,7 @@ impl Bft {
         if !m.is_validator(&v.validator) {
             return Err(BftReject::NotValidator);
         }
+        self.check_view_window(v.view)?;
         let key = (v.view, v.phase, v.block_hash);
         if self
             .votes
@@ -500,7 +521,9 @@ impl Bft {
         }
         v.verify().map_err(|e| BftReject::Invalid(e.to_string()))?;
         let mut out = Vec::new();
-        if self.first_vote.len() >= MAX_FIRST_VOTES
+        let counting = m.counts(&v.validator);
+        if !counting
+            && self.first_vote.len() >= MAX_FIRST_VOTES
             && !self
                 .first_vote
                 .contains_key(&(v.view, v.phase, v.validator))
@@ -521,7 +544,7 @@ impl Bft {
                     .insert((v.view, v.phase, v.validator), v.clone());
             }
         }
-        if !self.votes.contains_key(&key) && self.votes.len() >= MAX_VOTE_BUCKETS {
+        if !counting && !self.votes.contains_key(&key) && self.votes.len() >= MAX_VOTE_BUCKETS {
             return Ok(out);
         }
         let (view, hash) = (v.view, v.block_hash);
@@ -714,6 +737,7 @@ impl Bft {
                 current: self.safety.view,
             });
         }
+        self.check_view_window(t.view)?;
         if self
             .timeouts
             .get(&t.view)
@@ -732,7 +756,10 @@ impl Bft {
             self.raise_lock(q);
         }
         let view = t.view;
-        if self.timeouts.len() >= MAX_VOTE_BUCKETS && !self.timeouts.contains_key(&view) {
+        if !m.counts(&t.validator)
+            && self.timeouts.len() >= MAX_VOTE_BUCKETS
+            && !self.timeouts.contains_key(&view)
+        {
             return Ok(out);
         }
         self.timeouts
