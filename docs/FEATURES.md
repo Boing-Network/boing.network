@@ -13,7 +13,7 @@
 
 **Do not invent history.** Where evidence is thin, rows say **uncertain** or **approximate**. Prefer heights + release tags over month guesses.
 
-Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + product whitepaper), [BOING-NETWORK-ESSENTIALS.md](BOING-NETWORK-ESSENTIALS.md) (plain overview), [BOING-NETWORK-TECHNICAL-ESSENTIALS.md](BOING-NETWORK-TECHNICAL-ESSENTIALS.md) (technical companion), [BUILD-ROADMAP.md](BUILD-ROADMAP.md) (plan), [NEXT-STEPS-FUTURE-WORK.md](NEXT-STEPS-FUTURE-WORK.md) (backlog).
+Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md) (every feature in one place), [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + product whitepaper), [BOING-NETWORK-ESSENTIALS.md](BOING-NETWORK-ESSENTIALS.md) (plain overview), [BOING-NETWORK-TECHNICAL-ESSENTIALS.md](BOING-NETWORK-TECHNICAL-ESSENTIALS.md) (technical companion), [BUILD-ROADMAP.md](BUILD-ROADMAP.md) (plan), [NEXT-STEPS-FUTURE-WORK.md](NEXT-STEPS-FUTURE-WORK.md) (backlog).
 
 ---
 
@@ -27,18 +27,18 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Chain | **6913** / Boing Testnet |
 | Tip (probe) | **174963** |
 | Validators | 1 active anchor (open mode, quorum 1); open registration live (100 BOING bond), 6 registered open validators all jailed at probe |
-| Consensus | `single_round_quorum_commit` (consensus v2 not scheduled) |
+| Consensus | `single_round_quorum_commit` at probe; consensus v2 scheduled for block **210,000** in `testnet-v0.1.31` |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since **2026-12-06**; Fly `/ip4/169.155.48.188/tcp/4001` retired **2026-12-04**) |
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.31` (**2026-12-11**; **required** before block **210,000**: consensus v2 activates) |
+| Latest node tag | `testnet-v0.1.32` (**2026-12-12**; **required** before block **260,000**: up-front VM gas, Blake3 / fungible v3, `blobs_root`) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
 ### Activation heights (testnet 6913)
 
-| Height | Feature | Status at tip 174963 |
+| Height | Feature | Status (2026-12-12) |
 |-------:|---------|--------------------|
 | 400 | Open validator set (ops env) | testnet live when set |
 | 640 | `.boing` name registry (ops env) | testnet live when set |
@@ -52,7 +52,11 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | **1500** | Storage-tree v2 + account-tree v3 + VM hardening | **crossed** (2026-10-30; tags `testnet-v0.1.20` / `0.1.21`) |
 | **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **crossed** |
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
-| unset / never | Blake3 opcode `0x20` + fungible v3; governance consensus txs 37–39; BLS committee flip | **gated off** until env height set |
+| **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
+| **210,000** | Consensus v2 (locked two-phase BFT, commit certificates) | scheduled (`testnet-v0.1.31`, required) |
+| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`, required) |
+| unset | Native multisig; QA v2 (validator-only reviewers, 10-epoch wait); liveness slashing on v2 (5 missed views: 1% + 1,000-block jail; leaders always propose); governance consensus txs 37–39 (33.34% turnout floor, 3-day voting period, gas per account counted); Base bridge | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
+| never (for now) | BLS committee flip (tx 33 refused by nodes, and in execution from 260,000, until an on-chain BLS key registry exists) | **gated off** |
 
 ---
 
@@ -78,7 +82,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Phase 34 Grant/Revoke blob download ACL | code live; private-by-default **uncertain** | SDK `boing-sdk/v0.5.38` **2026-10-25**; [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md); verify ACL activation on RPC | medium |
 | Phase 34.1 download-proof nonce consume | **partial** (process-local single-use cache) | [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md); capability tickets / epoch bind still deferred | high |
 | ReservedRealV1 DAS verify (IPA/KZG/SNARK) | deferred / NotWired | media Phase 33 notes | high |
-| BLS committee flip (tx 32→33 multi-pin) | gated | env unset | high |
+| BLS committee flip (tx 32→33 multi-pin) | gated | env unset; mempool refuses tx 33 until resolver BLS keys are bound on chain ([PENDING-FEATURE-GAPS.md](PENDING-FEATURE-GAPS.md)) | high |
 | Name registry `.boing` | testnet live | H=**640** when ops set env | high |
 | Height-1000 protocol rules | crossed | `testnet-v0.1.16+` | high |
 
@@ -214,6 +218,7 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 | 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
 | 2026-12-07 | `testnet-v0.1.26` | Pipelined catch-up sync (`BOING_SYNC_PIPELINE_MAX`, default 32); `boing_faucetValidatorGrant` RPC; same consensus rules |
 | 2026-12-07 | `testnet-v0.1.27` | Fast multi-threaded startup load with progress lines; one node process per data dir (`LOCK`); refuses to start on inconsistent saved data; same consensus rules |
+| 2026-12-12 | `testnet-v0.1.32` | **Consensus change:** block **260,000** turns on up-front VM gas reservation, Blake3 opcode `0x20` + fungible template v3, the `blobs_root` header field, and refuses tx 33 in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). Also ships gated (no height yet) gap fixes for multisig, QA v2, liveness slashing v2 and governance consensus txs. Required upgrade |
 | 2026-12-11 | `testnet-v0.1.31` | **Consensus change:** consensus v2 (locked two-phase BFT with commit certificates, anchor-only quorum) activates at block **210,000** (`BOING_TESTNET_CONSENSUS_V2_FROM`); synced blocks need a certificate signed by the anchor. Required upgrade |
 | 2026-12-10 | `testnet-v0.1.30` | Security fixes (GHSA-rvrw-jpg8-jgx7, GHSA-95j2-c2vw-3m83, GHSA-6fpx-vjfx-7h9j, GHSA-5rjf-qg28-h7rf): bounded BFT future-message buffer (validators only, 64 MiB cap), mempool byte limits and access-list cap, historical receipts loaded once per block, gateway oversize-memo key covers all params; same consensus rules, recommended upgrade |
 | 2026-12-08 | `testnet-v0.1.29` | Security fixes (GHSA-hv5c-q788-hxqp, GHSA-xhjc-wwj3-r63g, GHSA-73r8-xw46-r75r, GHSA-mpxf-5383-2j7r): cheaper DEX discovery, declared gas limits must cover fixed gas and blocks are capped under the gossip frame, treasury-only v2 pool factory; same consensus rules, recommended upgrade |

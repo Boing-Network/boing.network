@@ -26,16 +26,18 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 | Chain id | **6913** (`0x1b01`) |
 | Public RPC | `https://testnet-rpc.boing.network/` |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (use the DNS form; the old `/ip4/169.155.48.188/tcp/4001` is retired) |
-| Node release | **`testnet-v0.1.31`** (current; **required before block 210,000**, when consensus v2 activates). Always start it with **`--chain-id 6913`** (or `BOING_CHAIN_ID=6913`) |
+| Node release | **`testnet-v0.1.32`** (current; **required before block 260,000**, when the December 2026 upgrade activates). Always start it with **`--chain-id 6913`** (or `BOING_CHAIN_ID=6913`) |
 | Explorer | [boing.observer](https://boing.observer) |
 | Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours (at most 3 claims per IP address per 24 hours) |
 | Ports | **TCP 4001** P2P (open inbound) · **8545** JSON-RPC (keep local) |
 | First sync | With **`testnet-v0.1.26`** or newer: about **20 to 30 minutes** from genesis near the US East bootnode, roughly **1 to 2 hours** on distant or slow links. Older releases take **5 to 24+ hours**. The daily snapshot (section 3, *Fast start from a snapshot*) is faster still: the node loads it in about 2 minutes on Windows and under a minute on Linux |
 
 
-**Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And use `testnet-v0.1.31` (at least `testnet-v0.1.28`). If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
+**Two things that trip people up.** Without `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) a node connects to its peers but **stays at block 0**. And use `testnet-v0.1.32` (older releases cannot follow the chain past block 210,000 or 260,000). If your node stalls or disagrees with the public RPC, check [boing.network/status](https://boing.network/status) and the Discord announcements for the current release.
 
-> **Required upgrade: run `testnet-v0.1.31` before block 210,000.** At block **210,000** (expected around **08:00 UTC on 12 December 2026**; upgrade by 07:00 UTC) consensus v2 activates (commit certificates: a block, including one fetched during sync, counts only with the anchor validator's signature). A node on an older release cannot follow the chain past that height. Stop the node, replace `boing-node` and `boing`, and start it again with the same command and data folder, before the chain reaches that height.
+> **Required upgrade: run `testnet-v0.1.32` before block 260,000.** At block **260,000** (around **24 December 2026** at about 4,000 blocks a day; blocks only come when transactions are pending, so watch [boing.network/status](https://boing.network/status)) the December 2026 upgrade activates: gas is reserved up front before a contract call runs, the Blake3 VM opcode and fungible template v3 turn on, block headers carry a `blobs_root`, and slash-appeal tx 33 is refused ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). A node on an older release cannot follow the chain past that height. Stop the node, replace `boing-node` and `boing`, and start it again with the same command and data folder.
+
+> **Earlier required upgrade: `testnet-v0.1.31` before block 210,000.** At block **210,000** (expected around **08:00 UTC on 12 December 2026**; upgrade by 07:00 UTC) consensus v2 activates (commit certificates: a block, including one fetched during sync, counts only with the anchor validator's signature). A node on an older release cannot follow the chain past that height. Stop the node, replace `boing-node` and `boing`, and start it again with the same command and data folder, before the chain reaches that height.
 
 Testnet BOING has no cash value and the chain may be reset.
 
@@ -69,10 +71,10 @@ A computer that sleeps or loses its connection will miss turns and get jailed (s
 
 ### Option B: release binaries (recommended for servers)
 
-Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.31>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
+Download from the release page: <https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.32>. Each zip holds two programs: `boing-node` (the node) and `boing` (the command-line tool). Rename them after unzipping.
 
 ```bash
-curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.31/release-linux-x86_64.zip
+curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.32/release-linux-x86_64.zip
 unzip release-linux-x86_64.zip
 mv boing-node-linux-x86_64 boing-node
 mv boing-linux-x86_64 boing
@@ -237,7 +239,7 @@ Alert when `/live` fails. Set `RUST_LOG=debug` temporarily when you need more de
 2. Stop the node, replace `boing-node` and `boing`, start it again. Keep the same `--data-dir`; the chain data carries over.
 3. Confirm sync again with `boing_health`.
 
-Current required upgrade: `testnet-v0.1.31` before block **210,000** (consensus v2). See section 1.
+Current required upgrade: `testnet-v0.1.32` before block **260,000** (up-front VM gas, Blake3 / fungible v3, `blobs_root`). See section 1.
 
 ---
 
@@ -324,9 +326,9 @@ boing validator unjail --rpc-url https://testnet-rpc.boing.network/
 | Has peers but height stays at 0 | No chain id set | Start with `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) |
 | Height stays at 0; logs show `ping protocol negotiation timed out` and `block_sync_request_failed` | Your network or ISP is filtering traffic to the bootnode | Run the node on a VPS elsewhere, or through a VPN |
 | Zero peers, height stays at 0 | Bootnode not reachable, or firewall blocks 4001 | Check the `--bootnodes` value exactly (use the `bootnode.boing.network` DNS form); open outbound and inbound TCP 4001 |
-| Stops at block 1188 with "state root mismatch" | Binary older than `testnet-v0.1.19` | Install `testnet-v0.1.31`, then resync |
-| Forks or stalls near block 1600 or 1700 | Binary between v0.1.21 and v0.1.23 | Upgrade to `testnet-v0.1.31` |
-| Stops at or after block 177,700; logs `block_import: Invalid receipts root: expected ..., computed ...` every 2 s | Release older than `testnet-v0.1.28` (native vesting activates at 177,700) | Install `testnet-v0.1.31` and restart. If it still does not advance, move the data folder away and start from the snapshot (section 3) |
+| Stops at block 1188 with "state root mismatch" | Binary older than `testnet-v0.1.19` | Install `testnet-v0.1.32`, then resync |
+| Forks or stalls near block 1600 or 1700 | Binary between v0.1.21 and v0.1.23 | Upgrade to `testnet-v0.1.32` |
+| Stops at or after block 177,700; logs `block_import: Invalid receipts root: expected ..., computed ...` every 2 s | Release older than `testnet-v0.1.28` (native vesting activates at 177,700) | Install `testnet-v0.1.32` and restart. If it still does not advance, move the data folder away and start from the snapshot (section 3) |
 | `Address already in use (os error 98)` | Port 8545 (or 4001) is taken, usually by a second copy of the node (for example the Hub's node and a manual one) | Stop the other copy, or change `--rpc-port` / `--p2p-listen` |
 | `data directory ... is already in use by another boing-node process` | A second node was started on the same `--data-dir` (testnet-v0.1.27+ keeps a `LOCK` file there) | Stop the other copy. A Windows node and a Docker container sharing one bind-mounted Windows folder cannot see each other's lock, so never run both on one folder |
 | `saved data in ... is inconsistent ...` at startup | The saved state does not match the saved chain tip, usually after two nodes wrote to the same folder or a crash | Stop every node process, move the data folder away, and start with an empty folder or from the snapshot (section 3). Keys are not affected |
@@ -344,7 +346,7 @@ boing validator unjail --rpc-url https://testnet-rpc.boing.network/
 | Item | Value |
 |---|---|
 | Network settings | `--chain-id 6913` (or `BOING_CHAIN_ID=6913`) `BOING_VALIDATOR_SET=open` `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` `BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640` |
-| Node release | `testnet-v0.1.31` · Hub 0.1.33 or newer |
+| Node release | `testnet-v0.1.32` · Hub 0.1.33 or newer |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` |
 | Health | `boing_health` on `http://127.0.0.1:8545` · `GET /live` |
 | Validator bond | 100 BOING plus a small fee · epoch every 100 blocks · jail above 10% missed · 500-block cooldown |
