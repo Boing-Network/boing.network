@@ -191,7 +191,7 @@ fn only_current_validators_review_in_the_v2_pool() {
     {
         *purpose_category = "meme".into();
     }
-    let mut block = |h: u64, st: &mut StateStore, tx: Transaction| {
+    let block = |h: u64, st: &mut StateStore, tx: Transaction| {
         e.execute_block(h, 0, &[tx], st, PROPOSER)
             .expect("block")
             .1
@@ -215,4 +215,90 @@ fn only_current_validators_review_in_the_v2_pool() {
         assert!(r.success, "{r:?}");
     }
     assert!(st.qa_pending(&d.id()).is_none(), "three validators decided");
+}
+
+/// An open (non-anchor) validator reviews from its owner account, which registered it and holds
+/// its bond; the consensus set lists its node id, a different key.
+#[test]
+fn open_validator_reviews_from_its_owner_account() {
+    use boing_primitives::QaPoolVoteKind;
+    use boing_state::{OpenValidatorParams, ValidatorRecord, ValidatorStatus};
+    let anchors = [AccountId([0x21; 32]), AccountId([0x22; 32])];
+    let node = AccountId([0x41; 32]);
+    let owner = AccountId([0x42; 32]);
+    let mut st = funded();
+    for id in anchors.iter().chain([&owner]) {
+        st.insert(Account {
+            id: *id,
+            state: AccountState {
+                balance: 1_000 * B,
+                stake: 100 * B,
+                ..Default::default()
+            },
+        });
+    }
+    st.qa_policy_mut().registry_json = Some(
+        serde_json::to_vec(&RuleRegistry::new().with_always_review_categories(vec!["meme".into()]))
+            .unwrap(),
+    );
+    st.set_open_validator_params(Some(OpenValidatorParams {
+        anchors: anchors.to_vec(),
+        ..Default::default()
+    }));
+    st.apply_open_validator_block_hook(0, anchors[0]);
+    {
+        let ov = st.open_validators_mut();
+        ov.records.insert(
+            node,
+            ValidatorRecord {
+                owner,
+                bond: 100 * B,
+                registered_at: 0,
+                status: ValidatorStatus::Active,
+                jail_count: 0,
+            },
+        );
+        ov.active = vec![node];
+    }
+
+    let mut e = BlockExecutor::with_policies(
+        RuleRegistry::new(),
+        QaPoolGovernanceConfig::development_default(),
+        boing_tokenomics::NetworkFeePolicy::treasury_default(),
+    );
+    e.set_execution_history(Some(ExecutionHistory {
+        qa_canonical_from: Some(0),
+        qa_v2_from: Some(0),
+        qa_v2_min_voter_stake: Some(100),
+        ..Default::default()
+    }));
+    let mut d = deploy(vec![0x00]);
+    if let TransactionPayload::ContractDeployWithPurposeAndMetadata {
+        purpose_category, ..
+    } = &mut d.payload
+    {
+        *purpose_category = "meme".into();
+    }
+    let block = |h: u64, st: &mut StateStore, tx: Transaction| {
+        e.execute_block(h, 0, &[tx], st, PROPOSER)
+            .expect("block")
+            .1
+            .remove(0)
+    };
+    let r = block(1, &mut st, d.clone());
+    assert_eq!(r.return_data, b"qa_pending", "{r:?}");
+    let vote = |sender: AccountId| Transaction {
+        nonce: 0,
+        sender,
+        payload: TransactionPayload::QaPoolVote {
+            subject: d.id(),
+            vote: QaPoolVoteKind::Allow,
+        },
+        access_list: AccessList::default(),
+    };
+    for (i, v) in [anchors[0], anchors[1], owner].iter().enumerate() {
+        let r = block(2 + i as u64, &mut st, vote(*v));
+        assert!(r.success, "{v:?}: {r:?}");
+    }
+    assert!(st.qa_pending(&d.id()).is_none(), "three reviewers decided");
 }

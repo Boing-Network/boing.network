@@ -3685,10 +3685,16 @@ impl Vm {
         // side accounts.
         if self.qa_pool_config.validators_only {
             if let Some(params) = state.open_validator_params() {
-                let in_set = state
-                    .open_validators()
-                    .consensus_set(params)
-                    .is_some_and(|set| set.contains(&voter));
+                // The set holds node ids; an open validator votes from the owner account that
+                // registered it (and holds its bond), which is usually a different key.
+                let open = state.open_validators();
+                let in_set = open.consensus_set(params).is_some_and(|set| {
+                    set.contains(&voter)
+                        || open
+                            .records
+                            .iter()
+                            .any(|(node, r)| r.owner == voter && set.contains(node))
+                });
                 if !in_set {
                     return Err(VmError::QaVoterIneligible(
                         "only current validators may review in the QA v2 pool",
