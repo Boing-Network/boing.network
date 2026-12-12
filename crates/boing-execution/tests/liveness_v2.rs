@@ -209,9 +209,9 @@ fn report_pays_per_signature_even_when_it_fails() {
     let mut st = state(&vals, reporter);
     let ev = LivenessEvidenceV2 {
         offender: off,
-        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
+        certs: five(&ks, 3),
     };
-    let want = boing_execution::GAS_PER_TRANSFER + 9 * boing_execution::GAS_PER_LIVENESS_SIGNATURE;
+    let want = boing_execution::GAS_PER_TRANSFER + 15 * boing_execution::GAS_PER_LIVENESS_SIGNATURE;
     assert_eq!(boing_execution::report_liveness_v2_gas(&ev), want);
     let tx = |nonce, evidence| Transaction {
         nonce,
