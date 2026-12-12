@@ -233,6 +233,14 @@ Token ids are opaque words chosen by the admin. Because keys are XOR namespaces 
 
 ---
 
+## Template v5 (hashed storage keys)
+
+v4's selectors, calldata, return values, logs and singleton slots (admin `0x…e0`, freeze-all `0x…e1`, total minted `0x…e2`), with every per-token slot at `BLAKE3(pad32(tag) ‖ token_id)` and the operator slot at `BLAKE3(pad32("BOING_REFNFT_OPERATOR_V5") ‖ owner ‖ operator)` (security review 2026-12).
+
+Why: v1–v4 key per-token slots as `token_id ^ MASK`. Different masks make two namespaces overlap: in v4 the approval slot of token `a` is the owner slot of the id `a ^ APPROVED_XOR ^ OWNER_XOR`, so `approve(x, a)` by the holder of `a` makes `x` the owner of a token the admin never minted (it is not counted in `total_minted`, and it can be transferred and sold). In v1–v3 the holder's `set_metadata_hash` writes any 32-byte value into the owner slot of `a ^ META_XOR ^ OWNER_XOR` the same way. Deployed collections can't be changed; check a token's `MINT_BATCH` log before trusting its `owner_of` on v1–v4.
+
+Needs the Blake3 opcode (public testnet block 260,000); deploy v4 until then. Rust: `reference_nft_v5_deploy_bytecode`, `reference_nft_v5_runtime_bytecode`, `ref_nft_v5_*_storage_key`. SDK: `buildReferenceNftV5DeployMetaTx`, `isReferenceNftV5Bytecode`, `referenceNftV4LayoutOfBytecode`, `referenceNftV5*StorageKey`, and `fetchReferenceNftV4Token(..., 5)` / `fetchReferenceNftV4IsApprovedForAll(..., 5)`. The NFT owner indexer treats v5 like v4 (same logs).
+
 ## QA
 
 NFT deploys should declare a valid **purpose** (`NFT`, `nft`, …). Default `RuleRegistry` checks opcode whitelist, well-formedness, and size (32 KiB). Tests expect **Allow or Unsure** — there is **no** default hash allowlist of official NFT bytecode. Governance may put `nft` in `always_review_categories` (testnet pool). This document does not add new QA rules.

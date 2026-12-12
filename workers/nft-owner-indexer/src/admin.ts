@@ -1,4 +1,4 @@
-import { isReferenceNftV4Bytecode } from '@boing-network/boing-sdk';
+import { isReferenceNftV4Bytecode, isReferenceNftV5Bytecode } from '@boing-network/boing-sdk';
 import { isZeroHex64, normalizeHex64 } from './cors.js';
 
 /** Reference NFT template admin slot (`ref_nft_collection_admin_key`: 31 zero bytes then 0xe0). */
@@ -24,7 +24,10 @@ export async function readCollectionAdmin(read: StorageReader, collectionHex: st
 }
 
 
-/** Template v4 identity per collection. Installed code never changes, so both answers are cached. */
+/**
+ * Template v4 identity per collection (v5, the hashed-key twin, emits the same logs and counts too).
+ * Installed code never changes, so both answers are cached.
+ */
 export const v4Cache = new Map<string, boolean>();
 
 export type CodeReader = (contractHex: string) => Promise<unknown>;
@@ -34,7 +37,7 @@ export async function isV4Collection(readCode: CodeReader, collectionHex: string
   if (hit !== undefined) return hit;
   const res = await readCode(collectionHex);
   const raw = res && typeof res === 'object' ? (res as { bytecode?: unknown }).bytecode : res;
-  const ok = typeof raw === 'string' && isReferenceNftV4Bytecode(raw);
+  const ok = typeof raw === 'string' && (isReferenceNftV4Bytecode(raw) || isReferenceNftV5Bytecode(raw));
   v4Cache.set(collectionHex, ok);
   return ok;
 }

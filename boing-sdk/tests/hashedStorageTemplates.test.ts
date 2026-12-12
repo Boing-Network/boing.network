@@ -23,6 +23,19 @@ import {
   securedV3DenyStorageKeyHex,
 } from '../src/hashedStorageTemplates.js';
 import { bytesToHex } from '../src/hex.js';
+import {
+  referenceNftV5ApprovedStorageKey,
+  referenceNftV5FrozenStorageKey,
+  referenceNftV5MetadataStorageKey,
+  referenceNftV5OperatorStorageKey,
+  referenceNftV5OwnerStorageKey,
+} from '../src/hashedStorageTemplates.js';
+import {
+  DEFAULT_REFERENCE_NFT_V4_RUNTIME_BYTECODE_HEX,
+  buildReferenceNftV5DeployMetaTx,
+  referenceNftV4LayoutOfBytecode,
+} from '../src/referenceNftV4.js';
+import { DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX } from '../src/defaultHashedTemplatesBytecodeHex.js';
 
 const v = JSON.parse(
   readFileSync(new URL('./fixtures/hashed-storage-key-vectors.json', import.meta.url), 'utf8'),
@@ -48,6 +61,24 @@ describe('hashed storage keys match Rust (BOING_WRITE_POOL_VECTORS=1 cargo test 
     const p = { poolHex: v.lpVaultV4.poolHex, tokenAHex: v.ownerHex, tokenBHex: v.spenderHex };
     expect(lc(bytesToHex(boingLpVaultV4DeployBytecode(p)))).toBe(lc(v.lpVaultV4.deployBytecodeHex));
     expect(predictBoingLpVaultV4Address(v.lpVaultV4.deployerHex, p)).toBe(lc(v.lpVaultV4.create2AddressHex));
+  });
+});
+
+describe('reference NFT v5', () => {
+  it('keys match Rust', () => {
+    const t = v.nftV5.tokenIdHex;
+    expect(lc(referenceNftV5OwnerStorageKey(t))).toBe(lc(v.nftV5.ownerKeyHex));
+    expect(lc(referenceNftV5MetadataStorageKey(t))).toBe(lc(v.nftV5.metadataKeyHex));
+    expect(lc(referenceNftV5ApprovedStorageKey(t))).toBe(lc(v.nftV5.approvedKeyHex));
+    expect(lc(referenceNftV5FrozenStorageKey(t))).toBe(lc(v.nftV5.frozenKeyHex));
+    expect(lc(referenceNftV5OperatorStorageKey(v.ownerHex, v.spenderHex))).toBe(lc(v.nftV5.operatorKeyHex));
+  });
+  it('tells v4 and v5 code apart and deploys v5', () => {
+    expect(referenceNftV4LayoutOfBytecode(DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX)).toBe(5);
+    expect(referenceNftV4LayoutOfBytecode(DEFAULT_REFERENCE_NFT_V4_RUNTIME_BYTECODE_HEX)).toBe(4);
+    expect(referenceNftV4LayoutOfBytecode('0x00')).toBe(null);
+    const tx = buildReferenceNftV5DeployMetaTx({ name: 'Test', symbol: 'TST' });
+    expect(JSON.stringify(tx)).toContain('nft');
   });
 });
 
