@@ -517,16 +517,18 @@ fn soak_with_message_loss_and_restarts() {
 }
 
 /// Consensus v2 liveness slashing (decided 2026-12-12: 1% + jail): a validator that stays
-/// offline leads views that time out; once three view-1+ timeout certificates name it as leader, a
-/// live validator queues `ReportLivenessV2`, which executes everywhere and burns 1% of its stake.
-/// View-0 timeouts (here: honest leaders whose view 0 times out) never count against anyone.
+/// offline leads views that time out; once five timeout certificates name it as leader, a live
+/// validator queues `ReportLivenessV2`, which executes everywhere and burns 1% of its stake.
+/// Honest leaders always propose (empty blocks too), so nobody else is reported.
 #[test]
 fn offline_validator_is_reported_from_timeout_certificates() {
     const STAKE: u128 = 1_000_000;
     let (mut net, user) = Net::new(4, None);
     let validators: Vec<AccountId> = net.nodes[0].consensus.validators().to_vec();
     for n in &mut net.nodes {
-        n.v2.base_timeout = Duration::ZERO;
+        // A real timeout: with liveness reports on, timers always run and idle leaders propose
+        // empty blocks after a third of it, so a zero timeout would time out honest leaders.
+        n.v2.base_timeout = Duration::from_millis(150);
         n.enable_liveness_slash(1);
         n.enable_liveness_v2_schedule(0, false);
         for v in &validators {
@@ -543,7 +545,7 @@ fn offline_validator_is_reported_from_timeout_certificates() {
     net.down[off] = true;
     let live: Vec<usize> = (0..4).filter(|&i| i != off).collect();
     let mut nonce = 0u64;
-    for height in 1..=20u64 {
+    for height in 1..=28u64 {
         let tx = transfer(&user, nonce);
         nonce += 1;
         for &i in &live {
@@ -551,15 +553,7 @@ fn offline_validator_is_reported_from_timeout_certificates() {
                 .submit_transaction(tx.clone())
                 .expect("tx admitted");
         }
-        // Where the offline validator leads view 1, let view 0 time out first (its honest leader
-        // doesn't get to propose) so view 1 is reached. Elsewhere a live view-0 leader proposes
-        // before anyone's timer fires.
-        let l = net.leader(height, 0);
-        if !net.down[l] && net.leader(height, 1) != off {
-            net.nodes[l].consensus_v2_tick();
-            net.flood();
-        }
-        for _ in 0..12 {
+        for _ in 0..200 {
             if live.iter().all(|&i| net.nodes[i].chain.height() >= height) {
                 break;
             }
@@ -567,6 +561,7 @@ fn offline_validator_is_reported_from_timeout_certificates() {
                 net.nodes[i].consensus_v2_tick();
             }
             net.flood();
+            std::thread::sleep(Duration::from_millis(5));
         }
         assert!(
             live.iter().all(|&i| net.nodes[i].chain.height() == height),
@@ -594,6 +589,40 @@ fn offline_validator_is_reported_from_timeout_certificates() {
     // Nobody else was reported.
     for v in validators.iter().filter(|v| **v != offender) {
         assert_eq!(net.nodes[live[0]].state.get(v).unwrap().stake, STAKE);
+    }
+}
+
+/// The framing the audit found (2026-12-12): a view-0 leader with nothing in its mempool used to
+/// stay silent, so its view could time out against it. With liveness reports on, an idle leader
+/// proposes an empty block after a block time, the chain keeps moving, and nobody is reported.
+#[test]
+fn idle_leaders_propose_empty_blocks_and_are_not_reported() {
+    let (mut net, _user) = Net::new(4, None);
+    for n in &mut net.nodes {
+        n.v2.base_timeout = Duration::from_millis(150);
+        n.enable_liveness_slash(1);
+        n.enable_liveness_v2_schedule(0, false);
+    }
+    for _ in 0..400 {
+        if net.nodes.iter().all(|n| n.chain.height() >= 8) {
+            break;
+        }
+        for i in 0..4 {
+            net.nodes[i].consensus_v2_tick();
+        }
+        net.flood();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for n in &net.nodes {
+        assert!(
+            n.chain.height() >= 8,
+            "idle chain stalled at {}",
+            n.chain.height()
+        );
+        assert!(
+            n.state.slash_appeals().list_slashes().is_empty(),
+            "no one was reported"
+        );
     }
 }
 

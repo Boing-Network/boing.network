@@ -40,6 +40,18 @@ fn tc(ks: &[SigningKey], signers: usize, h: u64, v: u64) -> TimeoutCert {
     }
 }
 
+/// Five certificates for views the offender (index 1) led at heights 4..=12; the first one is
+/// signed by `first_signers` validators.
+fn five(ks: &[SigningKey], first_signers: usize) -> Vec<TimeoutCert> {
+    vec![
+        tc(ks, first_signers, 4, 1),
+        tc(ks, 3, 5, 0),
+        tc(ks, 3, 8, 1),
+        tc(ks, 3, 9, 0),
+        tc(ks, 3, 12, 1),
+    ]
+}
+
 fn vm(epoch_len: u64) -> Vm {
     let mut vm = Vm::new();
     vm.set_liveness_slash_from(Some(1));
@@ -104,7 +116,7 @@ fn report(
 }
 
 /// Round robin over 4: view `v` at height `h` is led by validator `(h + v) % 4`, so the offender
-/// (index 1) leads view 1 at heights 0, 4, 8, ... Only views above 0 count.
+/// (index 1) leads view 1 at heights 0, 4, 8, ... and view 0 at 1, 5, 9, ... A report needs 5.
 #[test]
 fn three_missed_views_burn_one_percent_and_cannot_be_reused() {
     let (vals, ks) = set();
@@ -112,17 +124,21 @@ fn three_missed_views_burn_one_percent_and_cannot_be_reused() {
     let reporter = vals[0];
     let vm = vm(0);
     let mut st = state(&vals, reporter);
-    let ev = |hs: [u64; 3]| LivenessEvidenceV2 {
+    // View 0 counts too: (h, 1) for h % 4 == 0, (h, 0) for h % 4 == 1.
+    let ev = |hs: [u64; 5]| LivenessEvidenceV2 {
         offender: off,
-        certs: hs.iter().map(|&h| tc(&ks, 3, h, 1)).collect(),
+        certs: hs
+            .iter()
+            .map(|&h| tc(&ks, 3, h, if h % 4 == 1 { 0 } else { 1 }))
+            .collect(),
     };
-    report(&vm, &mut st, reporter, ev([4, 8, 12]), 20).unwrap();
+    report(&vm, &mut st, reporter, ev([4, 5, 8, 9, 12]), 20).unwrap();
     assert_eq!(st.get(&off).unwrap().stake, STAKE - STAKE / 100);
     // Certificates at or below the last report's block were already covered.
-    let err = report(&vm, &mut st, reporter, ev([16, 24, 28]), 30).unwrap_err();
+    let err = report(&vm, &mut st, reporter, ev([16, 21, 24, 25, 28]), 30).unwrap_err();
     assert!(err.contains("already reported"), "{err}");
     // Fresh ones after the last report's block are fine.
-    report(&vm, &mut st, reporter, ev([24, 28, 32]), 40).unwrap();
+    report(&vm, &mut st, reporter, ev([21, 24, 25, 28, 29]), 40).unwrap();
 }
 
 #[test]
@@ -135,7 +151,13 @@ fn wrong_leader_below_quorum_and_epoch_are_rejected() {
     // Height 5 view 1 is led by vals[2], not the offender.
     let wrong = LivenessEvidenceV2 {
         offender: off,
-        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 5, 1), tc(&ks, 3, 8, 1)],
+        certs: vec![
+            tc(&ks, 3, 4, 1),
+            tc(&ks, 3, 5, 1),
+            tc(&ks, 3, 8, 1),
+            tc(&ks, 3, 9, 0),
+            tc(&ks, 3, 12, 1),
+        ],
     };
     assert!(report(&vm0, &mut st, reporter, wrong, 20)
         .unwrap_err()
@@ -143,7 +165,7 @@ fn wrong_leader_below_quorum_and_epoch_are_rejected() {
     // Two signers of four is below the BFT quorum (3).
     let thin = LivenessEvidenceV2 {
         offender: off,
-        certs: vec![tc(&ks, 2, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
+        certs: five(&ks, 2),
     };
     assert!(report(&vm0, &mut st, reporter, thin, 20)
         .unwrap_err()
@@ -152,20 +174,11 @@ fn wrong_leader_below_quorum_and_epoch_are_rejected() {
     let vm10 = vm(10);
     let cross = LivenessEvidenceV2 {
         offender: off,
-        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
+        certs: five(&ks, 3),
     };
     assert!(report(&vm10, &mut st, reporter, cross, 20)
         .unwrap_err()
         .contains("epoch"));
-    // View 0 never counts: the offender leads view 0 at 5, 9, 13, but a view-0 leader may just
-    // have had an empty mempool.
-    let view0 = LivenessEvidenceV2 {
-        offender: off,
-        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
-    };
-    assert!(report(&vm0, &mut st, reporter, view0, 20)
-        .unwrap_err()
-        .contains("view-0"));
     assert_eq!(st.get(&off).unwrap().stake, STAKE, "nothing burned");
 }
 
@@ -175,7 +188,7 @@ fn off_without_schedule_or_activation() {
     let mut st = state(&vals, vals[0]);
     let ev = LivenessEvidenceV2 {
         offender: vals[1],
-        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
+        certs: five(&ks, 3),
     };
     let mut no_schedule = vm(0);
     no_schedule.set_liveness_v2_schedule(None);
