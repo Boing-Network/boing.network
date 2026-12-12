@@ -1,6 +1,6 @@
 # Testnet anchor rotation: replace the keyless bootstrap anchor
 
-**Status:** implemented, not scheduled. `BOING_TESTNET_ANCHOR_ROTATION` in `crates/boing-node/src/network_preset.rs` is `None`.
+**Status:** pinned for block **225,000** (`BOING_TESTNET_ANCHOR_ROTATION` in `crates/boing-node/src/network_preset.rs`). From 225,000 the only anchor is `0x55bcadacddcb2c333d62343033e40c7e0bbec7874a9691e22b4d6e1ac1cccce4`; the key was generated on 2026-12-12 on the hosted validator's machine (step 1) and is kept only in a user-only env file there and offline. Every testnet node must run a release with this pin before the chain reaches 225,000.
 
 ## Why
 
