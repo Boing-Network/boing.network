@@ -49,7 +49,7 @@ unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv bo
 Other platforms: `release-macos-aarch64.zip`, `release-windows-x86_64.zip`.
 
 > **Upgrade to `testnet-v0.1.32` before height 260,000** (around 24 December 2026 at the current rate; see [TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)).
-> Since block **210,000** consensus v2 is active (commit certificates: a block, including one fetched during sync, counts only with the anchor validator's signature).
+> Consensus v2 was scheduled for block **210,000** but is unscheduled again (2026-12-12): the testnet runs legacy consensus. If your node runs `testnet-v0.1.31` or `testnet-v0.1.32`, upgrade or set `BOING_CONSENSUS_V2_FROM=off`, or it stays at block 209,999.
 > Older releases cannot follow the chain past that height.
 
 > **Upgrade to `testnet-v0.1.18` before height 1150.** From block **1150** contract calls can carry

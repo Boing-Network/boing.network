@@ -238,7 +238,14 @@ pub fn block_sigs_from(history: Option<&ExecutionHistory>) -> u64 {
 /// (see `docs/CONSENSUS-V2-TESTNET-ACTIVATION.md`). `None` = legacy consensus. Every testnet node
 /// must run a release with the same value before the chain reaches it; `BOING_CONSENSUS_V2_FROM`
 /// overrides it per node.
-pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = Some(210_000);
+///
+/// 2026-12-12: unscheduled again. The testnet's only anchor is the placeholder
+/// [`BOING_TESTNET_GENESIS_ACCOUNT`] (`0x0101…01`), which has no signing key, and v2 counts only
+/// anchor signatures. At 210,000 the anchor could build blocks but never sign a proposal, vote or
+/// timeout, so the chain stalled at 209,999 with no v2 block or certificate anywhere. Reschedule
+/// only after the anchor set is a key-bearing validator (see
+/// `docs/CONSENSUS-V2-TESTNET-ACTIVATION.md`).
+pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = None;
 
 pub fn consensus_v2_from(history: Option<&ExecutionHistory>) -> Result<Option<u64>, String> {
     let from = match std::env::var("BOING_CONSENSUS_V2_FROM") {
