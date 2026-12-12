@@ -32,7 +32,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.32` (**2026-12-12**; **required** before block **260,000**: up-front VM gas, Blake3 / fungible v3, `blobs_root`) |
+| Latest node tag | `testnet-v0.1.33` (**2026-12-12**; consensus v2 unscheduled; **required** before block **260,000**: up-front VM gas, Blake3 / fungible v3, `blobs_root`) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
@@ -218,6 +218,7 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 | 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
 | 2026-12-07 | `testnet-v0.1.26` | Pipelined catch-up sync (`BOING_SYNC_PIPELINE_MAX`, default 32); `boing_faucetValidatorGrant` RPC; same consensus rules |
 | 2026-12-07 | `testnet-v0.1.27` | Fast multi-threaded startup load with progress lines; one node process per data dir (`LOCK`); refuses to start on inconsistent saved data; same consensus rules |
+| 2026-12-12 | `testnet-v0.1.33` | **Consensus change:** consensus v2 unscheduled on testnet (`BOING_TESTNET_CONSENSUS_V2_FROM = None`): the 210,000 switch stalled the chain at 209,999 because the only anchor has no signing key. Startup error for a keyless validator that counts toward v2 quorums ([CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md)) |
 | 2026-12-12 | `testnet-v0.1.32` | **Consensus change:** block **260,000** turns on up-front VM gas reservation, Blake3 opcode `0x20` + fungible template v3, the `blobs_root` header field, and refuses tx 33 in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). Also ships gated (no height yet) gap fixes for multisig, QA v2, liveness slashing v2 and governance consensus txs. Required upgrade |
 | 2026-12-11 | `testnet-v0.1.31` | **Consensus change:** consensus v2 (locked two-phase BFT with commit certificates, anchor-only quorum) activates at block **210,000** (`BOING_TESTNET_CONSENSUS_V2_FROM`); synced blocks need a certificate signed by the anchor. Required upgrade |
 | 2026-12-10 | `testnet-v0.1.30` | Security fixes (GHSA-rvrw-jpg8-jgx7, GHSA-95j2-c2vw-3m83, GHSA-6fpx-vjfx-7h9j, GHSA-5rjf-qg28-h7rf): bounded BFT future-message buffer (validators only, 64 MiB cap), mempool byte limits and access-list cap, historical receipts loaded once per block, gateway oversize-memo key covers all params; same consensus rules, recommended upgrade |

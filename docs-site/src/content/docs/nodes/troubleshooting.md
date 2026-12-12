@@ -54,7 +54,7 @@ different state root at that height and stops following the chain (often with `s
 | 1500 | Older than `testnet-v0.1.21`, or `BOING_STORAGE_TREE_V2_ACTIVATION_HEIGHT` set to anything except 1500 | Upgrade and unset the variable |
 | 1600 | Older than `testnet-v0.1.22` | Upgrade |
 | 1700 | Older than `testnet-v0.1.24` | Upgrade |
-| 177,700 or later, logging `block_import: Invalid receipts root` every 2 s | Older than `testnet-v0.1.28` (native vesting) | Upgrade to `testnet-v0.1.31` and restart; if it still does not advance, start from the [snapshot](/nodes/run-a-node/#fast-start-from-a-snapshot) |
+| 177,700 or later, logging `block_import: Invalid receipts root` every 2 s | Older than `testnet-v0.1.28` (native vesting) | Upgrade to `testnet-v0.1.33` and restart; if it still does not advance, start from the [snapshot](/nodes/run-a-node/#fast-start-from-a-snapshot) |
 
 After upgrading, start the node again on the same data directory. It continues from its stored height. If it
 still won't move past the height, stop it, delete the data directory (keep a copy of `p2p_identity.key` if you

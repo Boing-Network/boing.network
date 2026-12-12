@@ -8,8 +8,8 @@ import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 A full node downloads every block from the network, checks it, and keeps its own copy of the chain. You can
 use it as a private RPC endpoint, and it is the first step to [becoming a validator](/nodes/validator/).
 
-<Aside type="caution" title="Required upgrade before block 210,000">
-Run `testnet-v0.1.31` before the chain reaches block 210,000 (expected around 08:00 UTC on 12 December 2026; upgrade by 07:00 UTC), when consensus v2 activates (commit certificates: a block, including one fetched during sync, counts only with the anchor validator's signature). Older releases cannot follow the chain past that height. Stop the node, replace the binaries and start it again with the same command and data folder.
+<Aside type="caution" title="Stuck at block 209,999? Upgrade to testnet-v0.1.33">
+Consensus v2 was scheduled for block 210,000 in `testnet-v0.1.31` and `testnet-v0.1.32`, but the switch stalled the chain on 12 December 2026 and is unscheduled again: the testnet runs legacy consensus. A node on v0.1.31 or v0.1.32 stays at 209,999. Install `testnet-v0.1.33` (or set `BOING_CONSENSUS_V2_FROM=off`) and start it again with the same command and data folder. `testnet-v0.1.33` is also required before block 260,000.
 </Aside>
 
 ## What you need
@@ -47,13 +47,13 @@ other people.
    </TabItem>
    <TabItem label="Release zip">
 
-   Use **`testnet-v0.1.31`** (current; required before block 210,000) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
+   Use **`testnet-v0.1.33`** (current; required before block 260,000) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
    Older releases fork from the chain at one of the activation heights (see [Troubleshooting](/nodes/troubleshooting/)).
 
    ```bash
-   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.31/release-linux-x86_64.zip
+   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.33/release-linux-x86_64.zip
    sha256sum release-linux-x86_64.zip
-   # testnet-v0.1.31 linux: 4243bb8fb7094b05754933c481954dffbe5f1d8e49d06d831c8b23bb5298cd0b
+   # testnet-v0.1.33 linux: b4230ac0748d523307c729af828fc15f223c38366f3a6167adc324f3eaf106df
    unzip release-linux-x86_64.zip
    mv boing-node-linux-x86_64 boing-node
    mv boing-linux-x86_64 boing

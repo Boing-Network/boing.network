@@ -65,7 +65,7 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
 
     <aside class="status-box" role="note" aria-label="Network status">
       <p><strong>Testnet:</strong> if something looks off, check <a href="/status">Network Status</a>.</p>
-      <p><strong>Running a node?</strong> Upgrade to <a href={relUrl} target="_blank" rel="noopener"><code>{TESTNET_NODE_RELEASE}</code></a> before block 210,000 (around 08:00 UTC on 12 December 2026), when consensus v2 activates. Older releases cannot follow the chain past that height.</p>
+      <p><strong>Running a node?</strong> Consensus v2 was scheduled for block 210,000 but is unscheduled again: the chain stalled at 209,999 on 12 December 2026. If your node runs <code>testnet-v0.1.31</code> or <code>testnet-v0.1.32</code> and is stuck at 209,999, upgrade to <a href={relUrl} target="_blank" rel="noopener"><code>{TESTNET_NODE_RELEASE}</code></a> (or set <code>BOING_CONSENSUS_V2_FROM=off</code>) and restart. It is also required before block 260,000.</p>
       <p><strong>Mainnet beta:</strong> targeted for mid-January with a single validator. Outside validators are not open on mainnet yet.</p>
     </aside>
 
