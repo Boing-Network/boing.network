@@ -83,14 +83,55 @@ pub fn eligible_stake_validators(
     out
 }
 
-/// The set to use after an epoch boundary: eligible stakers, else the bootstrap list, else `current`.
+/// Whether a consensus v2 liveness slash still jails `who` at refresh height `height`: the
+/// validator is skipped while `height < report height + LIVENESS_V2_JAIL_BLOCKS`. Only slashes
+/// recorded at or after `jail_from` (where v2 liveness reports start) count, so older v1 liveness
+/// slashes and chains without v2 reports keep the previous validator-set rule.
+#[must_use]
+pub fn liveness_jailed(
+    state: &StateStore,
+    who: &AccountId,
+    height: u64,
+    jail_from: Option<u64>,
+) -> bool {
+    let Some(from) = jail_from else {
+        return false;
+    };
+    state
+        .slash_appeals()
+        .latest_liveness_height(who)
+        .is_some_and(|h| {
+            h >= from && height < h.saturating_add(boing_tokenomics::LIVENESS_V2_JAIL_BLOCKS)
+        })
+}
+
+/// The set to use after the epoch boundary `refresh_height`: eligible stakers that no recent
+/// liveness slash jails, else the bootstrap list, else `current`.
 #[must_use]
 pub fn next_validator_set(
     state: &StateStore,
     cfg: &StakeValidatorSetConfig,
     current: &[AccountId],
+    refresh_height: u64,
+    jail_from: Option<u64>,
 ) -> Vec<AccountId> {
-    let eligible = eligible_stake_validators(state, cfg.top_n, cfg.min_stake);
+    let mut eligible =
+        eligible_stake_validators(state, cfg.top_n.saturating_add(64), cfg.min_stake);
+    eligible.retain(|v| !liveness_jailed(state, v, refresh_height, jail_from));
+    // Keep the top_n by stake after removing jailed validators (eligible is sorted by id).
+    if eligible.len() > cfg.top_n {
+        let mut by_stake: Vec<(AccountId, u128)> = eligible
+            .iter()
+            .map(|id| (*id, state.get(id).map(|a| a.stake).unwrap_or(0)))
+            .collect();
+        by_stake.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0 .0.cmp(&b.0 .0)));
+        eligible = by_stake
+            .into_iter()
+            .take(cfg.top_n)
+            .map(|(id, _)| id)
+            .collect();
+        eligible.sort_by_key(|a| a.0);
+    }
     if !eligible.is_empty() {
         return eligible;
     }
@@ -194,14 +235,14 @@ mod tests {
         let c = cfg(21, 100, 10_000, 0, boot.clone());
         // Nobody bonded, bootstrap validator itself unbonded: keep producing with the static list.
         let st = state(&[(0xb0, 0), (1, 9_000)]);
-        assert_eq!(next_validator_set(&st, &c, &[id(0xee)]), boot);
+        assert_eq!(next_validator_set(&st, &c, &[id(0xee)], 0, None), boot);
         // Bootstrap validator bonds the minimum: it is the stake set (still one validator, no halt).
         let st = state(&[(0xb0, 10_000)]);
-        assert_eq!(next_validator_set(&st, &c, &boot), boot);
+        assert_eq!(next_validator_set(&st, &c, &boot, 0, None), boot);
         // Legacy (no bootstrap configured): keep the current set.
         let legacy = cfg(21, 100, 10_000, 0, vec![]);
         assert_eq!(
-            next_validator_set(&state(&[]), &legacy, &[id(9)]),
+            next_validator_set(&state(&[]), &legacy, &[id(9)], 0, None),
             vec![id(9)]
         );
     }
@@ -211,7 +252,7 @@ mod tests {
         let boot = vec![id(0xb0)];
         let c = cfg(3, 10, 10_000, 0, boot.clone());
         let mut st = state(&[(0xb0, 10_000)]);
-        assert_eq!(next_validator_set(&st, &c, &boot), vec![id(0xb0)]);
+        assert_eq!(next_validator_set(&st, &c, &boot, 0, None), vec![id(0xb0)]);
         // A bonds 10k -> joins.
         st.insert(Account {
             id: id(0xa1),
@@ -220,16 +261,63 @@ mod tests {
                 ..Default::default()
             },
         });
-        assert_eq!(next_validator_set(&st, &c, &boot), vec![id(0xa1), id(0xb0)]);
+        assert_eq!(
+            next_validator_set(&st, &c, &boot, 0, None),
+            vec![id(0xa1), id(0xb0)]
+        );
         // A unbonds 1 (stake drops immediately) -> leaves at the next boundary.
         st.get_mut(&id(0xa1)).unwrap().stake = 9_999;
-        assert_eq!(next_validator_set(&st, &c, &boot), vec![id(0xb0)]);
+        assert_eq!(next_validator_set(&st, &c, &boot, 0, None), vec![id(0xb0)]);
         // Bootstrap validator unbonds fully while A is back: set is A only (bootstrap is a fallback, not a member).
         st.get_mut(&id(0xa1)).unwrap().stake = 20_000;
         st.get_mut(&id(0xb0)).unwrap().stake = 0;
-        assert_eq!(next_validator_set(&st, &c, &boot), vec![id(0xa1)]);
+        assert_eq!(next_validator_set(&st, &c, &boot, 0, None), vec![id(0xa1)]);
         // Everyone gone -> bootstrap.
         st.get_mut(&id(0xa1)).unwrap().stake = 0;
-        assert_eq!(next_validator_set(&st, &c, &boot), boot);
+        assert_eq!(next_validator_set(&st, &c, &boot, 0, None), boot);
+    }
+
+    /// A consensus v2 liveness slash keeps the validator out of the stake set until
+    /// `LIVENESS_V2_JAIL_BLOCKS` after it; the next validator by stake takes its place.
+    #[test]
+    fn liveness_slash_jails_until_the_jail_ends() {
+        let c = cfg(2, 100, 10_000, 0, vec![]);
+        let mut st = state(&[(1, 30_000), (2, 20_000), (3, 10_000)]);
+        assert_eq!(
+            next_validator_set(&st, &c, &[], 100, Some(100)),
+            vec![id(1), id(2)]
+        );
+        st.slash_appeals_mut()
+            .record_slash_with_id(
+                0,
+                id(1),
+                300,
+                boing_state::ConsensusSlashReason::Liveness,
+                150,
+                1_000,
+            )
+            .unwrap();
+        assert_eq!(
+            next_validator_set(&st, &c, &[], 200, Some(100)),
+            vec![id(2), id(3)]
+        );
+        let free_at = 150 + boing_tokenomics::LIVENESS_V2_JAIL_BLOCKS;
+        assert_eq!(
+            next_validator_set(&st, &c, &[], free_at - 1, Some(100)),
+            vec![id(2), id(3)]
+        );
+        assert_eq!(
+            next_validator_set(&st, &c, &[], free_at, Some(100)),
+            vec![id(1), id(2)]
+        );
+        // Not before v2 liveness reports start (an old v1 slash), and not with no v2 gate.
+        assert_eq!(
+            next_validator_set(&st, &c, &[], 200, Some(151)),
+            vec![id(1), id(2)]
+        );
+        assert_eq!(
+            next_validator_set(&st, &c, &[], 200, None),
+            vec![id(1), id(2)]
+        );
     }
 }

@@ -516,6 +516,116 @@ fn soak_with_message_loss_and_restarts() {
     }
 }
 
+/// Consensus v2 liveness slashing (decided 2026-12-12: 1% + jail): a validator that stays
+/// offline leads views that time out; once five timeout certificates name it as leader, a live
+/// validator queues `ReportLivenessV2`, which executes everywhere and burns 1% of its stake.
+/// Honest leaders always propose (empty blocks too), so nobody else is reported.
+#[test]
+fn offline_validator_is_reported_from_timeout_certificates() {
+    const STAKE: u128 = 1_000_000;
+    let (mut net, user) = Net::new(4, None);
+    let validators: Vec<AccountId> = net.nodes[0].consensus.validators().to_vec();
+    for n in &mut net.nodes {
+        // A real timeout: with liveness reports on, timers always run and idle leaders propose
+        // empty blocks after a third of it, so a zero timeout would time out honest leaders.
+        n.v2.base_timeout = Duration::from_millis(150);
+        n.enable_liveness_slash(1);
+        n.enable_liveness_v2_schedule(0, false);
+        for v in &validators {
+            n.state.get_mut(v).unwrap().stake = STAKE;
+        }
+    }
+    // The validator leading view 0 at height 2 stays offline for the whole run.
+    let off = net.leader(2, 0);
+    let offender = validators
+        .iter()
+        .copied()
+        .find(|v| net.nodes[off].producer.proposer() == *v)
+        .unwrap();
+    net.down[off] = true;
+    let live: Vec<usize> = (0..4).filter(|&i| i != off).collect();
+    let mut nonce = 0u64;
+    for height in 1..=28u64 {
+        let tx = transfer(&user, nonce);
+        nonce += 1;
+        for &i in &live {
+            net.nodes[i]
+                .submit_transaction(tx.clone())
+                .expect("tx admitted");
+        }
+        for _ in 0..200 {
+            if live.iter().all(|&i| net.nodes[i].chain.height() >= height) {
+                break;
+            }
+            for &i in &live {
+                net.nodes[i].consensus_v2_tick();
+            }
+            net.flood();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            live.iter().all(|&i| net.nodes[i].chain.height() == height),
+            "live nodes stuck at {height}"
+        );
+    }
+    let book = net.nodes[live[0]].state.slash_appeals().list_slashes();
+    let liveness: Vec<_> = book
+        .iter()
+        .filter(|s| matches!(s.reason, boing_state::ConsensusSlashReason::Liveness))
+        .collect();
+    assert_eq!(liveness.len(), 1, "exactly one report executed: {book:?}");
+    assert_eq!(liveness[0].account, offender);
+    assert_eq!(liveness[0].amount, STAKE / 100, "1% burned");
+    for &i in &live {
+        assert_eq!(
+            net.nodes[i].state.get(&offender).unwrap().stake,
+            STAKE - STAKE / 100
+        );
+        assert_eq!(
+            net.nodes[i].state.state_root(),
+            net.nodes[live[0]].state.state_root()
+        );
+    }
+    // Nobody else was reported.
+    for v in validators.iter().filter(|v| **v != offender) {
+        assert_eq!(net.nodes[live[0]].state.get(v).unwrap().stake, STAKE);
+    }
+}
+
+/// The framing the audit found (2026-12-12): a view-0 leader with nothing in its mempool used to
+/// stay silent, so its view could time out against it. With liveness reports on, an idle leader
+/// proposes an empty block after a block time, the chain keeps moving, and nobody is reported.
+#[test]
+fn idle_leaders_propose_empty_blocks_and_are_not_reported() {
+    let (mut net, _user) = Net::new(4, None);
+    for n in &mut net.nodes {
+        n.v2.base_timeout = Duration::from_millis(150);
+        n.enable_liveness_slash(1);
+        n.enable_liveness_v2_schedule(0, false);
+    }
+    for _ in 0..400 {
+        if net.nodes.iter().all(|n| n.chain.height() >= 8) {
+            break;
+        }
+        for i in 0..4 {
+            net.nodes[i].consensus_v2_tick();
+        }
+        net.flood();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for n in &net.nodes {
+        assert!(
+            n.chain.height() >= 8,
+            "idle chain stalled at {}",
+            n.chain.height()
+        );
+        assert!(
+            n.state.slash_appeals().list_slashes().is_empty(),
+            "no one was reported"
+        );
+    }
+}
+
 /// 2026-12 testnet upgrade: a chain already on consensus v2 crosses the `blobs_root` header height
 /// (with the Blake3 opcode switching on at the same block). Blocks below it omit the field, blocks
 /// from it carry `blobs_root_of_transactions`, every v2 certificate still verifies, and a fresh

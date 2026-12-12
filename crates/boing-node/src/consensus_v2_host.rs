@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 
 use boing_consensus::{Bft, BftMembership, BftOutput, V2Membership};
 use boing_primitives::{
-    AccessList, AccountId, Block, ConsensusMsgV2, EquivocationEvidenceV2, Hash, QuorumCert,
-    SignedTransaction, Transaction, TransactionPayload, VotePhase,
+    AccessList, AccountId, Block, ConsensusMsgV2, EquivocationEvidenceV2, Hash, LivenessEvidenceV2,
+    QuorumCert, SignedTransaction, TimeoutCert, Transaction, TransactionPayload, VotePhase,
 };
 use tracing::info;
 
@@ -35,6 +35,10 @@ const SYNC_WINDOW: u64 = 64;
 /// Executed candidate blocks kept per height (one per view at most, bounded against spam).
 const MAX_EXECUTED_CANDIDATES: usize = 32;
 /// Longest view timer (base doubles per view up to this many doublings).
+/// With v2 liveness reports on, an idle view-0 leader proposes an empty block after
+/// `base_timeout / EMPTY_BLOCK_DIVISOR` (one block time; the timeout is three), well before the
+/// replicas' view timers fire.
+const EMPTY_BLOCK_DIVISOR: u32 = 3;
 const MAX_BACKOFF_DOUBLINGS: u32 = 5;
 
 /// Consensus v2 state held by the node.
@@ -58,6 +62,10 @@ pub struct ConsensusV2State {
     wanted_bodies: HashSet<Hash>,
     /// v2 equivocations already reported `(validator, height)`.
     reported: HashSet<(AccountId, u64)>,
+    /// Verified timeout certificates by the leader of the view that timed out (liveness evidence).
+    missed_views: BTreeMap<AccountId, Vec<TimeoutCert>>,
+    /// Highest certificate height already put into a queued liveness report, per validator.
+    liveness_reported: HashMap<AccountId, u64>,
     /// Test hook: when set, every broadcast is also recorded here (in-process network tests).
     pub outbox: Option<Vec<ConsensusMsgV2>>,
 }
@@ -75,6 +83,8 @@ impl Default for ConsensusV2State {
             sync_certs: BTreeMap::new(),
             wanted_bodies: HashSet::new(),
             reported: HashSet::new(),
+            missed_views: BTreeMap::new(),
+            liveness_reported: HashMap::new(),
             outbox: None,
         }
     }
@@ -172,6 +182,15 @@ impl BoingNode {
     }
 
     fn v2_route(&mut self, msg: ConsensusMsgV2) -> Vec<BftOutput> {
+        match &msg {
+            ConsensusMsgV2::TimeoutCert(tc) => self.note_timeout_cert(tc),
+            ConsensusMsgV2::Proposal(p) => {
+                if let Some(tc) = &p.justify {
+                    self.note_timeout_cert(tc);
+                }
+            }
+            _ => {}
+        }
         let m = self.v2_membership();
         let tip = self.chain.height();
         if let ConsensusMsgV2::Proposal(p) = &msg {
@@ -262,6 +281,9 @@ impl BoingNode {
                         self.v2_persist_safety();
                         persisted = true;
                     }
+                    if let ConsensusMsgV2::TimeoutCert(tc) = &msg {
+                        self.note_timeout_cert(tc);
+                    }
                     if let Some(o) = self.v2.outbox.as_mut() {
                         o.push(msg.clone());
                     }
@@ -283,7 +305,7 @@ impl BoingNode {
                     self.queue_equivocation_v2_report(*ev);
                 }
                 BftOutput::ProposeNow { reproposal, .. } => {
-                    queue.extend(self.v2_propose(reproposal));
+                    queue.extend(self.v2_propose(reproposal, false));
                 }
                 BftOutput::ReplayProposal(p) => {
                     queue.extend(self.v2_route(ConsensusMsgV2::Proposal(p)));
@@ -320,8 +342,9 @@ impl BoingNode {
         Some(h)
     }
 
-    /// Propose at the current view if this node leads it.
-    fn v2_propose(&mut self, reproposal: Option<Hash>) -> Vec<BftOutput> {
+    /// Propose at the current view if this node leads it. An empty block is allowed from view 1
+    /// on, or in view 0 when `empty_ok` (the liveness-report "always propose" rule).
+    fn v2_propose(&mut self, reproposal: Option<Hash>, empty_ok: bool) -> Vec<BftOutput> {
         let m = self.v2_membership();
         let me = self.producer.proposer();
         let Some(bft) = self.v2.bft.as_ref() else {
@@ -347,7 +370,7 @@ impl BoingNode {
                     &mut self.state,
                     &self.executor,
                     &self.consensus,
-                    view > 0,
+                    view > 0 || empty_ok,
                 ) else {
                     return Vec::new();
                 };
@@ -369,6 +392,15 @@ impl BoingNode {
 
     /// Validator loop tick (every block time): propose when leading, and run the view timer.
     /// Returns the hash of a block committed by this tick, if any.
+    /// Whether this node runs the "always propose" rule at `height`: v2 liveness reports are on
+    /// there (schedule set, liveness slashing and consensus v2 both active).
+    pub fn liveness_v2_always_propose(&self, height: u64) -> bool {
+        let vm = self.executor.vm();
+        vm.liveness_v2_schedule().is_some()
+            && vm.liveness_slash_active(height)
+            && self.consensus_v2_active_for(height)
+    }
+
     pub fn consensus_v2_tick(&mut self) -> Option<Hash> {
         if !self.consensus_v2_active() {
             return None;
@@ -386,15 +418,10 @@ impl BoingNode {
                 b.has_proposal_in_current_view(),
             )
         };
-        if m.leader(h, view) == me && !proposed && (view > 0 || !self.mempool.is_empty()) {
-            outs.extend(self.v2_propose(None));
-        }
-        // View timer: runs while there is something to decide, so an idle chain does not spin
-        // through views. After it fires, every further expiry re-sends this node's timeout.
-        let busy = view > 0
-            || has_proposal
-            || !self.mempool.is_empty()
-            || !self.v2.wanted_bodies.is_empty();
+        // Where v2 liveness reports run, every view is timed and a view-0 leader proposes even
+        // an empty block once a block time has passed, so a view-0 timeout proves the leader
+        // didn't propose (decided 2026-12-12; see `boing_primitives::liveness_v2`).
+        let always = self.liveness_v2_always_propose(h);
         let now = Instant::now();
         let started = match self.v2.view_timer {
             Some((th, tv, t)) if th == h && tv == view => t,
@@ -403,6 +430,22 @@ impl BoingNode {
                 now
             }
         };
+        let empty_block_due =
+            always && now.duration_since(started) >= self.v2.base_timeout / EMPTY_BLOCK_DIVISOR;
+        if m.leader(h, view) == me
+            && !proposed
+            && (view > 0 || !self.mempool.is_empty() || empty_block_due)
+        {
+            outs.extend(self.v2_propose(None, empty_block_due));
+        }
+        // View timer: runs while there is something to decide, so an idle chain does not spin
+        // through views (unless liveness reports run, see above). After it fires, every further
+        // expiry re-sends this node's timeout.
+        let busy = always
+            || view > 0
+            || has_proposal
+            || !self.mempool.is_empty()
+            || !self.v2.wanted_bodies.is_empty();
         if !busy {
             self.v2.view_timer = Some((h, view, now));
         } else {
@@ -535,6 +578,126 @@ impl BoingNode {
             self.v2_process(outs);
         }
         Ok(imported)
+    }
+
+    /// Keep a verified timeout certificate as liveness evidence against the leader of its view,
+    /// and queue a `ReportLivenessV2` once that leader has enough timed-out views (only when v2
+    /// liveness reports are on). Certificates older than the report window are dropped.
+    pub fn note_timeout_cert(&mut self, tc: &TimeoutCert) {
+        let next = self.chain.height().saturating_add(1);
+        if self.executor.vm().liveness_v2_schedule().is_none() {
+            return;
+        }
+        if !self.executor.vm().liveness_slash_active(next) || !self.consensus_v2_active_for(next) {
+            return;
+        }
+        // A certificate for the height being decided arrives before that height commits.
+        if tc.chain_id != self.v2.chain_id || tc.height > next {
+            return;
+        }
+        let m = self.v2_membership();
+        if tc.verify(m.quorum(), |v| m.counts(v)).is_err() {
+            return;
+        }
+        let leader = m.leader(tc.height, tc.view);
+        let window = boing_primitives::LIVENESS_V2_WINDOW_BLOCKS;
+        let floor = next.saturating_sub(window);
+        let list = self.v2.missed_views.entry(leader).or_default();
+        if list
+            .iter()
+            .any(|c| c.height == tc.height && c.view == tc.view)
+        {
+            return;
+        }
+        list.push(tc.clone());
+        list.sort_by_key(|c| (c.height, c.view));
+        list.retain(|c| c.height >= floor);
+        self.maybe_queue_liveness_v2_report(leader);
+    }
+
+    /// Build and queue a `ReportLivenessV2` against `offender` from kept certificates: the oldest
+    /// usable ones above its last liveness slash (or last queued report), all in the next block's
+    /// stake-set epoch. Returns true when a report was queued.
+    pub fn maybe_queue_liveness_v2_report(&mut self, offender: AccountId) -> bool {
+        let next = self.chain.height().saturating_add(1);
+        let Some(schedule) = self.executor.vm().liveness_v2_schedule() else {
+            return false;
+        };
+        let Some(ref sk) = self.validator_signing_key else {
+            return false;
+        };
+        let sender = AccountId(sk.verifying_key().to_bytes());
+        if sender == offender {
+            return false;
+        }
+        let prev = self
+            .state
+            .slash_appeals()
+            .latest_liveness_height(&offender)
+            .max(self.v2.liveness_reported.get(&offender).copied());
+        let epoch = |h: u64| {
+            h.saturating_sub(1)
+                .checked_div(schedule.epoch_len)
+                .unwrap_or(0)
+        };
+        let window = boing_primitives::LIVENESS_V2_WINDOW_BLOCKS;
+        let certs: Vec<TimeoutCert> = self
+            .v2
+            .missed_views
+            .get(&offender)
+            .map(|l| {
+                l.iter()
+                    .filter(|c| c.height < next)
+                    .filter(|c| prev.is_none_or(|p| c.height > p))
+                    .filter(|c| epoch(c.height) == epoch(next))
+                    .filter(|c| next - c.height <= window)
+                    .take(boing_primitives::LIVENESS_V2_REQUIRED_TIMEOUTS)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let evidence = LivenessEvidenceV2 { offender, certs };
+        if evidence.check_shape().is_err() {
+            return false;
+        }
+        let up_to = evidence.max_height();
+        let chain_nonce = self.state.get(&sender).map(|s| s.nonce).unwrap_or(0);
+        let nonce = self.mempool.suggested_next_nonce(sender, chain_nonce);
+        let slash_id = self.state.slash_appeals().peek_next_slash_id();
+        let escrow = boing_tokenomics::slash_escrow_account(slash_id);
+        let tx = Transaction {
+            nonce,
+            sender,
+            payload: TransactionPayload::ReportLivenessV2 { evidence },
+            access_list: AccessList::new(
+                vec![sender, offender, escrow],
+                vec![sender, offender, escrow],
+            ),
+        };
+        // Sign the way this node's own admission policy expects (its configured chain id).
+        let policy = self.refresh_tx_sig_policy();
+        let signed: SignedTransaction =
+            crate::network_preset::sign_for_chain(tx, sk, policy.chain_id);
+        match self.mempool.insert_with_policy(signed, policy) {
+            Ok(()) | Err(MempoolError::Duplicate) => {
+                self.v2.liveness_reported.insert(offender, up_to);
+                info!(
+                    "consensus v2: liveness report queued validator={} up to height {}",
+                    hex::encode(offender.0),
+                    up_to
+                );
+                true
+            }
+            Err(e) => {
+                boing_telemetry::component_warn(
+                    "boing_node::consensus_v2",
+                    "consensus",
+                    "liveness_v2_report_mempool",
+                    e,
+                );
+                false
+            }
+        }
     }
 
     /// Queue a consensus-ordered `ReportEquivocationV2` for the next block (deduped per

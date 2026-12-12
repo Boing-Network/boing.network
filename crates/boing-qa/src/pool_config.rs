@@ -95,6 +95,13 @@ pub struct QaPoolGovernanceConfig {
     /// Minimum active stake required to vote when `public_membership` is true (`0` = no stake gate).
     #[serde(default)]
     pub min_voter_stake: u128,
+    /// Only current consensus validators may vote (decided 2026-12-12, audit finding 8). On a
+    /// chain with an open validator set the voter must be in its consensus set (anchors plus
+    /// active, unjailed open validators); elsewhere the stake gate alone applies. The QA v2
+    /// default sets it, because the testnet's 100 BOING reviewer stake is what the faucet grants,
+    /// so side accounts were cheap; running a validating node is not.
+    #[serde(default)]
+    pub validators_only: bool,
     /// Absolute minimum Allow+Reject votes to meet quorum under public membership (anti-sybil vs electorate size 1).
     #[serde(default = "default_min_quorum_votes")]
     pub min_quorum_votes: u32,
@@ -123,6 +130,7 @@ impl Default for QaPoolGovernanceConfig {
             dev_open_voting: false,
             public_membership: false,
             min_voter_stake: 0,
+            validators_only: false,
             min_quorum_votes: default_min_quorum_votes(),
             reward_per_counted_vote: default_reward_per_counted_vote(),
             pay_abstain: false,
@@ -137,6 +145,7 @@ impl QaPoolGovernanceConfig {
         Self {
             public_membership: true,
             min_voter_stake: 1,
+            validators_only: false,
             min_quorum_votes: default_min_quorum_votes(),
             reward_per_counted_vote: default_reward_per_counted_vote(),
             ..Self::default()
@@ -158,6 +167,7 @@ impl QaPoolGovernanceConfig {
             dev_open_voting: true,
             public_membership: false,
             min_voter_stake: 0,
+            validators_only: false,
             min_quorum_votes: 1,
             reward_per_counted_vote: 0,
             pay_abstain: false,
@@ -185,6 +195,7 @@ impl QaPoolGovernanceConfig {
             dev_open_voting: false,
             public_membership: true,
             min_voter_stake: 0,
+            validators_only: false,
             min_quorum_votes: 2,
             reward_per_counted_vote: 0,
             pay_abstain: false,
@@ -199,6 +210,7 @@ impl QaPoolGovernanceConfig {
     pub fn canonical_default_v2() -> Self {
         Self {
             min_voter_stake: CANONICAL_V2_MIN_VOTER_STAKE,
+            validators_only: true,
             min_quorum_votes: 3,
             ..Self::canonical_default()
         }
@@ -400,6 +412,7 @@ mod tests {
         assert_eq!(
             QaPoolGovernanceConfig {
                 min_voter_stake: v1.min_voter_stake,
+                validators_only: false,
                 min_quorum_votes: v1.min_quorum_votes,
                 ..c
             },

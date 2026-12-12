@@ -290,6 +290,10 @@ impl BlockExecutor {
         self.vm.set_liveness_slash_from(from);
     }
 
+    pub fn set_liveness_v2_schedule(&mut self, schedule: Option<crate::LivenessV2Schedule>) {
+        self.vm.set_liveness_v2_schedule(schedule);
+    }
+
     /// Boing ↔ Base bridge (`BridgeLockToBase` / `BridgeClaimFromBase`). `None` = never.
     pub fn set_bridge(&mut self, from: Option<u64>, boing_chain_id: Option<u64>) {
         self.vm.set_bridge(from, boing_chain_id);

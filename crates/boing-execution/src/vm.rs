@@ -37,6 +37,35 @@ pub const GAS_PER_CONTRACT_CALL: u64 = 40_000_000;
 /// Gas budget for **`0xFD` init** that runs at deploy (SSTORE bootstrap + `MSTORE`/`RETURN` of large runtime).
 pub const GAS_PER_CONTRACT_DEPLOY_INIT: u64 = 5_000_000;
 pub const GAS_PER_CONTRACT_DEPLOY: u64 = 200_000;
+/// Extra gas per account `GovernanceAdvanceCooling` walks to total bonded stake (audit
+/// 2026-12-12, finding 9): the scan is O(accounts), so the tx pays for it, also when it fails.
+pub const GAS_PER_GOVERNANCE_ACCOUNT_SCANNED: u64 = 100;
+/// Extra gas per Ed25519 signature a `ReportLivenessV2` makes execution check (every timeout in
+/// every certificate, plus each timeout's high-QC signatures). Charged up front from the
+/// evidence's shape, so a report that fails verification still pays for the checks.
+pub const GAS_PER_LIVENESS_SIGNATURE: u64 = 3_000;
+
+/// Gas for `ReportLivenessV2` with this evidence: a transfer plus every signature it carries.
+#[must_use]
+pub fn report_liveness_v2_gas(evidence: &boing_primitives::LivenessEvidenceV2) -> u64 {
+    let sigs: u64 = evidence
+        .certs
+        .iter()
+        .flat_map(|c| c.timeouts.iter())
+        .map(|t| {
+            1 + t
+                .high_qc
+                .as_ref()
+                .map_or(0, |qc| qc.signatures.len() as u64)
+        })
+        .sum();
+    GAS_PER_TRANSFER.saturating_add(sigs.saturating_mul(GAS_PER_LIVENESS_SIGNATURE))
+}
+
+/// Epochs an open validator must have been registered before it may vote in a `validators_only`
+/// QA pool (decided 2026-12-12). Testnet epochs are 100 blocks, so 10 epochs is 1,000 blocks.
+pub const QA_REVIEWER_MIN_EPOCHS: u64 = 10;
+
 /// Gas for an on-chain [`boing_primitives::TransactionPayload::QaPoolVote`].
 pub const GAS_PER_QA_POOL_VOTE: u64 = base::QA_POOL_VOTE;
 /// Fixed gas for a [`TransactionPayload::Batch`] envelope (signature, nonce, bookkeeping) — same as one transfer.
@@ -258,6 +287,16 @@ pub fn apply_due_qa_governance(state: &mut StateStore, block_timestamp: u64) -> 
     applied
 }
 
+/// Leader rule and stake-set epoch length that `ReportLivenessV2` needs to re-derive view leaders
+/// in execution. Every node of a network must use the same values (they already must, for
+/// consensus v2 itself to agree on leaders).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LivenessV2Schedule {
+    pub leader_rule: boing_primitives::LivenessLeaderRule,
+    /// Stake validator set refresh interval (`0` = the set never changes).
+    pub epoch_len: u64,
+}
+
 /// Virtual machine for executing transactions.
 #[derive(Clone)]
 pub struct Vm {
@@ -274,6 +313,9 @@ pub struct Vm {
     equivocation_slash_from: u64,
     /// Consensus-ordered liveness slash (`ReportLiveness`). `None` = never admitted.
     liveness_slash_from: Option<u64>,
+    /// How consensus v2 leaders are chosen and how long a stake-set epoch is, for
+    /// `ReportLivenessV2`. `None` (no stake set, or anchors) refuses v2 liveness reports.
+    liveness_v2_schedule: Option<LivenessV2Schedule>,
     /// Consensus v2 activation height (`ReportEquivocationV2` is valid from here). `None` = never.
     consensus_v2_from: Option<u64>,
     /// Inventory-free Boing ↔ Base bridge (`BridgeLockToBase` / `BridgeClaimFromBase`).
@@ -489,6 +531,16 @@ impl Vm {
 
     pub fn liveness_slash_from(&self) -> Option<u64> {
         self.liveness_slash_from
+    }
+
+    /// Leader rule and stake-set epoch length for `ReportLivenessV2` (host sets it only for a
+    /// stake validator set without anchors; see [`LivenessV2Schedule`]).
+    pub fn set_liveness_v2_schedule(&mut self, schedule: Option<LivenessV2Schedule>) {
+        self.liveness_v2_schedule = schedule;
+    }
+
+    pub fn liveness_v2_schedule(&self) -> Option<LivenessV2Schedule> {
+        self.liveness_v2_schedule
     }
 
     pub fn liveness_slash_active(&self, height: u64) -> bool {
@@ -715,6 +767,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            liveness_v2_schedule: None,
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
@@ -749,6 +802,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            liveness_v2_schedule: None,
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
@@ -786,6 +840,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            liveness_v2_schedule: None,
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
@@ -1383,6 +1438,13 @@ impl Vm {
             TransactionPayload::ReportLiveness { evidence } => {
                 return self.execute_report_liveness(state, tx, evidence, exec_ctx.block_height);
             }
+            TransactionPayload::ReportLivenessV2 { evidence } => {
+                let gas = report_liveness_v2_gas(evidence);
+                *failed_gas = gas;
+                return self
+                    .execute_report_liveness_v2(state, tx, evidence, exec_ctx.block_height)
+                    .map(|r| VmExecutionResult { gas_used: gas, ..r });
+            }
             TransactionPayload::ReportEquivocationV2 { evidence } => {
                 return self.execute_report_equivocation_v2(
                     state,
@@ -1525,6 +1587,7 @@ impl Vm {
                     *proposal_id,
                     exec_ctx.block_height,
                     exec_ctx.block_timestamp,
+                    failed_gas,
                 );
             }
         };
@@ -2168,6 +2231,13 @@ impl Vm {
         evidence: &boing_primitives::LivenessEvidence,
         height: u64,
     ) -> Result<VmExecutionResult, VmError> {
+        // Once v2 liveness reports run, the v1 report is closed so every liveness slash record
+        // from then on is a v2 one (the validator-set jail counts only those).
+        if self.liveness_v2_schedule.is_some() && self.consensus_v2_active(height) {
+            return Err(VmError::MediaBlob(
+                "ReportLiveness (v1) is replaced by ReportLivenessV2 under consensus v2".into(),
+            ));
+        }
         if !self.liveness_slash_active(height) {
             return Err(VmError::MediaBlob(format!(
                 "ReportLiveness not active until height {}",
@@ -2248,6 +2318,119 @@ impl Vm {
             .nonce
             .checked_add(1)
             .ok_or(VmError::NonceOverflow)?;
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: slash_id.to_le_bytes().to_vec(),
+            logs: Vec::new(),
+        })
+    }
+
+    /// Apply a consensus v2 liveness report: [`boing_primitives::LIVENESS_V2_REQUIRED_TIMEOUTS`]
+    /// timeout certificates for views whose leader is the offender. Every certificate must be for
+    /// this chain, below this block, in this block's stake-set epoch and within
+    /// [`boing_primitives::LIVENESS_V2_WINDOW_BLOCKS`]; its quorum is verified against the block's
+    /// validator set and its leader re-derived from that set. Certificates at or below the
+    /// offender's previous liveness slash height can't be reused. Burns
+    /// [`boing_tokenomics::LIVENESS_V2_SLASH_BPS`] (1%); the stake set then skips the validator
+    /// for [`boing_tokenomics::LIVENESS_V2_JAIL_BLOCKS`].
+    fn execute_report_liveness_v2(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        evidence: &boing_primitives::LivenessEvidenceV2,
+        height: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        let fail = |m: String| Err(VmError::MediaBlob(m));
+        if !self.liveness_slash_active(height) || !self.consensus_v2_active(height) {
+            return fail("ReportLivenessV2 not active at this height".into());
+        }
+        let Some(schedule) = self.liveness_v2_schedule else {
+            return fail("ReportLivenessV2 needs a stake validator set without anchors".into());
+        };
+        evidence
+            .check_shape()
+            .map_err(|e| VmError::MediaBlob(format!("invalid v2 liveness evidence: {e}")))?;
+        if let Some(cid) = self.registration_chain_id {
+            if evidence.chain_id() != cid {
+                return fail("v2 liveness evidence is for another chain".into());
+            }
+        }
+        if evidence.max_height() >= height
+            || height - evidence.min_height() > boing_primitives::LIVENESS_V2_WINDOW_BLOCKS
+        {
+            return fail(format!(
+                "v2 liveness evidence must be below this block and within {} blocks of it",
+                boing_primitives::LIVENESS_V2_WINDOW_BLOCKS
+            ));
+        }
+        // The set only changes after an epoch-boundary block, so blocks (e+1)·len+1 ..= (e+2)·len
+        // share one set: every certificate must come from the same epoch as this block.
+        if schedule.epoch_len > 0 {
+            let epoch = |h: u64| h.saturating_sub(1) / schedule.epoch_len;
+            if evidence
+                .certs
+                .iter()
+                .any(|c| epoch(c.height) != epoch(height))
+            {
+                return fail("v2 liveness evidence crosses a validator-set epoch".into());
+            }
+        }
+        let validators = state
+            .slash_appeal_resolvers()
+            .ok_or_else(|| {
+                VmError::MediaBlob("ReportLivenessV2 needs the block's validator set".into())
+            })?
+            .to_vec();
+        let offender = evidence.offender;
+        if !validators.contains(&offender) {
+            return fail("v2 liveness offender is not a validator".into());
+        }
+        let quorum = boing_primitives::LivenessEvidence::quorum_size(validators.len() as u32);
+        for c in &evidence.certs {
+            let leader = boing_primitives::v2_leader_without_anchors(
+                &validators,
+                schedule.leader_rule,
+                c.height,
+                c.view,
+            );
+            if leader != Some(offender) {
+                return fail(format!(
+                    "offender did not lead view {} at height {}",
+                    c.view, c.height
+                ));
+            }
+            c.verify(quorum, |v| validators.contains(v))
+                .map_err(|e| VmError::MediaBlob(format!("invalid timeout certificate: {e}")))?;
+        }
+        if let Some(prev) = state.slash_appeals().latest_liveness_height(&offender) {
+            if evidence.min_height() <= prev {
+                return fail(format!(
+                    "timeout certificates at or below height {prev} were already reported"
+                ));
+            }
+        }
+        // Recorded at the report's block, so the jail runs a full LIVENESS_V2_JAIL_BLOCKS from
+        // here and later reports need certificates newer than this block.
+        let round = height;
+        let slash_id = state.slash_appeals().peek_next_slash_id();
+        let burned = boing_tokenomics::slash_liveness_stake_bps(
+            state,
+            &offender,
+            slash_id,
+            boing_tokenomics::LIVENESS_V2_SLASH_BPS,
+        );
+        state
+            .slash_appeals_mut()
+            .record_slash_with_id(
+                slash_id,
+                offender,
+                burned,
+                boing_state::ConsensusSlashReason::Liveness,
+                round,
+                boing_tokenomics::LIVENESS_APPEAL_WINDOW_BLOCKS,
+            )
+            .map_err(|e| VmError::MediaBlob(e.to_string()))?;
+        Self::bump_sender_nonce(state, tx)?;
         Ok(VmExecutionResult {
             gas_used: GAS_PER_TRANSFER,
             return_data: slash_id.to_le_bytes().to_vec(),
@@ -2852,6 +3035,7 @@ impl Vm {
         proposal_id: u64,
         height: u64,
         block_timestamp: u64,
+        failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         self.require_governance_consensus_active(height)?;
         let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(block_timestamp);
@@ -2872,7 +3056,15 @@ impl Vm {
                 boing_governance::GovernanceError::VotingPeriodOpen.to_string(),
             ));
         }
-        let total_stake = state.compute_native_aggregates().total_stake;
+        let aggregates = state.compute_native_aggregates();
+        let total_stake = aggregates.total_stake;
+        // From here the tx has walked every account: it pays for that, pass or fail.
+        let gas = GAS_PER_TRANSFER.saturating_add(
+            aggregates
+                .account_count
+                .saturating_mul(GAS_PER_GOVERNANCE_ACCOUNT_SCANNED),
+        );
+        *failed_gas = gas;
         let stake_by_voter: std::collections::HashMap<String, u128> = state
             .governance()
             .engine()
@@ -2898,7 +3090,7 @@ impl Vm {
             .map_err(|e| VmError::MediaBlob(e.to_string()))?;
         Self::bump_sender_nonce(state, tx)?;
         Ok(VmExecutionResult {
-            gas_used: GAS_PER_TRANSFER,
+            gas_used: gas,
             return_data: Vec::new(),
             logs: Vec::new(),
         })
@@ -3492,6 +3684,41 @@ impl Vm {
                     VmError::QaVoterIneligible("voter is not eligible under qa_pool_config")
                 }
             })?;
+        // QA v2 default (audit 2026-12-12): with an open validator set, only its current
+        // consensus set may review, so a deployer can't approve itself from faucet-funded
+        // side accounts.
+        if self.qa_pool_config.validators_only {
+            if let Some(params) = state.open_validator_params() {
+                // The set holds node ids; an open validator votes from the owner account that
+                // registered it (and holds its bond), which is usually a different key. Anchors
+                // review at once; an open validator only after QA_REVIEWER_MIN_EPOCHS epochs since
+                // it registered (decided 2026-12-12), so a throwaway faucet-funded validator would
+                // have to keep a node producing blocks unjailed that long before it can vote.
+                let open = state.open_validators();
+                let wait = QA_REVIEWER_MIN_EPOCHS.saturating_mul(params.epoch_len);
+                let height = exec_ctx.block_height;
+                let set = open.consensus_set(params).unwrap_or_default();
+                let anchor = params.anchors.contains(&voter) && set.contains(&voter);
+                let mut in_set = false;
+                let mut seasoned = false;
+                for (node, r) in &open.records {
+                    if (*node == voter || r.owner == voter) && set.contains(node) {
+                        in_set = true;
+                        seasoned |= height >= r.registered_at.saturating_add(wait);
+                    }
+                }
+                if !anchor && !in_set {
+                    return Err(VmError::QaVoterIneligible(
+                        "only current validators may review in the QA v2 pool",
+                    ));
+                }
+                if !anchor && !seasoned {
+                    return Err(VmError::QaVoterIneligible(
+                        "a new open validator may review only after its waiting period",
+                    ));
+                }
+            }
+        }
 
         let sender_state = state.get_mut(&voter).ok_or(VmError::AccountNotFound)?;
         sender_state.nonce = sender_state
@@ -7372,6 +7599,23 @@ mod governance_consensus_tx_tests {
             )
             .unwrap_err();
         assert!(err.to_string().contains("turnout"), "{err}");
+        // A failed attempt after the stake scan still pays for walking every account.
+        let (r, failed) = vm.execute_with_context_metered_limit(
+            &tx(
+                small,
+                2,
+                TransactionPayload::GovernanceAdvanceCooling { proposal_id: id },
+            ),
+            &mut state,
+            ctx(3),
+            0,
+        );
+        assert!(r.is_err());
+        let accounts = state.compute_native_aggregates().account_count;
+        assert_eq!(
+            failed,
+            GAS_PER_TRANSFER + accounts * GAS_PER_GOVERNANCE_ACCOUNT_SCANNED
+        );
         vm.execute_with_context(
             &tx(
                 big,
