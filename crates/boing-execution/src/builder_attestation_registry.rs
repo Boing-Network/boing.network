@@ -94,6 +94,42 @@ pub fn builder_attestation_claimer_storage_key(asset: &AccountId) -> [u8; 32] {
     xor32(&asset.0, &BUILDER_ATTEST_CLAIMER_XOR)
 }
 
+/// CREATE2 salt for [`builder_attestation_registry_v2_bytecode`].
+pub const BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V2: [u8; 32] =
+    *b"BOING_BUILDER_ATTEST_REG_V2\x00\x00\x00\x00\x00";
+
+/// v2 claimer-mapping tag: `key = BLAKE3(tag ‖ asset)`.
+pub const BUILDER_ATTEST_V2_CLAIMER_TAG: [u8; 32] =
+    *b"BOING_ATT_CLAIMER_V2\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+/// v2 claimer slot.
+#[must_use]
+pub fn builder_attestation_v2_claimer_storage_key(asset: &AccountId) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&BUILDER_ATTEST_V2_CLAIMER_TAG, &[&asset.0])
+}
+
+/// v2 preimage buffer (`tag ‖ asset`), above calldata and every scratch word.
+const MEM_HASH: u64 = 512;
+
+/// Push the claimer slot of the asset word at memory `asset_off` (v1: XOR; v2: hashed).
+fn append_claimer_key(code: &mut Vec<u8>, asset_off: u64, hashed: bool) {
+    push32(code, &word_u64(asset_off));
+    code.push(Opcode::MLoad as u8);
+    if hashed {
+        push32(code, &word_u64(MEM_HASH + 32));
+        code.push(Opcode::MStore as u8);
+        push32(code, &BUILDER_ATTEST_V2_CLAIMER_TAG);
+        push32(code, &word_u64(MEM_HASH));
+        code.push(Opcode::MStore as u8);
+        push32(code, &word_u64(64));
+        push32(code, &word_u64(MEM_HASH));
+        code.push(Opcode::Blake3 as u8);
+    } else {
+        push32(code, &BUILDER_ATTEST_CLAIMER_XOR);
+        code.push(Opcode::Xor as u8);
+    }
+}
+
 #[must_use]
 pub fn builder_attestation_registry_slot_storage_key(index: u64, field: u8) -> [u8; 32] {
     assert!(field <= 3);
@@ -138,11 +174,9 @@ fn append_require_caller_is_claimer(
     code: &mut Vec<u8>,
     asset_off: u64,
     fix_aborts: &mut Vec<usize>,
+    hashed: bool,
 ) {
-    push32(code, &word_u64(asset_off));
-    code.push(Opcode::MLoad as u8);
-    push32(code, &BUILDER_ATTEST_CLAIMER_XOR);
-    code.push(Opcode::Xor as u8);
+    append_claimer_key(code, asset_off, hashed);
     code.push(Opcode::SLoad as u8);
     code.push(Opcode::Caller as u8);
     code.push(Opcode::Eq as u8);
@@ -226,6 +260,21 @@ pub fn encode_builder_attest_transfer_claimer_calldata(
 /// CREATE2: [`BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V1`].
 #[must_use]
 pub fn builder_attestation_registry_bytecode() -> Vec<u8> {
+    registry_code(false)
+}
+
+/// Builder attestation registry **v2**: v1's selectors, calldata, records and logs, with claimer
+/// slots at `BLAKE3(tag ‖ asset)`. In v1 a claimer slot is `asset ^ MASK`, so `claim_asset` of a
+/// crafted asset writes into any empty slot and `transfer_asset_claimer` then sets it to any value:
+/// a revoked (zeroed) record can be refilled with a forged attestation, and an empty registry's
+/// count can be set past the cap (security review 2026-12). Needs the Blake3 opcode (public testnet
+/// block 260,000). CREATE2: [`BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V2`].
+#[must_use]
+pub fn builder_attestation_registry_v2_bytecode() -> Vec<u8> {
+    registry_code(true)
+}
+
+fn registry_code(hashed: bool) -> Vec<u8> {
     const MEM_IDX: u64 = 160;
     const MEM_TMP: u64 = 192;
     const MEM_LOG: u64 = 224;
@@ -276,10 +325,7 @@ pub fn builder_attestation_registry_bytecode() -> Vec<u8> {
         }
 
         // key = asset ^ CLAIMER_XOR → MEM_IDX
-        push32(&mut c, &word_u64(32));
-        c.push(Opcode::MLoad as u8);
-        push32(&mut c, &BUILDER_ATTEST_CLAIMER_XOR);
-        c.push(Opcode::Xor as u8);
+        append_claimer_key(&mut c, 32, hashed);
         push32(&mut c, &word_u64(MEM_IDX));
         c.push(Opcode::MStore as u8);
 
@@ -345,8 +391,8 @@ pub fn builder_attestation_registry_bytecode() -> Vec<u8> {
             fix_aborts.push(fix);
         }
 
-        append_require_caller_is_claimer(&mut c, 32, &mut fix_aborts);
-        append_require_caller_is_claimer(&mut c, 64, &mut fix_aborts);
+        append_require_caller_is_claimer(&mut c, 32, &mut fix_aborts, hashed);
+        append_require_caller_is_claimer(&mut c, 64, &mut fix_aborts, hashed);
 
         // cnt → MEM_IDX; abort if !(cnt < MAX)
         push32(&mut c, &builder_attestation_registry_count_key());
@@ -447,8 +493,8 @@ pub fn builder_attestation_registry_bytecode() -> Vec<u8> {
         push32(&mut c, &[0u8; 32]);
         c.push(Opcode::JumpI as u8);
 
-        append_require_caller_is_claimer(&mut c, 32, &mut fix_aborts);
-        append_require_caller_is_claimer(&mut c, 64, &mut fix_aborts);
+        append_require_caller_is_claimer(&mut c, 32, &mut fix_aborts, hashed);
+        append_require_caller_is_claimer(&mut c, 64, &mut fix_aborts, hashed);
 
         let off_auth_ok = c.len();
         patch_push32_dest(&mut c, fix_auth_ok, off_auth_ok);
@@ -522,10 +568,7 @@ pub fn builder_attestation_registry_bytecode() -> Vec<u8> {
     {
         let off = c.len();
         patch_push32_dest(&mut c, fix_jumps[5], off);
-        push32(&mut c, &word_u64(32));
-        c.push(Opcode::MLoad as u8);
-        push32(&mut c, &BUILDER_ATTEST_CLAIMER_XOR);
-        c.push(Opcode::Xor as u8);
+        append_claimer_key(&mut c, 32, hashed);
         c.push(Opcode::SLoad as u8);
         push32(&mut c, &word_u64(MEM_RET));
         c.push(Opcode::MStore as u8);
@@ -550,13 +593,10 @@ pub fn builder_attestation_registry_bytecode() -> Vec<u8> {
             c.push(Opcode::JumpI as u8);
             fix_aborts.push(fix);
         }
-        append_require_caller_is_claimer(&mut c, 32, &mut fix_aborts);
+        append_require_caller_is_claimer(&mut c, 32, &mut fix_aborts, hashed);
 
         // key → MEM_IDX; store new
-        push32(&mut c, &word_u64(32));
-        c.push(Opcode::MLoad as u8);
-        push32(&mut c, &BUILDER_ATTEST_CLAIMER_XOR);
-        c.push(Opcode::Xor as u8);
+        append_claimer_key(&mut c, 32, hashed);
         push32(&mut c, &word_u64(MEM_IDX));
         c.push(Opcode::MStore as u8);
 
@@ -587,14 +627,57 @@ mod tests {
         AccountId([byte; 32])
     }
 
+    thread_local! {
+        static V2: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    fn v2() -> bool {
+        V2.with(std::cell::Cell::get)
+    }
+
+    fn with_v2(f: impl FnOnce()) {
+        V2.with(|c| c.set(true));
+        f();
+        V2.with(|c| c.set(false));
+    }
+
+    fn code() -> Vec<u8> {
+        if v2() {
+            builder_attestation_registry_v2_bytecode()
+        } else {
+            builder_attestation_registry_bytecode()
+        }
+    }
+
     fn run(
         state: &mut StateStore,
         registry: AccountId,
         caller: AccountId,
         calldata: &[u8],
     ) -> Interpreter {
-        let mut it = Interpreter::new(builder_attestation_registry_bytecode(), 8_000_000);
-        it.run(caller, registry, calldata, state).unwrap();
+        let mut it = Interpreter::new(code(), 8_000_000);
+        if v2() {
+            let ctx = crate::interpreter::VmExecutionContext {
+                block_height: 260_000,
+                block_timestamp: 1,
+                native_value: true,
+                vm_hardening: false,
+                blake3_opcode: true,
+                jump_strict: true,
+                qa_canonical: false,
+            };
+            it.run_with_qa(
+                caller,
+                registry,
+                calldata,
+                state,
+                &boing_qa::RuleRegistry::new(),
+                ctx,
+            )
+            .unwrap();
+        } else {
+            it.run(caller, registry, calldata, state).unwrap();
+        }
         it
     }
 
@@ -661,7 +744,7 @@ mod tests {
         let note = [0x33u8; 32];
 
         let mut state = StateStore::new();
-        state.set_contract_code(registry, builder_attestation_registry_bytecode());
+        state.set_contract_code(registry, code());
 
         // bob cannot attest without claims
         let it = run(
@@ -785,7 +868,7 @@ mod tests {
         let note = [0u8; 32];
 
         let mut state = StateStore::new();
-        state.set_contract_code(registry, builder_attestation_registry_bytecode());
+        state.set_contract_code(registry, code());
 
         for a in [&coll, &tok] {
             run(
@@ -862,6 +945,107 @@ mod tests {
         assert!(
             matches!(r, QaResult::Allow | QaResult::Unsure),
             "expected Allow or Unsure for builder attestation registry bytecode, got {r:?}"
+        );
+    }
+
+    #[test]
+    fn v2_runs_the_shared_behaviour_tests() {
+        with_v2(|| {
+            claim_attest_get_revoke_roundtrip();
+            dual_claimer_can_revoke_after_transfer_and_duplicates_allowed();
+        });
+    }
+
+    /// Security review 2026-12: in v1 `claim_asset(slot ^ CLAIMER_XOR)` writes the caller into any
+    /// empty slot and `transfer_asset_claimer` then sets it to any value, so a revoked record can be
+    /// refilled with a forged attestation naming any builder. v2 hashes claimer keys.
+    #[test]
+    fn revoked_record_can_be_forged_in_v1_but_not_v2() {
+        let attack = || {
+            let registry = aid(0xfa);
+            let alice = aid(0xa1);
+            let mallory = aid(0x66);
+            let coll = aid(0x11);
+            let tok = aid(0x22);
+            let note = [0x33u8; 32];
+            let mut state = StateStore::new();
+            state.set_contract_code(registry, code());
+            run(
+                &mut state,
+                registry,
+                alice,
+                &encode_builder_attest_claim_asset_calldata(&coll),
+            );
+            run(
+                &mut state,
+                registry,
+                alice,
+                &encode_builder_attest_claim_asset_calldata(&tok),
+            );
+            run(
+                &mut state,
+                registry,
+                alice,
+                &encode_builder_attest_attest_calldata(&coll, &tok, &note),
+            );
+            run(
+                &mut state,
+                registry,
+                alice,
+                &encode_builder_attest_revoke_at_calldata(0),
+            );
+
+            // Mallory refills record 0 with "alice attested (coll, tok)" and a note of her choice.
+            let forged = [coll.0, tok.0, alice.0, [0x99; 32]];
+            for (field, value) in forged.iter().enumerate() {
+                let slot = builder_attestation_registry_slot_storage_key(0, field as u8);
+                let asset = AccountId(xor32(&slot, &BUILDER_ATTEST_CLAIMER_XOR));
+                run(
+                    &mut state,
+                    registry,
+                    mallory,
+                    &encode_builder_attest_claim_asset_calldata(&asset),
+                );
+                run(
+                    &mut state,
+                    registry,
+                    mallory,
+                    &encode_builder_attest_transfer_claimer_calldata(&asset, &AccountId(*value)),
+                );
+            }
+            let it = run(
+                &mut state,
+                registry,
+                mallory,
+                &encode_builder_attest_get_at_calldata(0),
+            );
+            (it.return_data.unwrap(), forged.concat())
+        };
+        let (got, forged) = attack();
+        assert_eq!(
+            got, forged,
+            "v1: revoked record refilled with a forged attestation"
+        );
+        with_v2(|| {
+            let (got, _) = attack();
+            assert_eq!(got, vec![0u8; 128], "v2: revoked record stays empty");
+        });
+    }
+
+    #[test]
+    fn builder_attestation_registry_v2_passes_protocol_qa_with_blake3() {
+        use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
+        let code = builder_attestation_registry_v2_bytecode();
+        let r = check_contract_deploy_full(
+            &code,
+            Some("dapp"),
+            None,
+            &RuleRegistry::new().with_blake3_opcodes(true),
+        );
+        assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "got {r:?}");
+        assert_ne!(
+            builder_attestation_v2_claimer_storage_key(&aid(1)),
+            builder_attestation_claimer_storage_key(&aid(1))
         );
     }
 }
