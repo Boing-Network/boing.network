@@ -71,6 +71,14 @@ pub struct NodeState {
     pub(crate) inner: Mutex<Inner>,
 }
 
+impl NodeState {
+    /// The node release is downloading or a snapshot is unpacking; a Hub restart would cut it short.
+    pub(crate) fn busy(&self) -> bool {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        inner.installing || inner.restoring
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Inner {
     pub(crate) child: Option<Child>,

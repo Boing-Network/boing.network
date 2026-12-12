@@ -6,6 +6,7 @@ use tauri::{
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+mod background_update;
 mod node_runner;
 mod node_snapshot;
 mod operator_token;
@@ -247,6 +248,9 @@ pub fn run() {
 
             // Resume the built-in node if it was running when the Hub last closed.
             node_runner::autostart(&handle);
+
+            // A Hub left open for days would otherwise keep an old node release.
+            background_update::start(&handle);
 
             Ok(())
         })
