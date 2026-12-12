@@ -404,7 +404,21 @@ pub fn boing_testnet_preset() -> NetworkPreset {
 /// the new key (`BOING_VALIDATOR_KEY`) and is the only anchor. `None` = not scheduled yet. Every
 /// testnet node must run a release with the same value before the chain reaches it. See
 /// `docs/TESTNET-ANCHOR-ROTATION.md`.
-pub const BOING_TESTNET_ANCHOR_ROTATION: Option<(u64, [u8; 32])> = None;
+///
+/// Pinned 2026-12-12 at tip 211,309: from block 225,000 the only anchor is
+/// `0x55bcadacddcb2c333d62343033e40c7e0bbec7874a9691e22b4d6e1ac1cccce4` (key generated on the
+/// hosted validator's machine; the secret is never in this repository). ONE-WAY once reached.
+pub const BOING_TESTNET_ANCHOR_ROTATION: Option<(u64, [u8; 32])> = Some((
+    BOING_TESTNET_ANCHOR_ROTATION_FROM,
+    [
+        0x55, 0xbc, 0xad, 0xac, 0xdd, 0xcb, 0x2c, 0x33, 0x3d, 0x62, 0x34, 0x30, 0x33, 0xe4, 0x0c,
+        0x7e, 0x0b, 0xbe, 0xc7, 0x87, 0x4a, 0x96, 0x91, 0xe2, 0x2b, 0x4d, 0x6e, 0x1a, 0xc1, 0xcc,
+        0xcc, 0xe4,
+    ],
+));
+
+/// First block decided by the rotated testnet anchor (see [`BOING_TESTNET_ANCHOR_ROTATION`]).
+pub const BOING_TESTNET_ANCHOR_ROTATION_FROM: u64 = 225_000;
 
 /// Parse `BOING_ANCHOR_ROTATION` (`<height>:<hex pubkey>[,<hex pubkey>...]`).
 pub fn parse_anchor_rotation(raw: &str) -> Result<boing_state::AnchorRotation, String> {
@@ -722,6 +736,33 @@ mod sign_for_chain_tests {
             Ok(Some(r))
         );
         assert!(resolve_anchor_rotation(Some(&p), Some(&format!("300001:{k}"))).is_err());
+    }
+
+    #[test]
+    fn testnet_anchor_rotation_is_pinned() {
+        let p = boing_testnet_preset();
+        let r = p.anchor_rotation.clone().expect("testnet rotation pinned");
+        assert_eq!(r.from_height, 225_000);
+        assert_eq!(
+            r,
+            parse_anchor_rotation(
+                "225000:55bcadacddcb2c333d62343033e40c7e0bbec7874a9691e22b4d6e1ac1cccce4"
+            )
+            .unwrap()
+        );
+        // The new anchor is a real key, not the keyless bootstrap account, and it lands before the
+        // December upgrade height.
+        assert_ne!(r.anchors[0], BOING_TESTNET_GENESIS_ACCOUNT);
+        assert!(r.from_height < BOING_TESTNET_UPGRADE_2026_12_FROM);
+        assert!(ed25519_dalek::VerifyingKey::from_bytes(&r.anchors[0].0).is_ok());
+        // The env value must equal the pin.
+        assert_eq!(
+            resolve_anchor_rotation(
+                Some(&p),
+                Some("225000:55bcadacddcb2c333d62343033e40c7e0bbec7874a9691e22b4d6e1ac1cccce4")
+            ),
+            Ok(Some(r))
+        );
     }
 
     #[test]
