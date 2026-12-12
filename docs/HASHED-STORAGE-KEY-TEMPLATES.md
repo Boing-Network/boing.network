@@ -14,6 +14,7 @@ The older templates store a per-account value at `account XOR MASK`. That map co
 | LP vault v2 / v3 | pool pointer | all deposits stranded; withdrawals burn shares for nothing |
 | LP share token v1 / v2 | minter | the pool can no longer mint shares |
 | Multi-token / soulbound items v1 | an item's total supply or metadata word | supply and metadata corrupted |
+| NFT collection v4 (`approve`), v1–v3 (`set_metadata_hash` by the holder) | the owner slot of another token id | the holder of any token creates a token the admin never minted, and can sell it |
 
 Deployed bytecode cannot be changed, so existing contracts stay vulnerable. The fix is a new version of each template and a move to it.
 
@@ -29,6 +30,7 @@ Every per-account slot is `BLAKE3(pad32(tag) ‖ account …)`, with one tag per
 | LP share token v3 | v1 / v2 | `lp_share_v3_balance_key` | `BOING_LP_SHARE_BAL_V3` |
 | LP vault v4 | v2 / v3 (v3 deploy-time pairing) | `lp_vault_v4_share_key` | `BOING_LP_VAULT_SHARES_V4` |
 | Multi-token v2, soulbound items v2 | v1 | `multi_token_v2_balance_storage_key` (`account ‖ item_id_word`) | `BOING_REFMT_BAL_V2` |
+| NFT collection v5 | v1–v4 (v4 behaviour, same logs) | `ref_nft_v5_{owner,metadata,approved,frozen}_storage_key(token_id)`, `ref_nft_v5_operator_storage_key(owner, operator)` | `BOING_REFNFT_OWNER_V5`, `…_METADATA_V5`, `…_APPROVED_V5`, `…_FROZEN_V5`, `…_OPERATOR_V5` |
 
 All of them use the Blake3 opcode `0x20`, so they can be deployed only from the Blake3 activation height (public testnet **260,000**; mainnet not set yet). Deploy QA rejects them before that height.
 
