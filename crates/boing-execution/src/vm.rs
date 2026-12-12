@@ -291,6 +291,9 @@ pub struct Vm {
     /// admitted. Default `None` everywhere until a release turns it on; see
     /// [`crate::ExecutionHistory::multisig_from`].
     multisig_from: Option<u64>,
+    /// Tx 33 refused in execution from this height; see
+    /// [`crate::ExecutionHistory::bls_aggregate_resolve_refused_from`].
+    bls_aggregate_resolve_refused_from: Option<u64>,
     vm_jump_strict_from: u64,
     /// Interpreter budget of one contract call (and of all call steps of one batch). Default
     /// [`GAS_PER_CONTRACT_CALL`]; a network history may set its own (mainnet beta: 10M).
@@ -533,6 +536,14 @@ impl Vm {
         self.multisig_from
     }
 
+    pub fn set_bls_aggregate_resolve_refused_from(&mut self, from: Option<u64>) {
+        self.bls_aggregate_resolve_refused_from = from;
+    }
+
+    pub fn bls_aggregate_resolve_refused_from(&self) -> Option<u64> {
+        self.bls_aggregate_resolve_refused_from
+    }
+
     pub fn multisig_active(&self, height: u64) -> bool {
         matches!(self.multisig_from, Some(h) if height >= h)
     }
@@ -709,6 +720,7 @@ impl Vm {
             bridge_chain_id: None,
             vesting_from: Some(0),
             multisig_from: None,
+            bls_aggregate_resolve_refused_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -742,6 +754,7 @@ impl Vm {
             bridge_chain_id: None,
             vesting_from: Some(0),
             multisig_from: None,
+            bls_aggregate_resolve_refused_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -778,6 +791,7 @@ impl Vm {
             bridge_chain_id: None,
             vesting_from: Some(0),
             multisig_from: None,
+            bls_aggregate_resolve_refused_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
@@ -2843,6 +2857,21 @@ impl Vm {
         let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(block_timestamp);
         // Ballots count with the voter's bonded stake now (not at vote time), and cast stake must
         // be at least a third of all bonded stake, so one small staker can't pass a proposal alone.
+        // Everyone gets the minimum voting period before votes close (cheap check first).
+        if !state
+            .governance()
+            .engine()
+            .voting_period_elapsed(
+                proposal_id,
+                now,
+                boing_governance::CONSENSUS_MIN_VOTING_PERIOD,
+            )
+            .map_err(|e| VmError::MediaBlob(e.to_string()))?
+        {
+            return Err(VmError::MediaBlob(
+                boing_governance::GovernanceError::VotingPeriodOpen.to_string(),
+            ));
+        }
         let total_stake = state.compute_native_aggregates().total_stake;
         let stake_by_voter: std::collections::HashMap<String, u128> = state
             .governance()
@@ -3114,6 +3143,12 @@ impl Vm {
         signer_bls_pubkeys: &[boing_primitives::BlsPublicKeyG1],
         height: u64,
     ) -> Result<VmExecutionResult, VmError> {
+        if matches!(self.bls_aggregate_resolve_refused_from, Some(f) if height >= f) {
+            return Err(VmError::MediaBlob(
+                "ResolveSlashAppealBlsAggregate (33) refused: its BLS keys are not bound to the resolvers on chain; use ResolveSlashAppealAttested (32)"
+                    .into(),
+            ));
+        }
         phase32_admit_bls_aggregate_resolve_tx().map_err(|e| VmError::MediaBlob(e.to_string()))?;
         if !PHASE32_BLS_AGGREGATE_SUBMIT_CONSENSUS_WIRED {
             return Err(VmError::MediaBlob(
@@ -5912,6 +5947,111 @@ mod slash_appeal_phase14_tests {
     }
 
     #[test]
+    fn bls_aggregate_33_refused_from_gate() {
+        use boing_primitives::{
+            phase27_aggregate_bls_signatures, phase27_bls_pubkey_from_ikm, phase27_bls_sign,
+            phase31_bls_aggregate_ballot_preimage, phase31_encode_signer_bitset,
+            phase31_pin_set_commitment, PHASE31_BLS_AGGREGATE_SUBMIT_CONSENSUS_WIRED,
+            PHASE31_BLS_LIVE_TX32_STILL_ED25519,
+        };
+
+        const { assert!(PHASE31_BLS_AGGREGATE_SUBMIT_CONSENSUS_WIRED) };
+        const { assert!(PHASE31_BLS_LIVE_TX32_STILL_ED25519) };
+
+        let provider = AccountId([0x61; 32]);
+        let a1 = AccountId([0x62; 32]);
+        let a2 = AccountId([0x63; 32]);
+        let a3 = AccountId([0x64; 32]);
+        let chain_id = 6913u64;
+        let ikm1 = [0x71u8; 32];
+        let ikm2 = [0x72u8; 32];
+        let pk1 = phase27_bls_pubkey_from_ikm(&ikm1).unwrap();
+        let pk2 = phase27_bls_pubkey_from_ikm(&ikm2).unwrap();
+
+        let mut state = StateStore::new();
+        fund(&mut state, provider, 100, 0, 0);
+        fund(&mut state, a1, 1_000_000, 100, 0);
+        fund(&mut state, a2, 1_000_000, 100, 0);
+        fund(&mut state, a3, 1_000_000, 100, 0);
+        fund(&mut state, boing_tokenomics::FEE_BURN_SINK, 1_000, 0, 0);
+        state
+            .slash_appeals_mut()
+            .record_slash_with_id(
+                610,
+                provider,
+                1_000,
+                ConsensusSlashReason::BlobFailedServe,
+                1,
+                1_000,
+            )
+            .unwrap();
+        state.set_slash_appeal_resolvers(Some(vec![a1, a2, a3]));
+        let mut vm = Vm::new();
+        vm.set_media_blobs_from(Some(0));
+        vm.set_registration_proof_rule(Some(chain_id), 0);
+        // Audit 2026-12-12: the tx's own BLS keys aren't bound to the resolvers, so tx 33 fails
+        // from the gate height on.
+        vm.set_bls_aggregate_resolve_refused_from(Some(3));
+        vm.execute_with_context(
+            &Transaction {
+                nonce: 0,
+                sender: provider,
+                payload: TransactionPayload::SubmitSlashAppeal {
+                    slash_id: 610,
+                    evidence: vec![],
+                },
+                access_list: AccessList::new(vec![provider], vec![provider]),
+            },
+            &mut state,
+            ctx(2),
+        )
+        .unwrap();
+
+        let pinned = [a1, a2, a3];
+        let pin_commit = phase31_pin_set_commitment(&pinned);
+        assert_eq!(
+            state
+                .slash_appeals()
+                .get_appeal(1)
+                .unwrap()
+                .pin_set_commitment,
+            pin_commit
+        );
+        let msg = phase31_bls_aggregate_ballot_preimage(chain_id, 1, 610, true, &pin_commit);
+        let s1 = phase27_bls_sign(&ikm1, &msg).unwrap();
+        let s2 = phase27_bls_sign(&ikm2, &msg).unwrap();
+        let agg = phase27_aggregate_bls_signatures(&[s1, s2]).unwrap();
+        let bits = phase31_encode_signer_bitset(&pinned, &[a1, a2]).unwrap();
+
+        // Submitter a1 (validator committee member) relays the aggregate.
+        let res = vm.execute_with_context(
+            &Transaction {
+                nonce: 0,
+                sender: a1,
+                payload: TransactionPayload::ResolveSlashAppealBlsAggregate {
+                    appeal_id: 1,
+                    approved: true,
+                    signer_bitset: bits,
+                    aggregate_signature: agg,
+                    signer_bls_pubkeys: vec![pk1, pk2],
+                },
+                access_list: AccessList::new(vec![a1], vec![a1]),
+            },
+            &mut state,
+            ctx(3),
+        );
+        let err = res.unwrap_err();
+        assert!(err.to_string().contains("not bound"), "{err}");
+        assert!(!state.slash_appeals().is_reversed(610));
+        assert!(state
+            .slash_appeals()
+            .get_appeal(1)
+            .unwrap()
+            .votes
+            .is_empty());
+    }
+
+    #[test]
     fn phase18_unattested_31_still_works() {
         let provider = AccountId([50u8; 32]);
         let validator = AccountId([51u8; 32]);
@@ -7147,7 +7287,8 @@ mod governance_consensus_tx_tests {
             &mut state,
             VmExecutionContext {
                 block_height: 3,
-                block_timestamp: 12,
+                // After the minimum voting period.
+                block_timestamp: 10 + boing_governance::CONSENSUS_MIN_VOTING_PERIOD.as_secs(),
                 ..Default::default()
             },
         )
@@ -7160,8 +7301,9 @@ mod governance_consensus_tx_tests {
         assert_ne!(root1, state.state_root());
     }
 
-    /// A small staker alone can't move a proposal to cooling: cast stake must be at least a third
-    /// of all bonded stake. Once the big staker votes too, it advances.
+    /// Cooling waits for the minimum voting period, and a small staker alone can't move a proposal
+    /// to cooling: cast stake must be at least a third of all bonded stake. Once the big staker
+    /// votes too, it advances.
     #[test]
     fn governance_cooling_needs_turnout() {
         let mut vm = Vm::new();
@@ -7173,7 +7315,8 @@ mod governance_consensus_tx_tests {
         funded(&mut state, big, 90);
         let ctx = |h: u64| VmExecutionContext {
             block_height: h,
-            block_timestamp: 10 + h,
+            // Blocks two days apart: the voting period (3 days) has passed by height 3.
+            block_timestamp: 10 + h * 2 * 86_400,
             ..Default::default()
         };
         let r = vm
@@ -7204,6 +7347,19 @@ mod governance_consensus_tx_tests {
             ctx(2),
         )
         .unwrap();
+        // Two days after the proposal: votes are still open, so cooling can't start.
+        let err = vm
+            .execute_with_context(
+                &tx(
+                    small,
+                    2,
+                    TransactionPayload::GovernanceAdvanceCooling { proposal_id: id },
+                ),
+                &mut state,
+                ctx(2),
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("voting period"), "{err}");
         let err = vm
             .execute_with_context(
                 &tx(

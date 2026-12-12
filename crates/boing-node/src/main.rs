@@ -406,6 +406,22 @@ async fn run(args: Args) -> anyhow::Result<()> {
             h
         );
     }
+    // A known network pins these heights in its preset; a different env/CLI value forks the node
+    // at that height (audit 2026-12-12), so refuse to start instead.
+    if let Some(p) = boing_node::network_preset::preset_from_env() {
+        boing_node::network_preset::refuse_pinned_gate_overrides(
+            &p,
+            [
+                media_blobs_from,
+                phase7_cap_from,
+                storage_tree_v2_from,
+                account_tree_v3_from,
+                blake3_from,
+                blobs_root_header_from,
+            ],
+        )
+        .map_err(|e| anyhow::anyhow!(e))?;
+    }
     let open_set = validator_config::resolve_open_validator_set_config(
         args.validator_set.as_deref(),
         args.open_validator_activation_height,

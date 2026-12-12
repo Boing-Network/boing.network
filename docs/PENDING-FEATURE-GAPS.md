@@ -8,7 +8,7 @@ Written 2026-12-12 after the testnet upgrade at block 260,000 was scheduled (up-
 | QA v2 | Default pool needed 10,000 BOING bonded per reviewer; testnet can't fund that. | **Fixed** on branch `qa-v2-testnet`: per-network reviewer stake, testnet = 100 BOING. Ready for a height. |
 | Native multisig | No read RPC, no SDK, no wallet or explorer support, no design review. | **RPC + SDK done** on branch `multisig-rpc` (`boing_getMultisig`, builders, golden vectors). Remaining: Boing Express signing UI, Observer display (other repos), and the design review. |
 | Liveness slashing | See below. | Design decision needed. |
-| BLS committee flip (tx 33) | See below. Security issue found. | Mempool refusal on branch `bls-tx33-unbound-keys`; on-chain key registry needed. |
+| BLS committee flip (tx 33) | See below. Security issue found. | Mempool refusal merged (PR 319); execution refuses it from testnet 260,000 / mainnet genesis; on-chain key registry needed. |
 | Boing ↔ Base bridge | Base Sepolia vault and attestor relayer not deployed. | Operator steps below. |
 
 ## Liveness slashing
@@ -35,7 +35,8 @@ Estimated work: a new evidence version (wire index after 48), execution + mempoo
 Exposure today is low: the pinned set is the block's validator set (testnet: our anchor; mainnet beta: one team validator with slashing off). It becomes real as soon as outside validators are in the set.
 
 - **Done (branch `bls-tx33-unbound-keys`):** nodes refuse tx 33 in the mempool. Node policy only, so no replay risk.
-- **Needed (consensus):** reject tx 33 in execution from a release height (could join the 260,000 upgrade if you want; first check that no historical testnet block contains a tx 33). Then add an on-chain BLS key registry: a `RegisterBlsKey { pubkey, pop }` tx from the validator's own account, PoP verified in execution, keys stored in state; tx 33 then looks keys up instead of carrying them. Only after that can the flip get a height.
+- **Done (consensus):** `ExecutionHistory::bls_aggregate_resolve_refused_from` makes tx 33 fail in execution from testnet block 260,000 (mainnet: genesis). Blocks below 260,000 replay unchanged, so history needs no check.
+- **Needed:** add an on-chain BLS key registry: a `RegisterBlsKey { pubkey, pop }` tx from the validator's own account, PoP verified in execution, keys stored in state; tx 33 then looks keys up instead of carrying them. Only after that can the flip get a height.
 
 ## Base bridge: operator steps
 

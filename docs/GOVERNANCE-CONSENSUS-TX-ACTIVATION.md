@@ -14,7 +14,7 @@ admission is **off** forever until a coordinated height is chosen
 |---------|----------|
 | `TransactionPayload::GovernancePropose` (37) | Allowlisted `qa_registry` / `qa_pool_config` / `network_fee_config`; commits into state-root registry |
 | `TransactionPayload::GovernanceVote` (38) | Stake-weighted ballot (`weight` = sender bonded stake at execution) |
-| `TransactionPayload::GovernanceAdvanceCooling` (39) | Re-measures every ballot with the voter's bonded stake **now** (stake unbonded or moved after voting no longer counts), then requires **turnout** of at least one third of all bonded stake (`CONSENSUS_MIN_TURNOUT_BPS` = 3334) and ⌈2/3⌉ approve of cast weight (`strict_quorum` forced on-chain) |
+| `TransactionPayload::GovernanceAdvanceCooling` (39) | Fails until **3 days** (`CONSENSUS_MIN_VOTING_PERIOD`, by block timestamp) after the proposal, so everyone gets time to vote before votes close (audit 2026-12-12). Then re-measures every ballot with the voter's bonded stake **now** (stake unbonded or moved after voting no longer counts), then requires **turnout** of at least one third of all bonded stake (`CONSENSUS_MIN_TURNOUT_BPS` = 3334) and ⌈2/3⌉ approve of cast weight (`strict_quorum` forced on-chain) |
 | Operator RPC (`boing_governancePropose` / `Vote` / …) | Node-local `governance.json` convenience (not in state root) |
 | Committed registry | `GovernanceRegistry` SMT leaf (`BOING_GOVERNANCE_REGISTRY_V1`); persisted as `governance_registry.bin` |
 
