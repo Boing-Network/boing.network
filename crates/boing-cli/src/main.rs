@@ -129,13 +129,20 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum IfaceCommands {
-    /// Deploy the interface registry (CREATE2, salt BOING_INTERFACE_REGISTRY_V1)
+    /// Deploy the interface registry (CREATE2, salt BOING_INTERFACE_REGISTRY_V1, or _V2 with --v2)
     Deploy {
         #[command(flatten)]
         signer: SignerArgs,
+        /// Deploy registry v2 (hashed storage keys; needs the Blake3 opcode, testnet block 260,000)
+        #[arg(long)]
+        v2: bool,
     },
     /// Print interface registry bytecode hex
-    Bytecode,
+    Bytecode {
+        /// Print registry v2
+        #[arg(long)]
+        v2: bool,
+    },
     /// Deploy the interface blob store (built-in hosting, CREATE2 salt BOING_IFACE_BLOB_STORE_V1)
     DeployBlobStore {
         #[command(flatten)]
@@ -1281,9 +1288,9 @@ async fn main() -> anyhow::Result<()> {
             };
             let rpc = cli.rpc_url.as_str();
             match cmd {
-                IfaceCommands::Deploy { signer } => iface::deploy(rpc, sg(signer)).await,
-                IfaceCommands::Bytecode => {
-                    iface::print_bytecode();
+                IfaceCommands::Deploy { signer, v2 } => iface::deploy(rpc, sg(signer), v2).await,
+                IfaceCommands::Bytecode { v2 } => {
+                    iface::print_bytecode(v2);
                     Ok(())
                 }
                 IfaceCommands::DeployBlobStore { signer } => {

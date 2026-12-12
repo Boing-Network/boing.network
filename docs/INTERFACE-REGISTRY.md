@@ -38,6 +38,16 @@ as *Published by deployer* when:
 
 boing.observer does both; otherwise it ignores the record.
 
+## Registry v2 (hashed keys)
+
+Registry v1 stores the claimer at `contract ^ CLAIMER_MASK` and record fields at `contract ^ FIELD_MASK(field)`, where the field masks differ only in their last byte. The record of the account `contract ^ d` (d = 1..15) therefore overlaps the record of `contract`. Anyone can claim that unused neighbour and, with one `set_interface`, replace `contract`'s interface hash and URI, while its claimer and publisher still show the real deployer, so the "published by deployer" check passes (security review 2026-12).
+
+**Registry v2** keeps v1's selectors, calldata, return data and log. It keys the claimer at `BLAKE3(pad32("BOING_IFACE_CLAIMER_V2") ‖ contract)` and field `f` at `BLAKE3((pad32("BOING_IFACE_FIELD_V2") with byte 31 = f) ‖ contract)`. CREATE2 salt `BOING_INTERFACE_REGISTRY_V2`; the public testnet address from the canonical deployer is `0x5e01ba7fd62d5470b0ddb7a27347e3e8ee8db87ceabc2e9211a7de73b74baed5`. It needs the Blake3 opcode (block 260,000).
+
+- **Deploy:** `boing iface deploy --v2` (CLI); `buildInterfaceRegistryV2DeployMetaTx` (SDK).
+- **Read:** `boing iface get` detects the layout from the registry's code. SDK: `fetchInterfaceRecord(read, contract, registry, 'v2')` and `interfaceRegistryLayoutOfBytecode`.
+- **Until v2 is live:** treat v1 records as unverified. Don't show a "published by deployer" badge for them unless you also check the latest `BOING_IFACE_SET_V1` log for the contract. Once v2 is live, deployers should republish there.
+
 ## Interface JSON
 
 Same shape as the observer's built-in interfaces:
