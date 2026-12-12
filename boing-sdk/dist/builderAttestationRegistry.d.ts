@@ -6,6 +6,7 @@
  * **Public testnet** registry AccountId: {@link CANONICAL_BOING_TESTNET_BUILDER_ATTESTATION_REGISTRY_HEX}
  * on `https://testnet-rpc.boing.network/` (CREATE2 salt `BOING_BUILDER_ATTEST_REG_V1`, selectors `0xE0`–`0xE6`).
  */
+import { DEFAULT_BUILDER_ATTESTATION_REGISTRY_V2_BYTECODE_HEX } from './defaultHashedTemplatesBytecodeHex.js';
 import { type ContractDeployMetaTxObject } from './canonicalDeployArtifacts.js';
 import type { SimulateResult } from './types.js';
 /**
@@ -60,6 +61,21 @@ export declare function decodeBuilderAttestGetAtReturnData(returnDataHex: string
 export declare function resolveBuilderAttestationRegistryBytecodeHex(opts?: {
     explicitHex?: string;
 }): `0x${string}`;
+/** `BOING_BUILDER_ATTEST_REG_V2` as a 32-byte salt. */
+export declare const BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V2_HEX: `0x${string}`;
+export { DEFAULT_BUILDER_ATTESTATION_REGISTRY_V2_BYTECODE_HEX };
+/**
+ * Deploy meta-tx for builder attestation registry **v2** (same calldata, records and logs as v1; claimer slots
+ * are hashed). In v1 anyone can refill a revoked record with a forged attestation through a crafted
+ * `claim_asset` + `transfer_asset_claimer` (security review 2026-12). Needs the Blake3 opcode (testnet block
+ * 260,000).
+ */
+export declare function buildBuilderAttestationRegistryV2DeployMetaTx(input?: {
+    assetName?: string;
+    assetSymbol?: string;
+    purposeCategory?: string;
+    descriptionHashHex?: string;
+}): ContractDeployMetaTxObject;
 export declare function buildBuilderAttestationRegistryDeployMetaTx(input?: {
     assetName?: string;
     assetSymbol?: string;

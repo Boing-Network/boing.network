@@ -5,17 +5,37 @@
  *
  * The VM cannot see who deployed a contract, so `claim_asset` is first-caller. Clients must check that the claimer
  * is the contract's deployer (deploy tx sender) before treating a record as "published by deployer".
+ *
+ * **Registry v2** (security review 2026-12): in v1 the slots are `contract ^ MASK` and the field masks differ only
+ * in their last byte, so anyone who claims the unused account `contract ^ d` (d = 1..15) can overwrite `contract`'s
+ * interface hash and URI while its claimer and publisher stay the real deployer. v2 keys every slot as
+ * `BLAKE3(tag ‖ contract)` and needs the Blake3 opcode (testnet block 260,000). Pass `layout: 'v2'` (or use
+ * {@link interfaceRegistryLayoutOfBytecode}) to read a v2 registry; treat v1 records as unverified.
  */
 import { blake3 } from '@noble/hashes/blake3';
 import { buildContractDeployMetaTx, ensure0xHex, type ContractDeployMetaTxObject } from './canonicalDeployArtifacts.js';
 import { predictCreate2ContractAddress } from './create2.js';
 import { DEFAULT_INTERFACE_REGISTRY_BYTECODE_HEX } from './defaultInterfaceRegistryBytecodeHex.js';
+import { DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX } from './defaultHashedTemplatesBytecodeHex.js';
 import { bytesToHex, hexToBytes, validateHex32 } from './hex.js';
 
 /** Public testnet registry (CREATE2 from the canonical DEX deployer). */
 export const CANONICAL_BOING_TESTNET_INTERFACE_REGISTRY_HEX = validateHex32(
   '0xbd7373b6a3830768b2cea3768bedc737b43d1f981123c83e7f0d75ebb310fb6c',
 );
+
+/**
+ * Public testnet registry **v2**: predicted CREATE2 address from the same canonical deployer with salt
+ * `BOING_INTERFACE_REGISTRY_V2`. Live once deployed after block 260,000.
+ */
+export const CANONICAL_BOING_TESTNET_INTERFACE_REGISTRY_V2_HEX = validateHex32(
+  '0x5e01ba7fd62d5470b0ddb7a27347e3e8ee8db87ceabc2e9211a7de73b74baed5',
+);
+
+export { DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX };
+
+/** Registry storage layout: `v1` (`contract ^ MASK`, unsafe) or `v2` (hashed keys). */
+export type InterfaceRegistryLayout = 'v1' | 'v2';
 
 export const SELECTOR_IFACE_CLAIM_ASSET = 0xd0;
 export const SELECTOR_IFACE_SET_INTERFACE = 0xd1;
@@ -37,6 +57,10 @@ function asciiWord(s: string): Uint8Array {
 
 export const INTERFACE_REGISTRY_CREATE2_SALT_V1 = asciiWord('BOING_INTERFACE_REGISTRY_V1');
 export const INTERFACE_REGISTRY_CREATE2_SALT_V1_HEX = bytesToHex(INTERFACE_REGISTRY_CREATE2_SALT_V1);
+export const INTERFACE_REGISTRY_CREATE2_SALT_V2 = asciiWord('BOING_INTERFACE_REGISTRY_V2');
+export const INTERFACE_REGISTRY_CREATE2_SALT_V2_HEX = bytesToHex(INTERFACE_REGISTRY_CREATE2_SALT_V2);
+const V2_CLAIMER_TAG = asciiWord('BOING_IFACE_CLAIMER_V2');
+const V2_FIELD_TAG_BASE = asciiWord('BOING_IFACE_FIELD_V2');
 export const IFACE_TOPIC_SET_HEX = bytesToHex(asciiWord('BOING_IFACE_SET_V1'));
 const CLAIMER_XOR = asciiWord('BOING_IFACE_CLAIMER_V1');
 const FIELD_XOR_BASE = asciiWord('BOING_IFACE_FIELD_V1');
@@ -79,15 +103,30 @@ export function interfaceJsonHashHex(json: string | Uint8Array): `0x${string}` {
   return bytesToHex(blake3(bytes)) as `0x${string}`;
 }
 
-export function interfaceRegistryClaimerStorageKeyHex(contractHex32: string): string {
+export function interfaceRegistryClaimerStorageKeyHex(contractHex32: string, layout: InterfaceRegistryLayout = 'v1'): string {
+  if (layout === 'v2') return bytesToHex(blake3(concat([V2_CLAIMER_TAG, acct(contractHex32)])));
   return bytesToHex(xor(acct(contractHex32), CLAIMER_XOR));
 }
 
-export function interfaceRegistryFieldStorageKeyHex(contractHex32: string, field: number): string {
+export function interfaceRegistryFieldStorageKeyHex(
+  contractHex32: string,
+  field: number,
+  layout: InterfaceRegistryLayout = 'v1',
+): string {
   if (!Number.isInteger(field) || field < 0 || field > IFACE_FIELD_PUBLISHER) throw new Error('bad field');
-  const m = FIELD_XOR_BASE.slice();
+  const m = (layout === 'v2' ? V2_FIELD_TAG_BASE : FIELD_XOR_BASE).slice();
   m[31] = field;
+  if (layout === 'v2') return bytesToHex(blake3(concat([m, acct(contractHex32)])));
   return bytesToHex(xor(acct(contractHex32), m));
+}
+
+/** Layout of a registry from its installed code (`null` when it is neither pinned version). */
+export function interfaceRegistryLayoutOfBytecode(codeHex: string): InterfaceRegistryLayout | null {
+  const n = (h: string) => h.trim().toLowerCase().replace(/^0x/, '');
+  const c = n(codeHex);
+  if (c === n(DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX)) return 'v2';
+  if (c === n(DEFAULT_INTERFACE_REGISTRY_BYTECODE_HEX)) return 'v1';
+  return null;
 }
 
 export function encodeIfaceClaimAssetCalldataHex(contractHex32: string): string {
@@ -153,23 +192,24 @@ export async function fetchInterfaceRecord(
   getContractStorage: StorageReader,
   contractHex32: string,
   registryHex32: string = CANONICAL_BOING_TESTNET_INTERFACE_REGISTRY_HEX,
+  layout: InterfaceRegistryLayout = 'v1',
 ): Promise<{ claimer: string | null; record: InterfaceRecord | null }> {
   const read = async (key: string) => hexToBytes((await getContractStorage(registryHex32, key)).value);
   const isZero = (u: Uint8Array) => u.every((x) => x === 0);
-  const claimerW = await read(interfaceRegistryClaimerStorageKeyHex(contractHex32));
+  const claimerW = await read(interfaceRegistryClaimerStorageKeyHex(contractHex32, layout));
   const claimer = isZero(claimerW) ? null : bytesToHex(claimerW);
-  const hash = await read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_HASH));
+  const hash = await read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_HASH, layout));
   if (isZero(hash)) return { claimer, record: null };
   const [pub, lenW] = await Promise.all([
-    read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_PUBLISHER)),
-    read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_URI_LEN)),
+    read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_PUBLISHER, layout)),
+    read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_URI_LEN, layout)),
   ]);
   let len = 0;
   for (const x of lenW.slice(24)) len = len * 256 + x;
   len = Math.min(len, INTERFACE_REGISTRY_MAX_URI_BYTES);
   const words = await Promise.all(
     Array.from({ length: Math.ceil(len / 32) }, (_, i) =>
-      read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_URI0 + i)),
+      read(interfaceRegistryFieldStorageKeyHex(contractHex32, IFACE_FIELD_URI0 + i, layout)),
     ),
   );
   const uri = new TextDecoder().decode(concat(words).slice(0, len));
@@ -182,6 +222,26 @@ export function predictInterfaceRegistryCreate2Address(deployerHex32: string): s
     INTERFACE_REGISTRY_CREATE2_SALT_V1,
     hexToBytes(DEFAULT_INTERFACE_REGISTRY_BYTECODE_HEX),
   );
+}
+
+/** CREATE2 address of registry v2 for `deployerHex32`. */
+export function predictInterfaceRegistryV2Create2Address(deployerHex32: string): string {
+  return predictCreate2ContractAddress(
+    deployerHex32,
+    INTERFACE_REGISTRY_CREATE2_SALT_V2,
+    hexToBytes(DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX),
+  );
+}
+
+/** Deploy meta-tx for registry v2 (needs the Blake3 opcode). */
+export function buildInterfaceRegistryV2DeployMetaTx(input?: { purposeCategory?: string }): ContractDeployMetaTxObject {
+  return buildContractDeployMetaTx({
+    bytecodeHex: ensure0xHex(DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX),
+    assetName: 'Interface Registry',
+    assetSymbol: 'IFACE',
+    purposeCategory: input?.purposeCategory ?? 'dapp',
+    create2SaltHex: INTERFACE_REGISTRY_CREATE2_SALT_V2_HEX,
+  });
 }
 
 export function buildInterfaceRegistryDeployMetaTx(input?: { purposeCategory?: string }): ContractDeployMetaTxObject {

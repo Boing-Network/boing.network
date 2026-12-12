@@ -14,10 +14,10 @@ use crate::token::{
 use boing_execution::{
     encode_iface_claim_asset_calldata, encode_iface_set_interface_calldata,
     interface_blob_store_bytecode, interface_json_hash, interface_registry_bytecode,
-    interface_registry_claimer_storage_key, interface_registry_field_storage_key, InterfaceRecord,
-    IFACE_FIELD_HASH, IFACE_FIELD_PUBLISHER, IFACE_FIELD_URI0, IFACE_FIELD_URI_LEN,
+    interface_registry_v2_bytecode, InterfaceRecord, InterfaceRegistryLayout, IFACE_FIELD_HASH,
+    IFACE_FIELD_PUBLISHER, IFACE_FIELD_URI0, IFACE_FIELD_URI_LEN,
     INTERFACE_BLOB_STORE_CREATE2_SALT_V1, INTERFACE_REGISTRY_CREATE2_SALT_V1,
-    INTERFACE_REGISTRY_MAX_URI_BYTES,
+    INTERFACE_REGISTRY_CREATE2_SALT_V2, INTERFACE_REGISTRY_MAX_URI_BYTES,
 };
 use boing_primitives::{
     create2_contract_address, AccessList, AccountId, SignedTransaction, Transaction,
@@ -26,27 +26,52 @@ use boing_primitives::{
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
 
-/// Public testnet interface registry (CREATE2 from the canonical DEX deployer, salt `BOING_INTERFACE_REGISTRY_V1`).
+/// Public testnet interface registry **v2** (hashed keys): predicted CREATE2 address from the canonical DEX
+/// deployer with salt `BOING_INTERFACE_REGISTRY_V2`. Deployable from block 260,000 (Blake3 opcode).
+pub const CANONICAL_TESTNET_INTERFACE_REGISTRY_V2_HEX: &str =
+    "0x5e01ba7fd62d5470b0ddb7a27347e3e8ee8db87ceabc2e9211a7de73b74baed5";
+
+/// Public testnet interface registry v1 (CREATE2 from the canonical DEX deployer, salt `BOING_INTERFACE_REGISTRY_V1`).
+/// Its records can be overwritten through a neighbouring record (security review 2026-12); use v2 once deployed.
 pub const CANONICAL_TESTNET_INTERFACE_REGISTRY_HEX: &str =
     "0xbd7373b6a3830768b2cea3768bedc737b43d1f981123c83e7f0d75ebb310fb6c";
 
-pub fn registry_address_for(deployer: &AccountId) -> AccountId {
-    create2_contract_address(
-        deployer,
-        &INTERFACE_REGISTRY_CREATE2_SALT_V1,
-        &interface_registry_bytecode(),
-    )
+/// Bytecode and CREATE2 salt of a registry version.
+fn registry_code_and_salt(v2: bool) -> (Vec<u8>, [u8; 32]) {
+    if v2 {
+        (
+            interface_registry_v2_bytecode(),
+            INTERFACE_REGISTRY_CREATE2_SALT_V2,
+        )
+    } else {
+        (
+            interface_registry_bytecode(),
+            INTERFACE_REGISTRY_CREATE2_SALT_V1,
+        )
+    }
 }
 
-pub fn build_registry_deploy_tx(key: &SigningKey, nonce: u64) -> SignedTransaction {
+/// CREATE2 address of the v1 or v2 registry for `deployer`.
+pub fn registry_address_for_version(deployer: &AccountId, v2: bool) -> AccountId {
+    let (code, salt) = registry_code_and_salt(v2);
+    create2_contract_address(deployer, &salt, &code)
+}
+
+/// Deploy tx for the v1 or v2 registry (v2 needs the Blake3 opcode).
+pub fn build_registry_deploy_tx_version(
+    key: &SigningKey,
+    nonce: u64,
+    v2: bool,
+) -> SignedTransaction {
+    let (bytecode, salt) = registry_code_and_salt(v2);
     let mut tx = Transaction {
         nonce,
         sender: account_of(key),
         payload: TransactionPayload::ContractDeployWithPurpose {
-            bytecode: interface_registry_bytecode(),
+            bytecode,
             purpose_category: "dapp".to_string(),
             description_hash: None,
-            create2_salt: Some(INTERFACE_REGISTRY_CREATE2_SALT_V1),
+            create2_salt: Some(salt),
         },
         access_list: AccessList::default(),
     };
@@ -104,24 +129,38 @@ async fn storage_word(
     Ok(w)
 }
 
+/// Storage layout of the registry at `registry`, from its installed code (v1 when unknown).
+pub async fn registry_layout(
+    rpc_url: &str,
+    registry: &AccountId,
+) -> anyhow::Result<InterfaceRegistryLayout> {
+    let v = rpc(
+        rpc_url,
+        "boing_getContractCode",
+        json!([hex_account(registry)]),
+    )
+    .await?;
+    let s = v
+        .as_str()
+        .or_else(|| v.get("bytecode").and_then(Value::as_str))
+        .or_else(|| v.get("code").and_then(Value::as_str))
+        .unwrap_or("");
+    let code = hex::decode(s.trim_start_matches("0x")).unwrap_or_default();
+    Ok(InterfaceRegistryLayout::of_bytecode(&code).unwrap_or(InterfaceRegistryLayout::V1))
+}
+
 /// Reads the record via storage (no simulation needed). `Ok(None)` when no interface is published.
 pub async fn read_record(
     rpc_url: &str,
     registry: &AccountId,
     contract: &AccountId,
 ) -> anyhow::Result<(AccountId, Option<InterfaceRecord>)> {
-    let claimer = AccountId(
-        storage_word(
-            rpc_url,
-            registry,
-            &interface_registry_claimer_storage_key(contract),
-        )
-        .await?,
-    );
+    let layout = registry_layout(rpc_url, registry).await?;
+    let claimer = AccountId(storage_word(rpc_url, registry, &layout.claimer_key(contract)).await?);
     let hash = storage_word(
         rpc_url,
         registry,
-        &interface_registry_field_storage_key(contract, IFACE_FIELD_HASH),
+        &layout.field_key(contract, IFACE_FIELD_HASH),
     )
     .await?;
     if hash == [0u8; 32] {
@@ -131,14 +170,14 @@ pub async fn read_record(
         storage_word(
             rpc_url,
             registry,
-            &interface_registry_field_storage_key(contract, IFACE_FIELD_PUBLISHER),
+            &layout.field_key(contract, IFACE_FIELD_PUBLISHER),
         )
         .await?,
     );
     let len_w = storage_word(
         rpc_url,
         registry,
-        &interface_registry_field_storage_key(contract, IFACE_FIELD_URI_LEN),
+        &layout.field_key(contract, IFACE_FIELD_URI_LEN),
     )
     .await?;
     let len = (u64::from_be_bytes(len_w[24..32].try_into().unwrap()) as usize)
@@ -148,7 +187,7 @@ pub async fn read_record(
         let w = storage_word(
             rpc_url,
             registry,
-            &interface_registry_field_storage_key(contract, IFACE_FIELD_URI0 + i as u8),
+            &layout.field_key(contract, IFACE_FIELD_URI0 + i as u8),
         )
         .await?;
         uri.extend_from_slice(&w);
@@ -165,10 +204,13 @@ pub async fn read_record(
     ))
 }
 
-pub async fn deploy(rpc_url: &str, s: Signer) -> anyhow::Result<()> {
+pub async fn deploy(rpc_url: &str, s: Signer, v2: bool) -> anyhow::Result<()> {
     let key = resolve_signing_key(s.secret.clone(), s.secret_file.clone())?;
-    let addr = registry_address_for(&account_of(&key));
-    println!("Interface registry (CREATE2, salt BOING_INTERFACE_REGISTRY_V1)");
+    let addr = registry_address_for_version(&account_of(&key), v2);
+    println!(
+        "Interface registry (CREATE2, salt BOING_INTERFACE_REGISTRY_{})",
+        if v2 { "V2" } else { "V1" }
+    );
     println!("  deployer {}", hex_account(&account_of(&key)));
     println!("  registry {}", hex_account(&addr));
     if !s.dry_run {
@@ -186,7 +228,12 @@ pub async fn deploy(rpc_url: &str, s: Signer) -> anyhow::Result<()> {
         }
     }
     let n = nonce_for(rpc_url, &key, s.nonce).await?;
-    submit(rpc_url, &build_registry_deploy_tx(&key, n), s.dry_run).await
+    submit(
+        rpc_url,
+        &build_registry_deploy_tx_version(&key, n, v2),
+        s.dry_run,
+    )
+    .await
 }
 
 /// Built-in hosting: CREATE2 address of the interface blob store for `deployer`.
@@ -243,8 +290,8 @@ pub fn print_blob_store_bytecode() {
     println!("0x{}", hex::encode(interface_blob_store_bytecode()));
 }
 
-pub fn print_bytecode() {
-    println!("0x{}", hex::encode(interface_registry_bytecode()));
+pub fn print_bytecode(v2: bool) {
+    println!("0x{}", hex::encode(registry_code_and_salt(v2).0));
 }
 
 pub fn hash_file(path: &str) -> anyhow::Result<()> {
@@ -264,6 +311,12 @@ pub async fn get(
     let contract = parse_account(contract)?;
     let (claimer, rec) = read_record(rpc_url, &registry, &contract).await?;
     let unclaimed = claimer.0 == [0u8; 32];
+    if registry_layout(rpc_url, &registry).await? == InterfaceRegistryLayout::V1 {
+        eprintln!(
+            "note: registry v1 records can be overwritten through a neighbouring record; \
+             republish in registry v2 ({CANONICAL_TESTNET_INTERFACE_REGISTRY_V2_HEX} on testnet) once it is deployed"
+        );
+    }
     if json_out {
         let v = json!({
             "registry": hex_account(&registry),
@@ -409,15 +462,26 @@ mod tests {
             parse_account("0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e")
                 .unwrap();
         assert_eq!(
-            hex_account(&registry_address_for(&deployer)),
+            hex_account(&registry_address_for_version(&deployer, false)),
             CANONICAL_TESTNET_INTERFACE_REGISTRY_HEX
+        );
+    }
+
+    #[test]
+    fn canonical_v2_address_is_predicted_from_the_same_deployer() {
+        let deployer =
+            parse_account("0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e")
+                .unwrap();
+        assert_eq!(
+            hex_account(&registry_address_for_version(&deployer, true)),
+            CANONICAL_TESTNET_INTERFACE_REGISTRY_V2_HEX
         );
     }
 
     #[test]
     fn deploy_tx_uses_salt() {
         let key = SigningKey::from_bytes(&[7u8; 32]);
-        let stx = build_registry_deploy_tx(&key, 0);
+        let stx = build_registry_deploy_tx_version(&key, 0, false);
         match stx.tx.payload {
             TransactionPayload::ContractDeployWithPurpose { create2_salt, .. } => {
                 assert_eq!(create2_salt, Some(INTERFACE_REGISTRY_CREATE2_SALT_V1))
