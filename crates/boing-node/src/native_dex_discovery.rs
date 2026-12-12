@@ -218,6 +218,8 @@ pub(crate) fn whole_unit_token_codes() -> &'static [Vec<u8>] {
             reference_fungible_template_bytecode(),
             reference_fungible_secured_runtime_bytecode_v2(),
             reference_fungible_secured_runtime_bytecode(),
+            boing_execution::reference_fungible_template_v5_bytecode(),
+            boing_execution::reference_fungible_secured_runtime_bytecode_v3(),
         ]
     })
 }
@@ -226,6 +228,12 @@ pub(crate) fn whole_unit_token_codes() -> &'static [Vec<u8>] {
 pub(crate) fn wboing_code() -> &'static Vec<u8> {
     static CODE: OnceLock<Vec<u8>> = OnceLock::new();
     CODE.get_or_init(boing_execution::wrapped_boing_bytecode)
+}
+
+/// Deployed code of wrapped BOING v2 (hashed storage keys, same 18 decimals).
+pub(crate) fn wboing_v2_code() -> &'static Vec<u8> {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(boing_execution::wrapped_boing_v2_bytecode)
 }
 
 /// Token decimals and where they came from:
@@ -245,7 +253,7 @@ pub(crate) fn resolve_token_decimals(
         if whole_unit_token_codes().iter().any(|t| t == code) {
             return (Some(0), Some("template"));
         }
-        if *code == *wboing_code() {
+        if *code == *wboing_code() || *code == *wboing_v2_code() {
             return (Some(boing_execution::WBOING_DECIMALS), Some("template"));
         }
     }
