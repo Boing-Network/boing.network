@@ -1026,6 +1026,10 @@ fn parse_hash32_hex(s: &str) -> Result<Hash, String> {
 
 /// Most proposals `boing_getMultisig` returns in one response (newest first).
 const MULTISIG_RPC_MAX_PROPOSALS: u64 = 256;
+/// Most proposal ids `boing_getMultisig` reads per call (newest first). Without it an "open only"
+/// query walked every closed proposal of the account while holding the node lock (audit
+/// 2026-12-12); owners can create proposals without limit, so the walk was unbounded.
+const MULTISIG_RPC_MAX_SCANNED: u64 = 4_096;
 
 /// JSON for `boing_getMultisig`: config, owners, balance and proposals (newest first; open only
 /// unless `include_closed`). `multisig` is `null` when the account is not a multisig.
@@ -1052,7 +1056,8 @@ fn multisig_json(n: &BoingNode, ms: &AccountId, include_closed: bool) -> serde_j
     );
     let mut proposals = Vec::new();
     let mut id = last_id;
-    while id >= 1 && (proposals.len() as u64) < MULTISIG_RPC_MAX_PROPOSALS {
+    let scan_floor = last_id.saturating_sub(MULTISIG_RPC_MAX_SCANNED);
+    while id >= 1 && id > scan_floor && (proposals.len() as u64) < MULTISIG_RPC_MAX_PROPOSALS {
         if let Some(p) = boing_execution::read_multisig_proposal(&n.state, ms, id) {
             let stale = p.meta.epoch != m.config.epoch;
             let expired = now >= p.meta.expires_at;
@@ -1114,6 +1119,7 @@ fn multisig_json(n: &BoingNode, ms: &AccountId, include_closed: bool) -> serde_j
             "balance_boing": format_native_at(n, head, balance),
             "proposal_count": last_id,
             "proposals": proposals,
+            "scanned_from_id": scan_floor.saturating_add(1),
         },
         "as_of_height": head,
         "as_of_timestamp": now,

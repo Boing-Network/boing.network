@@ -569,6 +569,59 @@ pub fn apply_preset(node: &mut BoingNode, preset: &NetworkPreset) -> bool {
     rewrote
 }
 
+/// Consensus heights a network preset pins, with the env variable that can override each one.
+/// An override that differs from a pinned height forks that node at the height, so
+/// [`refuse_pinned_gate_overrides`] refuses to start instead.
+pub fn pinned_gates(preset: &NetworkPreset) -> [(&'static str, Option<u64>); 6] {
+    [
+        (
+            "BOING_MEDIA_BLOBS_ACTIVATION_HEIGHT",
+            preset.media_blobs_from,
+        ),
+        (
+            "BOING_MEDIA_BLOBS_PHASE7_CAP_ACTIVATION_HEIGHT",
+            preset.media_blobs_phase7_cap_from,
+        ),
+        (
+            "BOING_STORAGE_TREE_V2_ACTIVATION_HEIGHT",
+            preset.storage_tree_v2_from,
+        ),
+        (
+            "BOING_ACCOUNT_TREE_V3_ACTIVATION_HEIGHT",
+            preset.account_tree_v3_from,
+        ),
+        (
+            "BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT",
+            preset.blake3_opcode_from,
+        ),
+        (
+            "BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT",
+            preset.blobs_root_header_from,
+        ),
+    ]
+}
+
+/// Refuse a configured height (env or CLI, `None` = not set) that differs from a height the
+/// network preset pins. `configured` is in the order of [`pinned_gates`]. Gates the preset leaves
+/// unpinned (`None`) are not checked.
+pub fn refuse_pinned_gate_overrides(
+    preset: &NetworkPreset,
+    configured: [Option<u64>; 6],
+) -> Result<(), String> {
+    for ((name, pinned), set) in pinned_gates(preset).into_iter().zip(configured) {
+        if let (Some(p), Some(s)) = (pinned, set) {
+            if p != s {
+                return Err(format!(
+                    "{name} (or its CLI flag) is {s}, but chain {} pins it at {p}: a different \
+                     height forks this node. Unset it.",
+                    preset.chain_id
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod sign_for_chain_tests {
     use super::*;
@@ -753,5 +806,22 @@ mod vm_hardening_gate_tests {
         // Still off on the rest of the gaps list until their own releases.
         assert_eq!(h.multisig_from, None);
         assert_eq!(h.qa_v2_from, None);
+    }
+
+    #[test]
+    fn pinned_gate_overrides_are_refused_on_testnet() {
+        let p = boing_testnet_preset();
+        assert!(refuse_pinned_gate_overrides(&p, [None; 6]).is_ok());
+        // Same value as the pin is allowed.
+        let mut same = [None; 6];
+        same[4] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM);
+        assert!(refuse_pinned_gate_overrides(&p, same).is_ok());
+        // A different Blake3 or blobs_root height would fork the node.
+        for i in [4usize, 5] {
+            let mut cfg = [None; 6];
+            cfg[i] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM + 1);
+            let e = refuse_pinned_gate_overrides(&p, cfg).unwrap_err();
+            assert!(e.contains("pins it at 260000"), "{e}");
+        }
     }
 }
