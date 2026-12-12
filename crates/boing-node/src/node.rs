@@ -96,6 +96,10 @@ pub struct PendingCommit {
     pub new_state: StateStore,
 }
 
+/// Whether this node's mempool admits `ResolveSlashAppealBlsAggregate` (tx 33). Off until BLS
+/// keys are registered on chain with a proof of possession (docs/PENDING-FEATURE-GAPS.md).
+const BLS_AGGREGATE_RESOLVE_ADMITTED: bool = false;
+
 /// Full Boing node.
 #[allow(dead_code)]
 pub struct BoingNode {
@@ -2241,8 +2245,19 @@ impl BoingNode {
                 }
             }
             TransactionPayload::ResolveSlashAppealBlsAggregate { .. } => {
-                // Phase 31/32: BLS aggregate path is consensus-admitted.
-                // Unset flip ⇒ optional; flip active + multi-pin ⇒ required (enforced by rejecting 31/32).
+                // Node policy (2026-12-12): execution verifies the aggregate against BLS public
+                // keys carried in the tx itself, and nothing binds those keys to the pinned
+                // resolvers' accounts (no proof of possession, no on-chain key registry). A
+                // validator could generate keys for every resolver and decide any appeal. Until
+                // keys are registered on chain with a PoP, this node refuses tx 33; resolve with
+                // 32 (Ed25519 ballots). Not a consensus rule: a block that carries one still
+                // replays as before.
+                if !BLS_AGGREGATE_RESOLVE_ADMITTED {
+                    return Err(MempoolError::MediaBlobRejected(
+                        "ResolveSlashAppealBlsAggregate (33) refused: its BLS keys are not bound to the resolvers on chain yet; use ResolveSlashAppealAttested (32)"
+                            .into(),
+                    ));
+                }
                 if !boing_primitives::PHASE32_BLS_AGGREGATE_SUBMIT_CONSENSUS_WIRED {
                     return Err(MempoolError::MediaBlobRejected(
                         "ResolveSlashAppealBlsAggregate (33) consensus admit not wired; use ResolveSlashAppealAttested (32)"
@@ -2765,6 +2780,7 @@ impl BoingNode {
         // Admission keeps the node-local QA policy (by design) but applies the same height gates.
         vm.set_qa_canonical_from(self.executor.vm().qa_canonical_from());
         vm.set_qa_v2_from(self.executor.vm().qa_v2_from());
+        vm.set_qa_v2_min_voter_stake(self.executor.vm().qa_v2_min_voter_stake());
         vm.set_media_blobs_from(self.executor.vm().media_blobs_from());
         vm.set_blobs_root_header_from(self.executor.vm().blobs_root_header_from());
         vm.set_media_blobs_phase7_cap_from(self.executor.vm().media_blobs_phase7_cap_from());
@@ -2780,7 +2796,12 @@ impl BoingNode {
         let next = self.chain.height().saturating_add(1);
         self.executor.vm().qa_canonical_active(next).then(|| {
             let v2 = self.executor.vm().qa_v2_active(next);
-            boing_execution::canonical_qa_policy_at(&self.state, v2).1
+            boing_execution::canonical_qa_policy_for_network(
+                &self.state,
+                v2,
+                self.executor.vm().qa_v2_min_voter_stake(),
+            )
+            .1
         })
     }
 

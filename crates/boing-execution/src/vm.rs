@@ -179,6 +179,17 @@ pub fn canonical_qa_policy_at(
     state: &StateStore,
     qa_v2: bool,
 ) -> (RuleRegistry, QaPoolGovernanceConfig) {
+    canonical_qa_policy_for_network(state, qa_v2, None)
+}
+
+/// [`canonical_qa_policy_at`] with this network's QA v2 reviewer stake
+/// ([`crate::ExecutionHistory::qa_v2_min_voter_stake`]; `None` = the protocol default). Only the
+/// v2 default pool changes; a committed `qa_pool_config` always wins.
+pub fn canonical_qa_policy_for_network(
+    state: &StateStore,
+    qa_v2: bool,
+    qa_v2_min_voter_stake: Option<u128>,
+) -> (RuleRegistry, QaPoolGovernanceConfig) {
     let p = state.qa_policy();
     let registry = p
         .registry_json
@@ -191,7 +202,11 @@ pub fn canonical_qa_policy_at(
         .and_then(|b| boing_qa::qa_pool_config_from_json(b).ok())
         .unwrap_or_else(|| {
             if qa_v2 {
-                QaPoolGovernanceConfig::canonical_default_v2()
+                let mut c = QaPoolGovernanceConfig::canonical_default_v2();
+                if let Some(s) = qa_v2_min_voter_stake {
+                    c.min_voter_stake = s;
+                }
+                c
             } else {
                 QaPoolGovernanceConfig::canonical_default()
             }
@@ -287,6 +302,7 @@ pub struct Vm {
     /// QA v2 rules (blocklist prefix match, scam patterns at instruction boundaries, stricter
     /// default canonical pool). `None` = never. See [`crate::ExecutionHistory::qa_v2_from`].
     qa_v2_from: Option<u64>,
+    qa_v2_min_voter_stake: Option<u128>,
     /// Pool membership / quorum / voter-reward knobs (execution-time public votes).
     qa_pool_config: QaPoolGovernanceConfig,
     /// Chain id for v2 validator registration proofs (security review #14); `None` = v1 only.
@@ -571,6 +587,16 @@ impl Vm {
         self.qa_v2_from
     }
 
+    /// QA v2 default-pool reviewer stake override (whole BOING; see
+    /// [`crate::ExecutionHistory::qa_v2_min_voter_stake`]).
+    pub fn set_qa_v2_min_voter_stake(&mut self, stake: Option<u128>) {
+        self.qa_v2_min_voter_stake = stake;
+    }
+
+    pub fn qa_v2_min_voter_stake(&self) -> Option<u128> {
+        self.qa_v2_min_voter_stake
+    }
+
     pub fn qa_v2_active(&self, height: u64) -> bool {
         matches!(self.qa_v2_from, Some(f) if height >= f)
     }
@@ -606,7 +632,11 @@ impl Vm {
     /// A copy of this VM (same activation heights) running the committed on-chain QA policy in
     /// `state` instead of the node-local one. Used for block execution from `qa_canonical_from`.
     pub fn with_canonical_qa(&self, state: &StateStore, height: u64) -> Vm {
-        let (registry, pool) = canonical_qa_policy_at(state, self.qa_v2_active(height));
+        let (registry, pool) = canonical_qa_policy_for_network(
+            state,
+            self.qa_v2_active(height),
+            self.qa_v2_min_voter_stake,
+        );
         let mut vm = self.clone();
         vm.set_qa_policies(registry, pool);
         vm
@@ -683,6 +713,7 @@ impl Vm {
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_v2_from: None,
+            qa_v2_min_voter_stake: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
             registration_v2_from: 0,
@@ -715,6 +746,7 @@ impl Vm {
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_v2_from: None,
+            qa_v2_min_voter_stake: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
             registration_v2_from: 0,
@@ -750,6 +782,7 @@ impl Vm {
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_v2_from: None,
+            qa_v2_min_voter_stake: None,
             qa_pool_config,
             registration_chain_id: None,
             registration_v2_from: 0,
@@ -2808,10 +2841,31 @@ impl Vm {
     ) -> Result<VmExecutionResult, VmError> {
         self.require_governance_consensus_active(height)?;
         let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(block_timestamp);
+        // Ballots count with the voter's bonded stake now (not at vote time), and cast stake must
+        // be at least a third of all bonded stake, so one small staker can't pass a proposal alone.
+        let total_stake = state.compute_native_aggregates().total_stake;
+        let stake_by_voter: std::collections::HashMap<String, u128> = state
+            .governance()
+            .engine()
+            .proposal_voters(proposal_id)
+            .into_iter()
+            .map(|k| {
+                let stake = boing_governance::voter_from_key_hex(&k)
+                    .and_then(|id| state.get(&AccountId(id)).map(|a| a.stake))
+                    .unwrap_or(0);
+                (k, stake)
+            })
+            .collect();
         let engine = state.governance_mut().engine_mut();
         engine.set_strict_quorum(true);
         engine
-            .advance_to_cooling(proposal_id, now)
+            .advance_to_cooling_with_turnout(
+                proposal_id,
+                now,
+                |k| stake_by_voter.get(k).copied().unwrap_or(0),
+                total_stake,
+                boing_governance::CONSENSUS_MIN_TURNOUT_BPS,
+            )
             .map_err(|e| VmError::MediaBlob(e.to_string()))?;
         Self::bump_sender_nonce(state, tx)?;
         Ok(VmExecutionResult {
@@ -7104,6 +7158,91 @@ mod governance_consensus_tx_tests {
         );
         let _ = UNIX_EPOCH + Duration::from_secs(12);
         assert_ne!(root1, state.state_root());
+    }
+
+    /// A small staker alone can't move a proposal to cooling: cast stake must be at least a third
+    /// of all bonded stake. Once the big staker votes too, it advances.
+    #[test]
+    fn governance_cooling_needs_turnout() {
+        let mut vm = Vm::new();
+        vm.set_governance_consensus_from(Some(0));
+        let mut state = StateStore::new();
+        let small = AccountId([0x11; 32]);
+        let big = AccountId([0x22; 32]);
+        funded(&mut state, small, 10);
+        funded(&mut state, big, 90);
+        let ctx = |h: u64| VmExecutionContext {
+            block_height: h,
+            block_timestamp: 10 + h,
+            ..Default::default()
+        };
+        let r = vm
+            .execute_with_context(
+                &tx(
+                    small,
+                    0,
+                    TransactionPayload::GovernancePropose {
+                        target_key: "network_fee_config".into(),
+                        target_value: b"{}".to_vec(),
+                    },
+                ),
+                &mut state,
+                ctx(1),
+            )
+            .unwrap();
+        let id = u64::from_le_bytes(r.return_data[..8].try_into().unwrap());
+        vm.execute_with_context(
+            &tx(
+                small,
+                1,
+                TransactionPayload::GovernanceVote {
+                    proposal_id: id,
+                    approve: true,
+                },
+            ),
+            &mut state,
+            ctx(2),
+        )
+        .unwrap();
+        let err = vm
+            .execute_with_context(
+                &tx(
+                    small,
+                    2,
+                    TransactionPayload::GovernanceAdvanceCooling { proposal_id: id },
+                ),
+                &mut state,
+                ctx(3),
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("turnout"), "{err}");
+        vm.execute_with_context(
+            &tx(
+                big,
+                0,
+                TransactionPayload::GovernanceVote {
+                    proposal_id: id,
+                    approve: true,
+                },
+            ),
+            &mut state,
+            ctx(4),
+        )
+        .unwrap();
+        vm.execute_with_context(
+            &tx(
+                small,
+                2,
+                TransactionPayload::GovernanceAdvanceCooling { proposal_id: id },
+            ),
+            &mut state,
+            ctx(5),
+        )
+        .unwrap();
+        assert_eq!(
+            state.governance().engine().get(id).unwrap().phase,
+            boing_governance::ProposalPhase::Cooling
+        );
     }
 }
 

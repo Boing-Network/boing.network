@@ -102,6 +102,46 @@ export interface BuildVestingCreateInput {
 }
 /** Native vesting schedule (`TransactionPayload::VestingCreate`, `docs/BOING-NATIVE-VESTING.md`). */
 export declare function buildVestingCreateTransaction(input: BuildVestingCreateInput): TransactionInput;
+/** Domain of multisig account ids (Rust `MULTISIG_ACCOUNT_DOMAIN`). */
+export declare const MULTISIG_ACCOUNT_DOMAIN = "BOING_MULTISIG_ACCOUNT_V1";
+/**
+ * Account id of the multisig a `multisigCreate` tx from `creatorHex` with `creatorNonce` creates
+ * (Rust `multisig_account`): BLAKE3(domain || creator || nonce LE). Nobody holds a key for it.
+ */
+export declare function multisigAccountId(creatorHex: string, creatorNonce: bigint): string;
+/** A multisig action in hex form for the builders. */
+export type MultisigActionHexInput = {
+    kind: 'transfer';
+    toHex: string;
+    amount: bigint;
+} | {
+    kind: 'setOwners';
+    ownersHex: string[];
+    threshold: number;
+};
+/** `multisigCreate` (payload 46). Access list: sender + the new multisig account. */
+export declare function buildMultisigCreateTransaction(input: {
+    nonce: bigint;
+    senderHex: string;
+    ownersHex: string[];
+    threshold: number;
+}): TransactionInput;
+/** `multisigPropose` (payload 47). Access list: sender, multisig and a transfer's recipient. */
+export declare function buildMultisigProposeTransaction(input: {
+    nonce: bigint;
+    senderHex: string;
+    multisigHex: string;
+    action: MultisigActionHexInput;
+    /** Unix seconds; after the block time and at most 90 days later. */
+    expiresAt: bigint;
+}): TransactionInput;
+/** `multisigApprove` (payload 48). Access list: sender + multisig. */
+export declare function buildMultisigApproveTransaction(input: {
+    nonce: bigint;
+    senderHex: string;
+    multisigHex: string;
+    proposalId: bigint;
+}): TransactionInput;
 /**
  * `true` when `boing_health.rpc_surface` advertises native batch support. Older nodes omit the
  * flag (→ `false`), so callers should fall back to sequential transfers.

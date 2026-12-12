@@ -1,6 +1,7 @@
 # Blake3 + governance consensus-tx activation (M6) — deferred past genesis
 
 **Status:** Both features are **implemented and gated off forever** until heights are set.  
+**Update 2026-12-12:** Nico set the **public testnet** Blake3 height to **260,000** (pinned in the testnet preset, see [TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). Governance consensus txs and mainnet stay `null`.  
 **Disposition (2026-11-12):** **Closed as deferred past genesis / null activation** — owner **Nico**; revisit before enabling. Do **not** invent activation heights.  
 **RPC:** Keep publishing `null` / `null` until Nico names an explicit height.
 

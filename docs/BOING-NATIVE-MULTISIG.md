@@ -33,6 +33,6 @@ State lives in the multisig account's own contract storage (config, owners, prop
 
 ## Not in this change (follow-ups before activation)
 
-- An RPC read method (`boing_getMultisig`), SDK builders, Express signing support and Observer display.
+- ~~An RPC read method (`boing_getMultisig`) and SDK builders~~ (done 2026-12-12). Express signing support and Observer display.
 - A review of this design in its own right (it changes consensus once activated).
 - Mainnet activation height, set in a release.

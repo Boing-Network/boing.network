@@ -40,6 +40,8 @@ export type {
   BoingAccountTransactionsPage,
   VestingSchedule,
   VestingScheduleResult,
+  MultisigResult,
+  MultisigProposalInfo,
   StakingRewardPoolPayout,
   StakingRewardPoolSettlement,
   StakingRewardPoolSettlementResult,
@@ -629,9 +631,11 @@ export {
   MAX_BATCH_CALLDATA_BYTES,
   validateBatchCalls,
   VESTING_MONTH_SECS,
+  MULTISIG_MAX_OWNERS,
+  MULTISIG_MAX_PROPOSAL_LIFETIME_SECS,
   VESTING_MAX_PERIODS,
 } from './bincode.js';
-export type { TransactionInput, TransactionPayloadInput, BatchCallInput } from './bincode.js';
+export type { TransactionInput, TransactionPayloadInput, BatchCallInput, MultisigActionInput } from './bincode.js';
 export {
   buildTransferTransaction,
   buildContractCallTransaction,
@@ -656,6 +660,11 @@ export {
   estimateGasLimit,
   withEstimatedGasLimit,
   buildVestingCreateTransaction,
+  buildMultisigCreateTransaction,
+  buildMultisigProposeTransaction,
+  buildMultisigApproveTransaction,
+  multisigAccountId,
+  MULTISIG_ACCOUNT_DOMAIN,
   vestingEscrowAccountHex,
   VESTING_ESCROW_DOMAIN,
 } from './transactionBuilder.js';
@@ -672,6 +681,7 @@ export {
 } from './fees.js';
 export type { PriorityTipTier } from './fees.js';
 export type { SignOptions, BuildContractCallWithValueInput } from './transactionBuilder.js';
+export type { MultisigActionHexInput } from './transactionBuilder.js';
 export type { BuildBatchInput, BuildBatchCall, BuildVestingCreateInput, BuildTransferInput, BuildContractCallInput, BuildDeployWithPurposeInput, Ed25519SecretKey32 } from './transactionBuilder.js';
 export {
   predictCreate2ContractAddress,
