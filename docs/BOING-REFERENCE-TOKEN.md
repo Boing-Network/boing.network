@@ -62,7 +62,25 @@ For dApps that want the **same 96-byte** `transfer` / `mint_first` layout but **
 
 v2 with **strict failures** (security review 2026-11, M3). In v1 and v2 a rejected `transfer`, `transfer_from` or `mint_first` (short balance, missing allowance, zero amount, self-transfer, repeat mint) ends with `STOP`, so the call reports success with nothing moved, and a contract that trusts call success can be fooled. v4 **faults** on every rejection and on an unknown selector, which fails the whole transaction, and `transfer` and `mint_first` return word `1`. Selectors, balance slots and allowance keys are v2's, so v2 tooling reads v4 state unchanged, and v8+ pools work with both. Use v4 for new tokens; the v2 bytes are unchanged for already-deployed tokens (pinned by `v2_bytecode_is_unchanged`).
 
-## Reference fungible **v3** (`reference_fungible_template_v3_bytecode`)
+## Reference fungible **v5** (`reference_fungible_template_v5_bytecode`)
+
+v4 semantics (strict failures) with **hashed** balance and allowance slots (security review 2026-12):
+`BLAKE3(pad32("BOING_REF_FUNGIBLE_BAL_V5") ‖ holder)` and
+`BLAKE3(pad32("BOING_REF_FUNGIBLE_ALW_V5") ‖ owner ‖ spender)`. In v1 to v4 a balance slot is
+`holder ^ MASK`, which can be pointed at any other slot of the contract by choosing the transfer
+recipient, so a crafted transfer adds to someone's allowance. Needs the Blake3 opcode (public testnet
+block 260,000). Deploy v5 for every new token once Blake3 is active, and v4 until then. SDK:
+`BoingTokenVersion = 5`, `recommendedBoingTokenVersion(blake3Height, height)`,
+`fungibleV5BalanceStorageKeyHex` / `fungibleV5AllowanceStorageKeyHex`; Rust host twins
+`ref_fungible_v5_balance_key` / `ref_fungible_v5_allowance_key`. wBOING v2 uses the same layout. See
+[HASHED-STORAGE-KEY-TEMPLATES.md](HASHED-STORAGE-KEY-TEMPLATES.md) for the other affected templates and
+the migration plan.
+
+## Reference fungible **v3** (`reference_fungible_template_v3_bytecode`), retired
+
+> **Do not deploy v3.** Its allowance slots are hashed but its balance slots are still `holder ^ MASK`,
+> so the same forgery reaches a v3 allowance once Blake3 is live. Use **v5**. The SDK refuses v3 deploys.
+
 
 Same selectors and balance layout as **v2**, but allowance slots use
 `BLAKE3(pad32("BOING_REF_FUNGIBLE_ALLOWANCE_V3") ‖ owner ‖ spender)` via live

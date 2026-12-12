@@ -246,6 +246,8 @@ export {
   getBoingTokenBalance,
   BOING_TOKEN_DEFAULT_VERSION,
   assertBoingTokenDeployable,
+  recommendedBoingTokenVersion,
+  boingTokenBalanceStorageKeyForVersionHex,
   REFERENCE_FUNGIBLE_ALLOWANCE_XOR,
   boingTokenAllowanceStorageKeyHex,
   boingTokenAllowanceStorageKeyV3Hex,
@@ -1191,6 +1193,7 @@ export * from './nativeAmount.js';
 export * from './boingCustodySwap.js';
 export * from './boingLpVaultV2.js';
 export * from './boingLpVaultV3.js';
+export * from './hashedStorageTemplates.js';
 export * from './boingOpenValidator.js';
 export * from './boingNames.js';
 export * from './interfaceRegistry.js';
