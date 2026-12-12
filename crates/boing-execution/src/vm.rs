@@ -3697,8 +3697,8 @@ impl Vm {
                 let open = state.open_validators();
                 let wait = QA_REVIEWER_MIN_EPOCHS.saturating_mul(params.epoch_len);
                 let height = exec_ctx.block_height;
-                let set = open.consensus_set(params).unwrap_or_default();
-                let anchor = params.anchors.contains(&voter) && set.contains(&voter);
+                let set = open.consensus_set(params, height).unwrap_or_default();
+                let anchor = params.anchors_at(height).contains(&voter) && set.contains(&voter);
                 let mut in_set = false;
                 let mut seasoned = false;
                 for (node, r) in &open.records {

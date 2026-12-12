@@ -141,6 +141,9 @@ pub struct NetworkPreset {
     /// Blake3 VM opcode (`0x20`) + fungible template v3 activation height (consensus).
     /// `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` / the CLI flag override it.
     pub blake3_opcode_from: Option<u64>,
+    /// Scheduled replacement of [`Self::anchors`] (consensus). `BOING_ANCHOR_ROTATION` may set it on a
+    /// network that pins none; it may not change a pinned one.
+    pub anchor_rotation: Option<boing_state::AnchorRotation>,
     /// Header `blobs_root` (media blobs Phase 3) activation height (consensus).
     /// `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT` / the CLI flag override it.
     pub blobs_root_header_from: Option<u64>,
@@ -386,6 +389,67 @@ pub fn boing_testnet_preset() -> NetworkPreset {
         account_tree_v3_from: Some(BOING_TESTNET_ACCOUNT_TREE_V3_FROM),
         blake3_opcode_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
         blobs_root_header_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
+        anchor_rotation: BOING_TESTNET_ANCHOR_ROTATION.map(|(from_height, anchor)| {
+            boing_state::AnchorRotation {
+                from_height,
+                anchors: vec![AccountId(anchor)],
+            }
+        }),
+    }
+}
+
+/// Public testnet anchor rotation: `(first height, new anchor public key)`. The bootstrap anchor
+/// [`BOING_TESTNET_GENESIS_ACCOUNT`] has no signing key, so consensus v2 can never certify a block
+/// with it (the 2026-12-12 stall at 209,999). From the pinned height the hosted validator runs with
+/// the new key (`BOING_VALIDATOR_KEY`) and is the only anchor. `None` = not scheduled yet. Every
+/// testnet node must run a release with the same value before the chain reaches it. See
+/// `docs/TESTNET-ANCHOR-ROTATION.md`.
+pub const BOING_TESTNET_ANCHOR_ROTATION: Option<(u64, [u8; 32])> = None;
+
+/// Parse `BOING_ANCHOR_ROTATION` (`<height>:<hex pubkey>[,<hex pubkey>...]`).
+pub fn parse_anchor_rotation(raw: &str) -> Result<boing_state::AnchorRotation, String> {
+    let (h, keys) = raw
+        .trim()
+        .split_once(':')
+        .ok_or("expected <height>:<hex pubkey>[,<hex pubkey>...]")?;
+    let from_height = h
+        .trim()
+        .parse::<u64>()
+        .map_err(|e| format!("height: {e}"))?;
+    let anchors = keys
+        .split(',')
+        .map(|k| crate::validator_config::parse_account_id_hex(k.trim()))
+        .collect::<Result<Vec<_>, _>>()?;
+    if anchors.is_empty() {
+        return Err("at least one anchor is required".into());
+    }
+    Ok(boing_state::AnchorRotation {
+        from_height,
+        anchors,
+    })
+}
+
+/// Anchor rotation for this node: the preset's pin, or `BOING_ANCHOR_ROTATION` on a network that
+/// pins none. Refuses an env value that differs from a pinned rotation (that node would fork).
+pub fn resolve_anchor_rotation(
+    preset: Option<&NetworkPreset>,
+    env: Option<&str>,
+) -> Result<Option<boing_state::AnchorRotation>, String> {
+    let pinned = preset.and_then(|p| p.anchor_rotation.clone());
+    let configured = env
+        .filter(|s| !s.trim().is_empty())
+        .map(parse_anchor_rotation)
+        .transpose()
+        .map_err(|e| format!("BOING_ANCHOR_ROTATION: {e}"))?;
+    match (pinned, configured) {
+        (Some(p), Some(c)) if p != c => Err(format!(
+            "BOING_ANCHOR_ROTATION is set, but chain {} pins the anchor rotation at height {}: a \
+             different rotation forks this node. Unset it.",
+            preset.map(|p| p.chain_id).unwrap_or_default(),
+            p.from_height
+        )),
+        (Some(p), _) => Ok(Some(p)),
+        (None, c) => Ok(c),
     }
 }
 
@@ -633,6 +697,32 @@ pub fn refuse_pinned_gate_overrides(
 #[cfg(test)]
 mod sign_for_chain_tests {
     use super::*;
+
+    #[test]
+    fn anchor_rotation_pin_and_env() {
+        let k = "ab".repeat(32);
+        let r = parse_anchor_rotation(&format!("300000:{k}")).unwrap();
+        assert_eq!(r.from_height, 300_000);
+        assert_eq!(r.anchors, vec![AccountId([0xab; 32])]);
+        assert!(parse_anchor_rotation("300000").is_err());
+        assert!(parse_anchor_rotation("x:ab").is_err());
+        // No pin: the env value applies (devnets); nothing set = no rotation.
+        let mut p = boing_testnet_preset();
+        p.anchor_rotation = None;
+        assert_eq!(resolve_anchor_rotation(Some(&p), None), Ok(None));
+        assert_eq!(
+            resolve_anchor_rotation(Some(&p), Some(&format!("300000:{k}"))),
+            Ok(Some(r.clone()))
+        );
+        // A pin wins, and a different env value is refused.
+        p.anchor_rotation = Some(r.clone());
+        assert_eq!(resolve_anchor_rotation(Some(&p), None), Ok(Some(r.clone())));
+        assert_eq!(
+            resolve_anchor_rotation(Some(&p), Some(&format!("300000:{k}"))),
+            Ok(Some(r))
+        );
+        assert!(resolve_anchor_rotation(Some(&p), Some(&format!("300001:{k}"))).is_err());
+    }
 
     #[test]
     fn consensus_v2_defaults() {
