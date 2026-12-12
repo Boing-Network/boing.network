@@ -505,6 +505,17 @@ export class BoingClient {
         return this.request('boing_getVestingSchedule', [Number(scheduleId)]);
     }
     /**
+     * Native multisig by account (`boing_getMultisig`): owners, threshold, balance and proposals
+     * (newest first; open only unless `proposals: 'all'`). `multisig` is null when the account is
+     * not a multisig.
+     */
+    async getMultisig(multisigHex, opts) {
+        const params = [multisigHex];
+        if (opts?.proposals)
+            params.push({ proposals: opts.proposals });
+        return this.request('boing_getMultisig', params);
+    }
+    /**
      * Staking reward pool (`boing_getStakingRewardPool`): balance, rules, the month in progress with
      * each validator's uptime and estimated payout, and the latest monthly settlement.
      */

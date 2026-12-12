@@ -29,6 +29,7 @@ export const METHOD_CLASS: Readonly<Record<string, MethodClass>> = {
   "boing_getLeaderVrfOutput": "read",
   "boing_getLogs": "heavy_read",
   "boing_getMediaBlobParams": "read",
+  "boing_getMultisig": "read",
   "boing_getNameInfo": "read",
   "boing_getNetworkFeePolicy": "read",
   "boing_getNetworkInfo": "read",

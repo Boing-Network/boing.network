@@ -672,6 +672,20 @@ export class BoingClient {
   }
 
   /**
+   * Native multisig by account (`boing_getMultisig`): owners, threshold, balance and proposals
+   * (newest first; open only unless `proposals: 'all'`). `multisig` is null when the account is
+   * not a multisig.
+   */
+  async getMultisig(
+    multisigHex: string,
+    opts?: { proposals?: 'open' | 'all' }
+  ): Promise<MultisigResult> {
+    const params: unknown[] = [multisigHex];
+    if (opts?.proposals) params.push({ proposals: opts.proposals });
+    return this.request('boing_getMultisig', params);
+  }
+
+  /**
    * Staking reward pool (`boing_getStakingRewardPool`): balance, rules, the month in progress with
    * each validator's uptime and estimated payout, and the latest monthly settlement.
    */
@@ -1354,6 +1368,38 @@ export interface BoingAccountTransaction {
   success: boolean | null;
   error: string | null;
   gas_used: number | null;
+}
+
+/** One multisig proposal in `boing_getMultisig`. */
+export interface MultisigProposalInfo {
+  id: number;
+  /** `open`, `executed`, `expired`, or `voided` (the owners changed after it was proposed). */
+  status: 'open' | 'executed' | 'expired' | 'voided';
+  action:
+    | { type: 'transfer'; to: string; amount: string; amount_boing: string }
+    | { type: 'set_owners'; owners: string[]; threshold: number };
+  approvals: number;
+  approved_by: string[];
+  expires_at: number;
+  epoch: number;
+}
+
+/** `boing_getMultisig` result. Amounts are base-unit decimal strings. */
+export interface MultisigResult {
+  multisig: {
+    account: string;
+    threshold: number;
+    owners: string[];
+    epoch: number;
+    balance: string;
+    balance_boing: string;
+    proposal_count: number;
+    proposals: MultisigProposalInfo[];
+  } | null;
+  as_of_height: number;
+  as_of_timestamp: number;
+  /** `null` when multisig is off on this node. */
+  active_from_height: number | null;
 }
 
 /** One native vesting schedule (`boing_getVestingSchedule`). Amounts are base-unit decimal strings. */

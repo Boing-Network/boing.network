@@ -313,6 +313,8 @@ pub fn mainnet_preset(g: &MainnetGenesis) -> NetworkPreset {
         media_blobs_phase7_cap_from: None,
         storage_tree_v2_from: Some(0),
         account_tree_v3_from: Some(0),
+        blake3_opcode_from: None,
+        blobs_root_header_from: None,
     }
 }
 

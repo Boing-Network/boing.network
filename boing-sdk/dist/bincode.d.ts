@@ -83,6 +83,29 @@ export declare const PayloadVariant: {
     readonly VestingCreate: 44;
     /** Beneficiary releases the unlocked part of a vesting schedule. */
     readonly VestingClaim: 45;
+    /**
+     * Create an M-of-N native multisig account at `multisigAccountId(sender, nonce)`
+     * (`docs/BOING-NATIVE-MULTISIG.md`). Off until the network sets an activation height.
+     */
+    readonly MultisigCreate: 46;
+    /** An owner proposes an action for a multisig (counts as their approval). */
+    readonly MultisigPropose: 47;
+    /** Another owner approves; the action runs when approvals reach the threshold. */
+    readonly MultisigApprove: 48;
+};
+/** Most owners of one multisig (Rust `MULTISIG_MAX_OWNERS`). */
+export declare const MULTISIG_MAX_OWNERS = 16;
+/** Longest a multisig proposal may stay open, in seconds (Rust `MULTISIG_MAX_PROPOSAL_LIFETIME_SECS`). */
+export declare const MULTISIG_MAX_PROPOSAL_LIFETIME_SECS: bigint;
+/** What a multisig does once enough owners approve (Rust `boing_primitives::MultisigAction`). */
+export type MultisigActionInput = {
+    kind: 'transfer';
+    to: Uint8Array;
+    amount: bigint;
+} | {
+    kind: 'setOwners';
+    owners: Uint8Array[];
+    threshold: number;
 };
 /** Average Gregorian month in seconds (Rust `VESTING_MONTH_SECS`); use as `periodSecs` for monthly steps. */
 export declare const VESTING_MONTH_SECS = 2629746n;
@@ -364,6 +387,22 @@ export type TransactionPayloadInput = {
 } | {
     kind: 'vestingClaim';
     scheduleId: bigint;
+} | {
+    kind: 'multisigCreate';
+    /** 1..=16 distinct 32-byte owner accounts. */
+    owners: Uint8Array[];
+    /** Approvals needed, 1..=owners.length. */
+    threshold: number;
+} | {
+    kind: 'multisigPropose';
+    multisig: Uint8Array;
+    action: MultisigActionInput;
+    /** Unix seconds; after the block time and at most 90 days later. */
+    expiresAt: bigint;
+} | {
+    kind: 'multisigApprove';
+    multisig: Uint8Array;
+    proposalId: bigint;
 };
 export declare function encodeTransactionPayload(payload: TransactionPayloadInput): Uint8Array;
 export interface TransactionInput {
