@@ -515,3 +515,118 @@ fn soak_with_message_loss_and_restarts() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// 2026-12 testnet upgrade: a chain already on consensus v2 crosses the `blobs_root` header height
+/// (with the Blake3 opcode switching on at the same block). Blocks below it omit the field, blocks
+/// from it carry `blobs_root_of_transactions`, every v2 certificate still verifies, and a fresh
+/// follower syncs across the boundary to the same state root.
+#[test]
+fn v2_chain_crosses_blobs_root_header_height() {
+    const V2_FROM: u64 = 2;
+    const UPGRADE: u64 = 5;
+    let dir = std::env::temp_dir().join(format!("boing-v2-blobs-root-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let keys = vec![key(0)];
+    let user = key(99);
+    let genesis = ChainState::genesis(id(&keys[0]));
+    let mut v = validator(&keys, 0, &genesis, id(&user));
+    v.persistence = Some(Persistence::new(dir.join("validator")));
+    v.enable_consensus_v2(V2_FROM, CHAIN);
+    v.enable_blobs_root_header(UPGRADE);
+    v.enable_blake3_opcode(UPGRADE);
+    let mut follower = validator(&keys, 0, &genesis, id(&user));
+    follower.validator_signing_key = None;
+    follower.enable_consensus_v2(V2_FROM, CHAIN);
+    follower.enable_blobs_root_header(UPGRADE);
+    follower.enable_blake3_opcode(UPGRADE);
+
+    for height in 1..=8u64 {
+        v.submit_transaction(transfer(&user, height - 1))
+            .expect("tx admitted");
+        for _ in 0..3 {
+            if v.chain.height() == height {
+                break;
+            }
+            v.produce_block_if_ready();
+        }
+        assert_eq!(v.chain.height(), height, "validator stuck at {height}");
+        let block = v.chain.get_block_by_height(height).unwrap();
+        let expected = (height >= UPGRADE)
+            .then(|| boing_primitives::blobs_root_of_transactions(&block.transactions));
+        assert_eq!(block.header.blobs_root, expected, "blobs_root at {height}");
+        assert_eq!(
+            v.commit_cert(height).is_some(),
+            height >= V2_FROM,
+            "cert at {height}"
+        );
+    }
+
+    for height in 1..=8u64 {
+        let block = v.chain.get_block_by_height(height).unwrap();
+        if height < V2_FROM {
+            follower
+                .import_network_block_catchup(&block)
+                .unwrap_or_else(|e| panic!("legacy import {height}: {e:?}"));
+        } else {
+            assert_eq!(follower.on_synced_block_v2(block.clone()).unwrap(), None);
+            let cert = v.commit_cert(height).unwrap();
+            assert_eq!(follower.on_synced_commit_cert(cert).unwrap(), Some(height));
+        }
+        assert_eq!(
+            follower.chain.latest_hash(),
+            block.hash(),
+            "height {height}"
+        );
+    }
+    assert_eq!(follower.state.state_root(), v.state.state_root());
+
+    // A follower that missed the upgrade (no blobs_root gate) must refuse the first upgraded block
+    // instead of silently forking.
+    let mut stale = validator(&keys, 0, &genesis, id(&user));
+    stale.validator_signing_key = None;
+    stale.enable_consensus_v2(V2_FROM, CHAIN);
+    for height in 1..UPGRADE {
+        let block = v.chain.get_block_by_height(height).unwrap();
+        if height < V2_FROM {
+            stale.import_network_block_catchup(&block).unwrap();
+        } else {
+            stale.on_synced_block_v2(block).unwrap();
+            stale
+                .on_synced_commit_cert(v.commit_cert(height).unwrap())
+                .unwrap();
+        }
+    }
+    let first = v.chain.get_block_by_height(UPGRADE).unwrap();
+    let _ = stale.on_synced_block_v2(first);
+    let _ = stale.on_synced_commit_cert(v.commit_cert(UPGRADE).unwrap());
+    assert_eq!(
+        stale.chain.height(),
+        UPGRADE - 1,
+        "stale node must not import"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Four validators on consensus v2 commit across the `blobs_root` header height.
+#[test]
+fn four_validators_cross_blobs_root_header_height() {
+    const UPGRADE: u64 = 3;
+    let (mut net, user) = Net::new(4, None);
+    for n in &mut net.nodes {
+        n.enable_blobs_root_header(UPGRADE);
+        n.enable_blake3_opcode(UPGRADE);
+    }
+    for height in 1..=5u64 {
+        net.submit_everywhere(&transfer(&user, height - 1));
+        let l = net.leader(height, 0);
+        let _ = net.nodes[l].consensus_v2_tick();
+        net.flood();
+        let tip = net.nodes[0].chain.latest_hash();
+        for n in &net.nodes {
+            assert_eq!(n.chain.height(), height, "height {height}");
+            assert_eq!(n.chain.latest_hash(), tip);
+        }
+        let block = net.nodes[0].chain.get_block_by_height(height).unwrap();
+        assert_eq!(block.header.blobs_root.is_some(), height >= UPGRADE);
+    }
+}

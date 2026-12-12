@@ -93,6 +93,12 @@ pub const BOING_TESTNET_QA_CANONICAL_FROM: u64 = 1_700;
 /// is roughly one week for operators to upgrade (a busy period shortens it). ONE-WAY once reached.
 /// Override: `BOING_VESTING_ACTIVATION_HEIGHT` (`off` disables).
 pub const BOING_TESTNET_VESTING_FROM: u64 = 177_700;
+/// Testnet upgrade of 2026-12 (chosen 2026-12-12): one height turns on up-front VM gas (VM-2),
+/// the Blake3 opcode with fungible template v3, and `blobs_root` in the block header. Tip on
+/// 2026-12-11 was ~194.6k at roughly 4k blocks a day; consensus v2 switches at 210,000, so 260,000
+/// leaves about 12 days after that for operators to upgrade. Pinned here (not env) so every node
+/// that runs the release agrees. ONE-WAY once reached.
+pub const BOING_TESTNET_UPGRADE_2026_12_FROM: u64 = 260_000;
 
 /// Genesis block proposer plus the accounts funded at height 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,6 +136,12 @@ pub struct NetworkPreset {
     pub storage_tree_v2_from: Option<u64>,
     /// Account tree v3 activation height (env/CLI still override).
     pub account_tree_v3_from: Option<u64>,
+    /// Blake3 VM opcode (`0x20`) + fungible template v3 activation height (consensus).
+    /// `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` / the CLI flag override it.
+    pub blake3_opcode_from: Option<u64>,
+    /// Header `blobs_root` (media blobs Phase 3) activation height (consensus).
+    /// `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT` / the CLI flag override it.
+    pub blobs_root_header_from: Option<u64>,
 }
 
 /// Historical execution eras of the public testnet, found by replaying every committed block
@@ -165,9 +177,8 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         equivocation_slash_from: BOING_TESTNET_EQUIVOCATION_SLASH_FROM,
         vm_jump_strict_from: BOING_TESTNET_VM_JUMP_STRICT_FROM,
         qa_canonical_from: Some(BOING_TESTNET_QA_CANONICAL_FROM),
-        // Up-front VM gas (internal review 2026-11, VM-2): not on testnet yet. Turning it on is an
-        // activation height above the tip in a release, like every other rule here.
-        vm_gas_upfront_from: None,
+        // Up-front VM gas (internal review 2026-11, VM-2): on from the 2026-12 testnet upgrade.
+        vm_gas_upfront_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
         contract_call_gas_limit: None,
         // Native vesting from testnet-v0.1.28 (`BOING_VESTING_ACTIVATION_HEIGHT` overrides).
         vesting_from: Some(BOING_TESTNET_VESTING_FROM),
@@ -360,6 +371,8 @@ pub fn boing_testnet_preset() -> NetworkPreset {
         media_blobs_phase7_cap_from: Some(BOING_TESTNET_MEDIA_BLOBS_PHASE7_CAP_FROM),
         storage_tree_v2_from: Some(BOING_TESTNET_STORAGE_TREE_V2_FROM),
         account_tree_v3_from: Some(BOING_TESTNET_ACCOUNT_TREE_V3_FROM),
+        blake3_opcode_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
+        blobs_root_header_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
     }
 }
 
@@ -542,6 +555,12 @@ pub fn apply_preset(node: &mut BoingNode, preset: &NetworkPreset) -> bool {
     if let Some(h) = preset.account_tree_v3_from {
         node.enable_account_tree_v3(h);
     }
+    if let Some(h) = preset.blake3_opcode_from {
+        node.enable_blake3_opcode(h);
+    }
+    if let Some(h) = preset.blobs_root_header_from {
+        node.enable_blobs_root_header(h);
+    }
     rewrote
 }
 
@@ -703,5 +722,31 @@ mod vm_hardening_gate_tests {
         let mut h = boing_testnet_history();
         resolve_vm_hardening_from(Some(7), &mut h).unwrap();
         assert_eq!(h.vm_hardening_from, 7);
+    }
+
+    /// The 2026-12 upgrade is pinned above the live tip (~194.6k on 2026-12-11) and after the
+    /// consensus v2 switch, and all three rules share one height.
+    #[test]
+    fn testnet_upgrade_2026_12_gates() {
+        const { assert!(BOING_TESTNET_UPGRADE_2026_12_FROM > 210_000) };
+        let h = boing_testnet_history();
+        assert_eq!(
+            h.vm_gas_upfront_from,
+            Some(BOING_TESTNET_UPGRADE_2026_12_FROM)
+        );
+        assert!(!h.vm_gas_upfront_active(BOING_TESTNET_UPGRADE_2026_12_FROM - 1));
+        assert!(h.vm_gas_upfront_active(BOING_TESTNET_UPGRADE_2026_12_FROM));
+        let p = boing_testnet_preset();
+        assert_eq!(
+            p.blake3_opcode_from,
+            Some(BOING_TESTNET_UPGRADE_2026_12_FROM)
+        );
+        assert_eq!(
+            p.blobs_root_header_from,
+            Some(BOING_TESTNET_UPGRADE_2026_12_FROM)
+        );
+        // Still off on the rest of the gaps list until their own releases.
+        assert_eq!(h.multisig_from, None);
+        assert_eq!(h.qa_v2_from, None);
     }
 }
