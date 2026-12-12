@@ -20,4 +20,8 @@ export declare const REFERENCE_SOULBOUND_ITEMS_V2_DEPLOY_BYTECODE_HEX: `0x${stri
 export declare const DEFAULT_REFERENCE_NFT_V5_DEPLOY_BYTECODE_HEX: `0x${string}`;
 /** Reference NFT collection v5 installed runtime (identity for indexers / explorers). */
 export declare const DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX: `0x${string}`;
+/** Interface registry v2 (hashed claimer and record keys; CREATE2 salt `BOING_INTERFACE_REGISTRY_V2`). */
+export declare const DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX: `0x${string}`;
+/** Builder attestation registry v2 (hashed claimer keys; CREATE2 salt `BOING_BUILDER_ATTEST_REG_V2`). */
+export declare const DEFAULT_BUILDER_ATTESTATION_REGISTRY_V2_BYTECODE_HEX: `0x${string}`;
 //# sourceMappingURL=defaultHashedTemplatesBytecodeHex.d.ts.map

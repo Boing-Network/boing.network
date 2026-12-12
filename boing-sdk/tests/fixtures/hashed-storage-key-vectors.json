@@ -3,6 +3,13 @@
     "allowanceKeyHex": "0x0f5030e4cb89eae643172f897118cbccfa43cceead5bfcabe8110ec439adc783",
     "balanceKeyHex": "0x8bf38051e2a5b531da41c684fd0a1edb14ba1b113fbc78ee41c060928658e557"
   },
+  "interfaceRegistryV2": {
+    "canonicalAddressHex": "0x5e01ba7fd62d5470b0ddb7a27347e3e8ee8db87ceabc2e9211a7de73b74baed5",
+    "canonicalDeployerHex": "0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e",
+    "claimerKeyHex": "0xdfcf3679c648ae40fd637a71d2c7d4cae5207fb1db5abde23bcf142a880c1e0a",
+    "hashFieldKeyHex": "0x938ef3d90bdb9dd205dd250a61bee05e3cc11eaaf00065aa40181070aba4d717",
+    "publisherFieldKeyHex": "0xfd05197a4f52a48e882bfb38633baab2781e3e32e477e8855556d199e7ef4675"
+  },
   "itemId": "7",
   "lpShareV3": {
     "balanceKeyHex": "0x83ca2981d011c32ef990029b9f559b8c4ba78805329cd01a776579a601608070"

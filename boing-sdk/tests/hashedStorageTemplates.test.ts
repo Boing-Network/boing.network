@@ -36,6 +36,15 @@ import {
   referenceNftV4LayoutOfBytecode,
 } from '../src/referenceNftV4.js';
 import { DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX } from '../src/defaultHashedTemplatesBytecodeHex.js';
+import {
+  CANONICAL_BOING_TESTNET_INTERFACE_REGISTRY_V2_HEX,
+  DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX,
+  interfaceRegistryClaimerStorageKeyHex,
+  interfaceRegistryFieldStorageKeyHex,
+  interfaceRegistryLayoutOfBytecode,
+  predictInterfaceRegistryV2Create2Address,
+} from '../src/interfaceRegistry.js';
+import { DEFAULT_INTERFACE_REGISTRY_BYTECODE_HEX } from '../src/defaultInterfaceRegistryBytecodeHex.js';
 
 const v = JSON.parse(
   readFileSync(new URL('./fixtures/hashed-storage-key-vectors.json', import.meta.url), 'utf8'),
@@ -61,6 +70,33 @@ describe('hashed storage keys match Rust (BOING_WRITE_POOL_VECTORS=1 cargo test 
     const p = { poolHex: v.lpVaultV4.poolHex, tokenAHex: v.ownerHex, tokenBHex: v.spenderHex };
     expect(lc(bytesToHex(boingLpVaultV4DeployBytecode(p)))).toBe(lc(v.lpVaultV4.deployBytecodeHex));
     expect(predictBoingLpVaultV4Address(v.lpVaultV4.deployerHex, p)).toBe(lc(v.lpVaultV4.create2AddressHex));
+  });
+});
+
+describe('interface registry v2', () => {
+  const r = v.interfaceRegistryV2;
+  it('keys match Rust', () => {
+    expect(lc(interfaceRegistryClaimerStorageKeyHex(v.ownerHex, 'v2'))).toBe(lc(r.claimerKeyHex));
+    expect(lc(interfaceRegistryFieldStorageKeyHex(v.ownerHex, 0, 'v2'))).toBe(lc(r.hashFieldKeyHex));
+    expect(lc(interfaceRegistryFieldStorageKeyHex(v.ownerHex, 8, 'v2'))).toBe(lc(r.publisherFieldKeyHex));
+    expect(interfaceRegistryClaimerStorageKeyHex(v.ownerHex)).not.toBe(interfaceRegistryClaimerStorageKeyHex(v.ownerHex, 'v2'));
+  });
+  it('canonical v2 address and layout detection', () => {
+    expect(lc(predictInterfaceRegistryV2Create2Address(r.canonicalDeployerHex))).toBe(lc(r.canonicalAddressHex));
+    expect(lc(CANONICAL_BOING_TESTNET_INTERFACE_REGISTRY_V2_HEX)).toBe(lc(r.canonicalAddressHex));
+    expect(interfaceRegistryLayoutOfBytecode(DEFAULT_INTERFACE_REGISTRY_V2_BYTECODE_HEX)).toBe('v2');
+    expect(interfaceRegistryLayoutOfBytecode(DEFAULT_INTERFACE_REGISTRY_BYTECODE_HEX)).toBe('v1');
+    expect(interfaceRegistryLayoutOfBytecode('0x00')).toBe(null);
+  });
+});
+
+describe('builder attestation registry v2', () => {
+  it('deploys v2 bytecode with the v2 salt', async () => {
+    const m = await import('../src/builderAttestationRegistry.js');
+    const tx = m.buildBuilderAttestationRegistryV2DeployMetaTx();
+    const j = JSON.stringify(tx).toLowerCase();
+    expect(j).toContain(m.BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V2_HEX.slice(2).toLowerCase());
+    expect(j).toContain(m.DEFAULT_BUILDER_ATTESTATION_REGISTRY_V2_BYTECODE_HEX.slice(2, 200).toLowerCase());
   });
 });
 
