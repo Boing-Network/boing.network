@@ -8,7 +8,7 @@ import {
   VESTING_MONTH_SECS,
 } from '../src/bincode.js';
 import { bytesToHex, hexToBytes } from '../src/hex.js';
-import { signTransactionInput } from '../src/transactionBuilder.js';
+import { multisigAccountId, signTransactionInput } from '../src/transactionBuilder.js';
 
 /** From `cargo run -p boing-primitives --example dump_bincode` (deterministic ed25519 seed). */
 const GOLDEN = {
@@ -29,6 +29,12 @@ const GOLDEN = {
   vestingCreate:
     '2c000000040404040404040404040404040404040404040404040404040404040404040400000011415e9ca33b4c00000000000000d2496b00000000722028000000000024000000',
   vestingClaim: '2d0000000700000000000000',
+  // From crates/boing-primitives/src/multisig.rs `sdk_golden_vectors`.
+  multisigCreate: '2e00000002000000000000000101010101010101010101010101010101010101010101010101010101010101020202020202020202020202020202020202020202020202020202020202020202',
+  multisigProposeTransfer: '2f00000003030303030303030303030303030303030303030303030303030303030303030000000004040404040404040404040404040404040404040404040404040404040404040500000000000000000000000000000000d2496b00000000',
+  multisigProposeSetOwners: '2f000000030303030303030303030303030303030303030303030303030303030303030301000000010000000000000005050505050505050505050505050505050505050505050505050505050505050100d2496b00000000',
+  multisigApprove: '3000000003030303030303030303030303030303030303030303030303030303030303030700000000000000',
+  multisigAccount: '0x39907b3a3d18f446d43ce69140ecd1d6cdd7e0125fed524846dbc197233d345d',
   accessListEmpty: '00000000000000000000000000000000',
   signableHash: 'd12d13301b15a8bc8284e74e77a3f33d44c4103cdf88e6bb27742a4c475e05c4',
   signedTx:
@@ -80,6 +86,44 @@ describe('bincode golden vectors (boing-primitives)', () => {
         periodCount: 0,
       }),
     ).toThrow(/periodCount/);
+  });
+
+  it('encodes multisig payloads and derives the multisig account', () => {
+    const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
+    const acct = (n: number) => new Uint8Array(32).fill(n);
+    expect(
+      hex(encodeTransactionPayload({ kind: 'multisigCreate', owners: [acct(1), acct(2)], threshold: 2 })),
+    ).toBe(GOLDEN.multisigCreate);
+    expect(
+      hex(
+        encodeTransactionPayload({
+          kind: 'multisigPropose',
+          multisig: acct(3),
+          action: { kind: 'transfer', to: acct(4), amount: 5n },
+          expiresAt: 1_800_000_000n,
+        }),
+      ),
+    ).toBe(GOLDEN.multisigProposeTransfer);
+    expect(
+      hex(
+        encodeTransactionPayload({
+          kind: 'multisigPropose',
+          multisig: acct(3),
+          action: { kind: 'setOwners', owners: [acct(5)], threshold: 1 },
+          expiresAt: 1_800_000_000n,
+        }),
+      ),
+    ).toBe(GOLDEN.multisigProposeSetOwners);
+    expect(
+      hex(encodeTransactionPayload({ kind: 'multisigApprove', multisig: acct(3), proposalId: 7n })),
+    ).toBe(GOLDEN.multisigApprove);
+    expect(multisigAccountId('0x' + '01'.repeat(32), 7n)).toBe(GOLDEN.multisigAccount);
+    expect(() =>
+      encodeTransactionPayload({ kind: 'multisigCreate', owners: [acct(1), acct(1)], threshold: 1 }),
+    ).toThrow(/distinct/);
+    expect(() =>
+      encodeTransactionPayload({ kind: 'multisigCreate', owners: [acct(1)], threshold: 2 }),
+    ).toThrow(/threshold/);
   });
 
   it('encodes ContractDeploy payload', () => {

@@ -1024,6 +1024,103 @@ fn parse_hash32_hex(s: &str) -> Result<Hash, String> {
     Hash::from_slice(&bytes).ok_or_else(|| "invalid hash".into())
 }
 
+/// Most proposals `boing_getMultisig` returns in one response (newest first).
+const MULTISIG_RPC_MAX_PROPOSALS: u64 = 256;
+
+/// JSON for `boing_getMultisig`: config, owners, balance and proposals (newest first; open only
+/// unless `include_closed`). `multisig` is `null` when the account is not a multisig.
+fn multisig_json(n: &BoingNode, ms: &AccountId, include_closed: bool) -> serde_json::Value {
+    let head = n.chain.height();
+    let now = n
+        .chain
+        .get_block_by_height(head)
+        .map(|b| b.header.timestamp)
+        .unwrap_or(0);
+    let active_from = n.executor.vm().multisig_from();
+    let hex_id = |a: &AccountId| format!("0x{}", hex::encode(a.0));
+    let Some(m) = boing_execution::read_multisig(&n.state, ms) else {
+        return serde_json::json!({
+            "multisig": null,
+            "as_of_height": head,
+            "as_of_timestamp": now,
+            "active_from_height": active_from,
+        });
+    };
+    let last_id = boing_primitives::u64_from_storage_word(
+        &n.state
+            .get_contract_storage(ms, &boing_primitives::multisig_last_proposal_key()),
+    );
+    let mut proposals = Vec::new();
+    let mut id = last_id;
+    while id >= 1 && (proposals.len() as u64) < MULTISIG_RPC_MAX_PROPOSALS {
+        if let Some(p) = boing_execution::read_multisig_proposal(&n.state, ms, id) {
+            let stale = p.meta.epoch != m.config.epoch;
+            let expired = now >= p.meta.expires_at;
+            let status = if p.meta.executed {
+                "executed"
+            } else if stale {
+                "voided"
+            } else if expired {
+                "expired"
+            } else {
+                "open"
+            };
+            if include_closed || status == "open" {
+                let approved_by: Vec<String> = m
+                    .owners
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| p.meta.approvals & (1u16 << i) != 0)
+                    .map(|(_, o)| hex_id(o))
+                    .collect();
+                let action = match &p.action {
+                    boing_primitives::MultisigAction::Transfer { to, amount } => {
+                        serde_json::json!({
+                            "type": "transfer",
+                            "to": hex_id(to),
+                            "amount": amount.to_string(),
+                            "amount_boing": format_native_at(n, head, *amount),
+                        })
+                    }
+                    boing_primitives::MultisigAction::SetOwners { owners, threshold } => {
+                        serde_json::json!({
+                            "type": "set_owners",
+                            "owners": owners.iter().map(hex_id).collect::<Vec<_>>(),
+                            "threshold": threshold,
+                        })
+                    }
+                };
+                proposals.push(serde_json::json!({
+                    "id": p.id,
+                    "status": status,
+                    "action": action,
+                    "approvals": p.meta.approvals.count_ones(),
+                    "approved_by": approved_by,
+                    "expires_at": p.meta.expires_at,
+                    "epoch": p.meta.epoch,
+                }));
+            }
+        }
+        id -= 1;
+    }
+    let balance = n.state.get(ms).map(|a| a.balance).unwrap_or(0);
+    serde_json::json!({
+        "multisig": {
+            "account": hex_id(&m.account),
+            "threshold": m.config.threshold,
+            "owners": m.owners.iter().map(hex_id).collect::<Vec<_>>(),
+            "epoch": m.config.epoch,
+            "balance": balance.to_string(),
+            "balance_boing": format_native_at(n, head, balance),
+            "proposal_count": last_id,
+            "proposals": proposals,
+        },
+        "as_of_height": head,
+        "as_of_timestamp": now,
+        "active_from_height": active_from,
+    })
+}
+
 fn parse_account_id_hex(s: &str) -> Result<AccountId, String> {
     let bytes = hex::decode(s.trim_start_matches("0x")).map_err(|e| e.to_string())?;
     if bytes.len() != 32 {
@@ -1120,6 +1217,7 @@ const BOING_RPC_SUPPORTED_METHODS: &[&str] = &[
     "boing_getTransactionReceipt",
     "boing_getValidators",
     "boing_getVestingSchedule",
+    "boing_getMultisig",
     "boing_getStakingRewardPool",
     "boing_getStakingRewardPoolSettlement",
     "boing_getAccountTransactions",
@@ -5165,6 +5263,36 @@ async fn dispatch_jsonrpc_request(
                     "active_from_height": active_from,
                 }),
             )
+        }
+        "boing_getMultisig" => {
+            // [multisig_account_hex] or [multisig_account_hex, { "proposals": "open" | "all" }]
+            let parsed = req.params.as_ref().and_then(|p| match p {
+                serde_json::Value::Array(a) if !a.is_empty() && a.len() <= 2 => {
+                    let ms = a[0].as_str().and_then(|s| parse_account_id_hex(s).ok())?;
+                    let all = match a.get(1) {
+                        None => false,
+                        Some(o) => match o.get("proposals").and_then(|v| v.as_str()) {
+                            None | Some("open") => false,
+                            Some("all") => true,
+                            Some(_) => return None,
+                        },
+                    };
+                    Some((ms, all))
+                }
+                _ => None,
+            });
+            let Some((ms, include_closed)) = parsed else {
+                return (
+                    StatusCode::OK,
+                    rpc_error(
+                        id,
+                        -32602,
+                        "Invalid params: expected [multisig_account_hex] or [multisig_account_hex, { proposals: \"open\" | \"all\" }]".into(),
+                    ),
+                );
+            };
+            let n = node.read().await;
+            rpc_ok(id, multisig_json(&n, &ms, include_closed))
         }
         "boing_getStakingRewardPool" => {
             let n = node.read().await;

@@ -184,3 +184,94 @@ fn refused_before_activation() {
         "{err}"
     );
 }
+
+async fn rpc(app: &axum::Router, method: &str, params: serde_json::Value) -> serde_json::Value {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let body = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+    let req = axum::http::Request::builder()
+        .method("POST")
+        .uri("/")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body.to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+/// `boing_getMultisig` shows owners, threshold, balance and open proposals with who approved.
+#[tokio::test]
+async fn get_multisig_rpc() {
+    let (mut leader, mut follower) = net(Some(0));
+    let (a, b) = (key(10), key(11));
+    let payee = AccountId([0xd1; 32]);
+    let ms = multisig_account(&idk(&a), 0);
+    leader
+        .submit_transaction(signed(
+            &a,
+            0,
+            TransactionPayload::MultisigCreate {
+                owners: vec![idk(&a), idk(&b)],
+                threshold: 2,
+            },
+        ))
+        .unwrap();
+    leader
+        .submit_transaction(signed(
+            &a,
+            1,
+            TransactionPayload::Transfer {
+                to: ms,
+                amount: 50 * B,
+            },
+        ))
+        .unwrap();
+    produce_and_sync(&mut leader, &mut follower);
+    leader
+        .submit_transaction(signed(
+            &a,
+            2,
+            TransactionPayload::MultisigPropose {
+                multisig: ms,
+                action: MultisigAction::Transfer {
+                    to: payee,
+                    amount: 5 * B,
+                },
+                expires_at: now() + DAY,
+            },
+        ))
+        .unwrap();
+    produce_and_sync(&mut leader, &mut follower);
+
+    let node = std::sync::Arc::new(tokio::sync::RwLock::new(leader));
+    let app = boing_node::rpc::rpc_router(
+        node,
+        &boing_node::security::RateLimitConfig::default(),
+        None,
+        None,
+        None,
+    );
+    let hex = |x: &AccountId| format!("0x{}", hex::encode(x.0));
+    let v = rpc(&app, "boing_getMultisig", serde_json::json!([hex(&ms)])).await;
+    let m = &v["result"]["multisig"];
+    assert_eq!(m["threshold"], 2, "{v}");
+    assert_eq!(
+        m["owners"],
+        serde_json::json!([hex(&idk(&a)), hex(&idk(&b))])
+    );
+    assert_eq!(m["balance"], (50 * B).to_string());
+    assert_eq!(m["proposal_count"], 1);
+    let p = &m["proposals"][0];
+    assert_eq!(p["status"], "open");
+    assert_eq!(p["approvals"], 1);
+    assert_eq!(p["approved_by"], serde_json::json!([hex(&idk(&a))]));
+    assert_eq!(p["action"]["type"], "transfer");
+    assert_eq!(p["action"]["to"], hex(&payee));
+    assert_eq!(v["result"]["active_from_height"], 0);
+
+    let none = rpc(&app, "boing_getMultisig", serde_json::json!([hex(&payee)])).await;
+    assert!(none["result"]["multisig"].is_null(), "{none}");
+    let bad = rpc(&app, "boing_getMultisig", serde_json::json!([])).await;
+    assert_eq!(bad["error"]["code"], -32602);
+}

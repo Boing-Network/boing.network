@@ -219,6 +219,12 @@
         "result": { "type": "object" }
       },
       {
+        "name": "boing_getMultisig",
+        "summary": "Native multisig by account: owners, threshold, epoch, balance and proposals (newest first, open only unless { proposals: \"all\" }) with status, action and who approved.",
+        "params": { "type": "array", "minItems": 1, "maxItems": 2 },
+        "result": { "type": "object" }
+      },
+      {
         "name": "boing_getMediaBlobParams",
         "summary": "L1 media blob caps, activation height, and gas knobs (PutBlob; not interface SSTORE).",
         "params": { "type": "array", "maxItems": 0 },
