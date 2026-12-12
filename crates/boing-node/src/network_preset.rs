@@ -93,6 +93,8 @@ pub const BOING_TESTNET_QA_CANONICAL_FROM: u64 = 1_700;
 /// is roughly one week for operators to upgrade (a busy period shortens it). ONE-WAY once reached.
 /// Override: `BOING_VESTING_ACTIVATION_HEIGHT` (`off` disables).
 pub const BOING_TESTNET_VESTING_FROM: u64 = 177_700;
+/// QA v2 default-pool reviewer stake on the public testnet (whole BOING): the open-validator bond.
+pub const BOING_TESTNET_QA_V2_MIN_VOTER_STAKE: u128 = 100;
 
 /// Genesis block proposer plus the accounts funded at height 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -178,6 +180,9 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // default review pool): off until a release after v0.1.28 sets a height
         // (`BOING_QA_V2_ACTIVATION_HEIGHT` for rehearsals).
         qa_v2_from: None,
+        // Reviewers in the QA v2 default pool need the 100 BOING open-validator bond here (the
+        // faucet's validator grant covers it), not the 10,000 BOING stake-set minimum.
+        qa_v2_min_voter_stake: Some(BOING_TESTNET_QA_V2_MIN_VOTER_STAKE),
         reward_pool: None,
     }
 }

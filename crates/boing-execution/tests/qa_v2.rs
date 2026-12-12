@@ -3,7 +3,9 @@
 //! canonical review pool needs validator-sized stake and 3 votes. Each is checked on both sides
 //! of the activation height.
 
-use boing_execution::{canonical_qa_policy_at, BlockExecutor, ExecutionHistory};
+use boing_execution::{
+    canonical_qa_policy_at, canonical_qa_policy_for_network, BlockExecutor, ExecutionHistory,
+};
 use boing_primitives::{
     AccessList, Account, AccountId, AccountState, ExecutionReceipt, Transaction,
     TransactionPayload, BASE_UNITS_PER_BOING as B,
@@ -106,4 +108,33 @@ fn default_canonical_pool_is_stricter_from_v2() {
     let committed = QaPoolGovernanceConfig::production_default();
     st.qa_policy_mut().pool_config_json = Some(serde_json::to_vec(&committed).unwrap());
     assert_eq!(canonical_qa_policy_at(&st, true).1, committed);
+}
+
+/// A network can lower the v2 default pool's reviewer stake (testnet: its 100 BOING open-validator
+/// bond); everything else about the v2 default stays, and a committed pool config still wins.
+#[test]
+fn network_reviewer_stake_override() {
+    let st = StateStore::new();
+    let pool = canonical_qa_policy_for_network(&st, true, Some(100)).1;
+    assert_eq!(pool.min_voter_stake, 100);
+    assert_eq!(
+        pool.min_quorum_votes,
+        QaPoolGovernanceConfig::canonical_default_v2().min_quorum_votes
+    );
+    assert_eq!(
+        canonical_qa_policy_for_network(&st, true, None).1,
+        QaPoolGovernanceConfig::canonical_default_v2()
+    );
+    // Below the v2 gate the override does nothing.
+    assert_eq!(
+        canonical_qa_policy_for_network(&st, false, Some(100)).1,
+        QaPoolGovernanceConfig::canonical_default()
+    );
+    let mut st = StateStore::new();
+    let committed = QaPoolGovernanceConfig::production_default();
+    st.qa_policy_mut().pool_config_json = Some(serde_json::to_vec(&committed).unwrap());
+    assert_eq!(
+        canonical_qa_policy_for_network(&st, true, Some(100)).1,
+        committed
+    );
 }
