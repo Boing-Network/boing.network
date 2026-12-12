@@ -2183,6 +2183,13 @@ impl Vm {
         evidence: &boing_primitives::LivenessEvidence,
         height: u64,
     ) -> Result<VmExecutionResult, VmError> {
+        // Once v2 liveness reports run, the v1 report is closed so every liveness slash record
+        // from then on is a v2 one (the validator-set jail counts only those).
+        if self.liveness_v2_schedule.is_some() && self.consensus_v2_active(height) {
+            return Err(VmError::MediaBlob(
+                "ReportLiveness (v1) is replaced by ReportLivenessV2 under consensus v2".into(),
+            ));
+        }
         if !self.liveness_slash_active(height) {
             return Err(VmError::MediaBlob(format!(
                 "ReportLiveness not active until height {}",
@@ -2354,7 +2361,9 @@ impl Vm {
                 ));
             }
         }
-        let round = evidence.max_height();
+        // Recorded at the report's block, so the jail runs a full LIVENESS_V2_JAIL_BLOCKS from
+        // here and later reports need certificates newer than this block.
+        let round = height;
         let slash_id = state.slash_appeals().peek_next_slash_id();
         let burned = boing_tokenomics::slash_liveness_stake_bps(
             state,

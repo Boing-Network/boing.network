@@ -103,7 +103,8 @@ fn report(
     .map_err(|e| e.to_string())
 }
 
-/// Round robin over 4: validator i leads view 0 at heights i, i+4, i+8, ...
+/// Round robin over 4: view `v` at height `h` is led by validator `(h + v) % 4`, so the offender
+/// (index 1) leads view 1 at heights 0, 4, 8, ... Only views above 0 count.
 #[test]
 fn three_missed_views_burn_one_percent_and_cannot_be_reused() {
     let (vals, ks) = set();
@@ -113,15 +114,15 @@ fn three_missed_views_burn_one_percent_and_cannot_be_reused() {
     let mut st = state(&vals, reporter);
     let ev = |hs: [u64; 3]| LivenessEvidenceV2 {
         offender: off,
-        certs: hs.iter().map(|&h| tc(&ks, 3, h, 0)).collect(),
+        certs: hs.iter().map(|&h| tc(&ks, 3, h, 1)).collect(),
     };
-    report(&vm, &mut st, reporter, ev([5, 9, 13]), 20).unwrap();
+    report(&vm, &mut st, reporter, ev([4, 8, 12]), 20).unwrap();
     assert_eq!(st.get(&off).unwrap().stake, STAKE - STAKE / 100);
-    // Overlapping certificates were already used.
-    let err = report(&vm, &mut st, reporter, ev([13, 17, 21]), 30).unwrap_err();
+    // Certificates at or below the last report's block were already covered.
+    let err = report(&vm, &mut st, reporter, ev([16, 24, 28]), 30).unwrap_err();
     assert!(err.contains("already reported"), "{err}");
-    // Fresh ones above the last report are fine.
-    report(&vm, &mut st, reporter, ev([17, 21, 25]), 30).unwrap();
+    // Fresh ones after the last report's block are fine.
+    report(&vm, &mut st, reporter, ev([24, 28, 32]), 40).unwrap();
 }
 
 #[test]
@@ -131,10 +132,10 @@ fn wrong_leader_below_quorum_and_epoch_are_rejected() {
     let reporter = vals[0];
     let mut st = state(&vals, reporter);
     let vm0 = vm(0);
-    // Height 6 view 0 is led by vals[2], not the offender.
+    // Height 5 view 1 is led by vals[2], not the offender.
     let wrong = LivenessEvidenceV2 {
         offender: off,
-        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 6, 0), tc(&ks, 3, 9, 0)],
+        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 5, 1), tc(&ks, 3, 8, 1)],
     };
     assert!(report(&vm0, &mut st, reporter, wrong, 20)
         .unwrap_err()
@@ -142,20 +143,29 @@ fn wrong_leader_below_quorum_and_epoch_are_rejected() {
     // Two signers of four is below the BFT quorum (3).
     let thin = LivenessEvidenceV2 {
         offender: off,
-        certs: vec![tc(&ks, 2, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
+        certs: vec![tc(&ks, 2, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
     };
     assert!(report(&vm0, &mut st, reporter, thin, 20)
         .unwrap_err()
         .contains("timeout certificate"));
-    // With 10-block epochs, height 5 (epoch 0) and a report at 20 (epoch 1) don't mix.
+    // With 10-block epochs, height 4 (epoch 0) and a report at 20 (epoch 1) don't mix.
     let vm10 = vm(10);
     let cross = LivenessEvidenceV2 {
         offender: off,
-        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
+        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
     };
     assert!(report(&vm10, &mut st, reporter, cross, 20)
         .unwrap_err()
         .contains("epoch"));
+    // View 0 never counts: the offender leads view 0 at 5, 9, 13, but a view-0 leader may just
+    // have had an empty mempool.
+    let view0 = LivenessEvidenceV2 {
+        offender: off,
+        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
+    };
+    assert!(report(&vm0, &mut st, reporter, view0, 20)
+        .unwrap_err()
+        .contains("view-0"));
     assert_eq!(st.get(&off).unwrap().stake, STAKE, "nothing burned");
 }
 
@@ -165,7 +175,7 @@ fn off_without_schedule_or_activation() {
     let mut st = state(&vals, vals[0]);
     let ev = LivenessEvidenceV2 {
         offender: vals[1],
-        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
+        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
     };
     let mut no_schedule = vm(0);
     no_schedule.set_liveness_v2_schedule(None);

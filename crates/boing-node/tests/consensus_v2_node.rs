@@ -517,9 +517,9 @@ fn soak_with_message_loss_and_restarts() {
 }
 
 /// Consensus v2 liveness slashing (decided 2026-12-12: 1% + jail): a validator that stays
-/// offline leads views that time out; once three timeout certificates name it as leader, a live
-/// validator queues `ReportLivenessV2`, which executes everywhere and burns 1% of its stake. A
-/// second report can't reuse the same certificates.
+/// offline leads views that time out; once three view-1+ timeout certificates name it as leader, a
+/// live validator queues `ReportLivenessV2`, which executes everywhere and burns 1% of its stake.
+/// View-0 timeouts (here: honest leaders whose view 0 times out) never count against anyone.
 #[test]
 fn offline_validator_is_reported_from_timeout_certificates() {
     const STAKE: u128 = 1_000_000;
@@ -551,10 +551,11 @@ fn offline_validator_is_reported_from_timeout_certificates() {
                 .submit_transaction(tx.clone())
                 .expect("tx admitted");
         }
-        // A live view-0 leader proposes before anyone's timer fires, so only the offline
-        // validator's views time out.
+        // Where the offline validator leads view 1, let view 0 time out first (its honest leader
+        // doesn't get to propose) so view 1 is reached. Elsewhere a live view-0 leader proposes
+        // before anyone's timer fires.
         let l = net.leader(height, 0);
-        if !net.down[l] {
+        if !net.down[l] && net.leader(height, 1) != off {
             net.nodes[l].consensus_v2_tick();
             net.flood();
         }

@@ -1201,6 +1201,7 @@ impl BoingNode {
             &cfg,
             self.consensus.validators(),
             committed_height,
+            self.liveness_v2_jail_from(),
         );
         if let Some(ref p) = self.persistence {
             if let Err(e) = p.save_stake_validator_set(committed_height, &next) {
@@ -1219,6 +1220,15 @@ impl BoingNode {
         );
         self.consensus.set_validators(next);
         self.maybe_publish_vrf_proof_for_current_round();
+    }
+
+    /// First height from which v2 liveness slashes jail a validator out of the stake set: where
+    /// both liveness slashing and consensus v2 are on and this node runs the v2 leader schedule.
+    /// `None` = no jail (open mode, v1 consensus, or liveness slashing off).
+    pub fn liveness_v2_jail_from(&self) -> Option<u64> {
+        let vm = self.executor.vm();
+        vm.liveness_v2_schedule()?;
+        Some(vm.liveness_slash_from()?.max(vm.consensus_v2_from()?))
     }
 
     /// After a restart, re-apply the stake-derived set that was active at the tip. Uses the set persisted
@@ -1248,6 +1258,7 @@ impl BoingNode {
                     &cfg,
                     self.consensus.validators(),
                     boundary,
+                    self.liveness_v2_jail_from(),
                 )
             }
         };

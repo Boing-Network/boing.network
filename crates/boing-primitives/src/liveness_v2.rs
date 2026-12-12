@@ -8,6 +8,11 @@
 //! leader and verifies every quorum against the block's validator set, burns
 //! `boing_tokenomics::LIVENESS_V2_SLASH_BPS` (1%), and the node drops the validator from
 //! the stake set for a jail period (decided 2026-12-12).
+//!
+//! Only views above 0 count (audit 2026-12-12). A view-0 leader proposes only when its own
+//! mempool has something, so a view-0 timeout can be forced on an honest leader by flooding its
+//! mempool or just by gossip lag. From view 1 on, a leader proposes even an empty block, so a
+//! timeout there means it really did not show up.
 
 use serde::{Deserialize, Serialize};
 
@@ -70,6 +75,10 @@ pub enum LivenessV2Error {
     MixedChains,
     #[error("timeout certificates span more than {LIVENESS_V2_WINDOW_BLOCKS} blocks")]
     WindowTooWide,
+    #[error(
+        "view-0 timeout certificates don't count (the leader may have had nothing to propose)"
+    )]
+    ViewZero,
 }
 
 impl LivenessEvidenceV2 {
@@ -81,6 +90,9 @@ impl LivenessEvidenceV2 {
                 got: self.certs.len(),
                 need: LIVENESS_V2_REQUIRED_TIMEOUTS,
             });
+        }
+        if self.certs.iter().any(|c| c.view == 0) {
+            return Err(LivenessV2Error::ViewZero);
         }
         let chain = self.certs[0].chain_id;
         for w in self.certs.windows(2) {
@@ -132,7 +144,7 @@ mod tests {
     fn shape_rules() {
         let ok = LivenessEvidenceV2 {
             offender: AccountId([1; 32]),
-            certs: vec![cert(10, 0), cert(10, 3), cert(12, 1)],
+            certs: vec![cert(10, 1), cert(10, 3), cert(12, 1)],
         };
         assert_eq!(ok.check_shape(), Ok(()));
         assert_eq!(ok.max_height(), 12);
@@ -143,11 +155,14 @@ mod tests {
             Err(LivenessV2Error::WrongCount { .. })
         ));
         let mut dup = ok.clone();
-        dup.certs[1] = cert(10, 0);
+        dup.certs[1] = cert(10, 1);
         assert_eq!(dup.check_shape(), Err(LivenessV2Error::NotAscending));
         let mut wide = ok.clone();
-        wide.certs[2] = cert(10 + LIVENESS_V2_WINDOW_BLOCKS, 0);
+        wide.certs[2] = cert(10 + LIVENESS_V2_WINDOW_BLOCKS, 1);
         assert_eq!(wide.check_shape(), Err(LivenessV2Error::WindowTooWide));
+        let mut view0 = ok.clone();
+        view0.certs[0] = cert(10, 0);
+        assert_eq!(view0.check_shape(), Err(LivenessV2Error::ViewZero));
         let mut mixed = ok;
         mixed.certs[2].chain_id = 6914;
         assert_eq!(mixed.check_shape(), Err(LivenessV2Error::MixedChains));

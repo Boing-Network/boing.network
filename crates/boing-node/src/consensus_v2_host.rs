@@ -567,7 +567,9 @@ impl BoingNode {
             return;
         }
         // A certificate for the height being decided arrives before that height commits.
-        if tc.chain_id != self.v2.chain_id || tc.height > next {
+        // View 0 doesn't count: its leader only proposes with a non-empty mempool, so a
+        // timeout there isn't proof it was offline (see `boing_primitives::liveness_v2`).
+        if tc.chain_id != self.v2.chain_id || tc.height > next || tc.view == 0 {
             return;
         }
         let m = self.v2_membership();
