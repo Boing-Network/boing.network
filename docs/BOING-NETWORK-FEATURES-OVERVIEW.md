@@ -3,7 +3,7 @@
 > 👋 **Everyone:** one place that lists everything Boing Network offers today: the chain, the apps, the programs, and the tools.
 > 🛠️ **Developers / operators:** every feature that switches on at a block height lists the **exact height and network**. Section 2 has the full table.
 
-**As of:** 2026-12-11 (node release `testnet-v0.1.31`). Status words used below:
+**As of:** 2026-12-12 (node release `testnet-v0.1.31`; block 260,000 upgrade merged for `testnet-v0.1.32`, not released yet). Status words used below:
 
 | Status | Meaning |
 |--------|---------|
@@ -43,7 +43,7 @@ A node switches a rule on at the first block at or above its activation height. 
 
 ### 2.1 Public testnet (chain 6913)
 
-| Height | Feature | Release | Status (2026-12-11) |
+| Height | Feature | Release | Status (2026-12-12) |
 |-------:|---------|---------|---------------------|
 | **27** | Fees go 100% to the protocol treasury (blocks 1–26 used the old 70/20/10 proposer/treasury/burn split) | early testnet | Passed |
 | **400** | Open validator set: anyone can register a validator with a 100 BOING bond (node setting `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400`) | early testnet | Passed |
@@ -62,20 +62,18 @@ A node switches a rule on at the first block at or above its activation height. 
 | **1,700** | Canonical on-chain QA policy; Unsure deploys go to the public QA review pool; `CREATE2` uses the registry's bytecode size cap | `testnet-v0.1.23` / `0.1.24` | Passed |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | `testnet-v0.1.28` (required upgrade) | Passed |
 | **210,000** | Consensus v2: locked two-phase BFT with commit certificates; synced blocks need a certificate signed by the anchor | `testnet-v0.1.31` (required upgrade) | **Scheduled** |
+| **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header | `testnet-v0.1.32` (required upgrade; merged, not released yet) | **Scheduled** |
 
-**Shipped but off on the testnet** (no height set; each needs a release or a coordinated node setting before it turns on):
+**Shipped but off on the testnet** (no height set yet; the 2026-12-12 changes listed here are merged and wait for a later height):
 
-| Feature | Setting that would switch it on |
-|---------|---------------------------------|
-| Native multisig (M-of-N accounts) | `BOING_MULTISIG_ACTIVATION_HEIGHT` |
-| QA v2 rules (blocklist prefix match, scam patterns, stricter default review pool) | `BOING_QA_V2_ACTIVATION_HEIGHT` |
-| Up-front VM gas reservation | set in a release (`vm_gas_upfront_from`) |
-| Liveness slashing for the stake-weighted set | `BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT` |
-| Governance consensus transactions (payloads 37–39) | `BOING_GOVERNANCE_CONSENSUS_TX_ACTIVATION_HEIGHT` |
-| Blake3 VM opcode `0x20` + fungible template v3 | `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` |
-| BLS committee flip for slash appeals | not scheduled |
-| Boing ↔ Base bridge | `BOING_BRIDGE_ACTIVATION_HEIGHT` |
-| Blob root in block header | `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT` |
+| Feature | What is still needed before a height |
+|---------|---------------------------------------|
+| Native multisig (M-of-N accounts) | `boing_getMultisig` RPC and SDK builders are done; wallet and explorer support and its own review are still open (`BOING_MULTISIG_ACTIVATION_HEIGHT`) |
+| QA v2 rules (blocklist prefix match, scam patterns, stricter default review pool) | Testnet reviewer stake set to 100 BOING so testnet validators can vote; height not chosen (`BOING_QA_V2_ACTIVATION_HEIGHT`) |
+| Liveness slashing on consensus v2 | Reports built from timeout certificates: 3 missed views in 1,000 blocks cost 1% of stake plus a 1,000-block jail; height not chosen (`BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT`) |
+| Governance consensus transactions (payloads 37–39) | 33.34% stake turnout floor added; waits on the testnet anchor holding stake (`BOING_GOVERNANCE_CONSENSUS_TX_ACTIVATION_HEIGHT`) |
+| BLS committee flip for slash appeals | Nodes refuse transaction 33 until an on-chain BLS key registry binds keys to validators; not scheduled |
+| Boing ↔ Base bridge | Base vault and relayer must be deployed first (`BOING_BRIDGE_ACTIVATION_HEIGHT`) |
 
 ### 2.2 Mainnet (chain 6914)
 
@@ -100,6 +98,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 
 - **Validator set.** The testnet runs one anchor validator plus an **open validator set** (since block 400): register with a 100 BOING bond; up to 20 open validators; 100-block epochs; validators that miss more than 10% of their scheduled proposals in the 1,000-block liveness window are jailed for 500 blocks, then can unjail.
 - **Consensus v2** (testnet block **210,000**, mainnet genesis): prepare and commit votes, timeouts and view changes; a block is final only with a **commit certificate**. Nodes store certificates and serve them to peers, so a syncing node can prove the anchor approved every block it imports.
+- **Liveness slashing on consensus v2** (merged, no height yet): three timeout certificates naming a validator as leader within 1,000 blocks cost it 1% of stake and a 1,000-block jail.
 - **Equivocation slashing** (testnet block **1,600**): a validator that signs two blocks at one height loses bond; slashes can be appealed.
 - **Stake-weighted validator epochs, unbonding and VRF leader election** are implemented and opt-in for private networks.
 
@@ -116,6 +115,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 - A Boing-native VM with its own bytecode and opcodes (no EVM dependency), plus an assembler and a mini-IR transpiler in `tools/`.
 - **Reference templates:** fungible tokens (v2, v4 strict), NFTs, a multi-token (shared item types, ERC-1155-style), wBOING, LP share tokens and LP vaults.
 - **On-chain registries:** linked NFT collection ↔ token registry, builder attestation registry ("Builder attested" in apps), interface registry (published contract interfaces for explorers).
+- **Testnet block 260,000** (`testnet-v0.1.32`, not released yet): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
 - **`CREATE2`** deterministic deploys; canonical deploy artifacts published for every reference contract.
 
 ### 3.4 Protocol QA — Live
@@ -136,7 +136,7 @@ Lock BOING on chain for one beneficiary on a fixed schedule. Nobody, the creator
 
 ### 3.7 Native multisig — Off
 
-M-of-N accounts (1 to 16 owners) with propose / approve, 90-day proposal expiry and owner rotation that voids open proposals. Implemented and tested; off on every network until a release sets a height after its own review.
+M-of-N accounts (1 to 16 owners) with propose / approve, 90-day proposal expiry and owner rotation that voids open proposals. Implemented and tested, with `boing_getMultisig` RPC and SDK builders. Off on every network until wallet and explorer support land and a release sets a height after its own review.
 
 ### 3.8 `.boing` names — Live (block 640)
 
@@ -148,7 +148,7 @@ Store and announce media directly on L1: `PutBlob`, `BlobAnnounce`, pin renewal,
 
 ### 3.10 Governance — Live (operator RPC)
 
-Propose, vote, cooling period and execute through operator RPC, with stake-weighted strict quorum. Governance as consensus transactions (37–39) is shipped and off.
+Propose, vote, cooling period and execute through operator RPC, with stake-weighted strict quorum. Governance as consensus transactions (37–39) is shipped and off; it now needs 33.34% of stake to vote before a proposal can advance.
 
 ### 3.11 Staking reward pool — Mainnet genesis
 
@@ -241,4 +241,4 @@ Windows, macOS and Linux app (latest `desktop-hub/v0.1.38`) with signed auto-upd
 ---
 
 *Boing Network — Quality, enforced by the protocol.*
-*Heights verified against `crates/boing-node/src/network_preset.rs` and `crates/boing-node/src/mainnet_genesis.rs` at `testnet-v0.1.31`.*
+*Heights verified against `crates/boing-node/src/network_preset.rs` and `crates/boing-node/src/mainnet_genesis.rs` on `main` after the block 260,000 upgrade merged (2026-12-12).*

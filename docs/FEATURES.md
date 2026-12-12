@@ -38,7 +38,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 
 ### Activation heights (testnet 6913)
 
-| Height | Feature | Status (2026-12-11) |
+| Height | Feature | Status (2026-12-12) |
 |-------:|---------|--------------------|
 | 400 | Open validator set (ops env) | testnet live when set |
 | 640 | `.boing` name registry (ops env) | testnet live when set |
@@ -54,7 +54,9 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
 | **210,000** | Consensus v2 (locked two-phase BFT, commit certificates) | scheduled (`testnet-v0.1.31`, required) |
-| unset / never | Blake3 opcode `0x20` + fungible v3; governance consensus txs 37–39; BLS committee flip | **gated off** until env height set |
+| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`, required; merged 2026-12-12, not released yet) |
+| unset | Native multisig; QA v2; liveness slashing on v2 (1% + 1,000-block jail); governance consensus txs 37–39 (33.34% turnout floor); Base bridge | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
+| never (for now) | BLS committee flip (tx 33 refused by nodes until an on-chain BLS key registry exists) | **gated off** |
 
 ---
 
@@ -80,7 +82,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | Phase 34 Grant/Revoke blob download ACL | code live; private-by-default **uncertain** | SDK `boing-sdk/v0.5.38` **2026-10-25**; [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md); verify ACL activation on RPC | medium |
 | Phase 34.1 download-proof nonce consume | **partial** (process-local single-use cache) | [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md); capability tickets / epoch bind still deferred | high |
 | ReservedRealV1 DAS verify (IPA/KZG/SNARK) | deferred / NotWired | media Phase 33 notes | high |
-| BLS committee flip (tx 32→33 multi-pin) | gated | env unset | high |
+| BLS committee flip (tx 32→33 multi-pin) | gated | env unset; mempool refuses tx 33 until resolver BLS keys are bound on chain ([PENDING-FEATURE-GAPS.md](PENDING-FEATURE-GAPS.md)) | high |
 | Name registry `.boing` | testnet live | H=**640** when ops set env | high |
 | Height-1000 protocol rules | crossed | `testnet-v0.1.16+` | high |
 
