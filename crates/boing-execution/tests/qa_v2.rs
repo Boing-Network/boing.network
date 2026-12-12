@@ -138,3 +138,81 @@ fn network_reviewer_stake_override() {
         committed
     );
 }
+
+/// Audit 2026-12-12 (finding 8): on a chain with an open validator set, the QA v2 default pool
+/// only takes votes from its current consensus set. A faucet-funded side account with the
+/// reviewer stake can't vote; validators can, and three of them decide.
+#[test]
+fn only_current_validators_review_in_the_v2_pool() {
+    use boing_primitives::QaPoolVoteKind;
+    use boing_state::OpenValidatorParams;
+    let vals = [
+        AccountId([0x21; 32]),
+        AccountId([0x22; 32]),
+        AccountId([0x23; 32]),
+    ];
+    let side = AccountId([0x31; 32]);
+    let mut st = funded();
+    for id in vals.iter().chain([&side]) {
+        st.insert(Account {
+            id: *id,
+            state: AccountState {
+                balance: 1_000 * B,
+                stake: 100 * B,
+                ..Default::default()
+            },
+        });
+    }
+    st.qa_policy_mut().registry_json = Some(
+        serde_json::to_vec(&RuleRegistry::new().with_always_review_categories(vec!["meme".into()]))
+            .unwrap(),
+    );
+    st.set_open_validator_params(Some(OpenValidatorParams {
+        anchors: vals.to_vec(),
+        ..Default::default()
+    }));
+    st.apply_open_validator_block_hook(0, vals[0]);
+
+    let mut e = BlockExecutor::with_policies(
+        RuleRegistry::new(),
+        QaPoolGovernanceConfig::development_default(),
+        boing_tokenomics::NetworkFeePolicy::treasury_default(),
+    );
+    e.set_execution_history(Some(ExecutionHistory {
+        qa_canonical_from: Some(0),
+        qa_v2_from: Some(0),
+        qa_v2_min_voter_stake: Some(100),
+        ..Default::default()
+    }));
+    let mut d = deploy(vec![0x00]);
+    if let TransactionPayload::ContractDeployWithPurposeAndMetadata {
+        purpose_category, ..
+    } = &mut d.payload
+    {
+        *purpose_category = "meme".into();
+    }
+    let mut block = |h: u64, st: &mut StateStore, tx: Transaction| {
+        e.execute_block(h, 0, &[tx], st, PROPOSER)
+            .expect("block")
+            .1
+            .remove(0)
+    };
+    let r = block(1, &mut st, d.clone());
+    assert_eq!(r.return_data, b"qa_pending", "{r:?}");
+    let vote = |sender: AccountId| Transaction {
+        nonce: 0,
+        sender,
+        payload: TransactionPayload::QaPoolVote {
+            subject: d.id(),
+            vote: QaPoolVoteKind::Allow,
+        },
+        access_list: AccessList::default(),
+    };
+    let r = block(2, &mut st, vote(side));
+    assert!(!r.success, "a non-validator can't review: {r:?}");
+    for (i, v) in vals.iter().enumerate() {
+        let r = block(3 + i as u64, &mut st, vote(*v));
+        assert!(r.success, "{r:?}");
+    }
+    assert!(st.qa_pending(&d.id()).is_none(), "three validators decided");
+}

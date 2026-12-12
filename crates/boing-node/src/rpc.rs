@@ -3941,6 +3941,7 @@ async fn dispatch_jsonrpc_request(
                     "dev_open_voting": cfg.dev_open_voting,
                     "public_membership": cfg.public_membership,
                     "min_voter_stake": cfg.min_voter_stake.to_string(),
+                    "validators_only": cfg.validators_only,
                     "min_quorum_votes": cfg.min_quorum_votes,
                     "reward_per_counted_vote": cfg.reward_per_counted_vote.to_string(),
                     "pay_abstain": cfg.pay_abstain,
