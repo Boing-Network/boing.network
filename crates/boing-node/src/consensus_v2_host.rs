@@ -35,6 +35,10 @@ const SYNC_WINDOW: u64 = 64;
 /// Executed candidate blocks kept per height (one per view at most, bounded against spam).
 const MAX_EXECUTED_CANDIDATES: usize = 32;
 /// Longest view timer (base doubles per view up to this many doublings).
+/// With v2 liveness reports on, an idle view-0 leader proposes an empty block after
+/// `base_timeout / EMPTY_BLOCK_DIVISOR` (one block time; the timeout is three), well before the
+/// replicas' view timers fire.
+const EMPTY_BLOCK_DIVISOR: u32 = 3;
 const MAX_BACKOFF_DOUBLINGS: u32 = 5;
 
 /// Consensus v2 state held by the node.
@@ -301,7 +305,7 @@ impl BoingNode {
                     self.queue_equivocation_v2_report(*ev);
                 }
                 BftOutput::ProposeNow { reproposal, .. } => {
-                    queue.extend(self.v2_propose(reproposal));
+                    queue.extend(self.v2_propose(reproposal, false));
                 }
                 BftOutput::ReplayProposal(p) => {
                     queue.extend(self.v2_route(ConsensusMsgV2::Proposal(p)));
@@ -338,8 +342,9 @@ impl BoingNode {
         Some(h)
     }
 
-    /// Propose at the current view if this node leads it.
-    fn v2_propose(&mut self, reproposal: Option<Hash>) -> Vec<BftOutput> {
+    /// Propose at the current view if this node leads it. An empty block is allowed from view 1
+    /// on, or in view 0 when `empty_ok` (the liveness-report "always propose" rule).
+    fn v2_propose(&mut self, reproposal: Option<Hash>, empty_ok: bool) -> Vec<BftOutput> {
         let m = self.v2_membership();
         let me = self.producer.proposer();
         let Some(bft) = self.v2.bft.as_ref() else {
@@ -365,7 +370,7 @@ impl BoingNode {
                     &mut self.state,
                     &self.executor,
                     &self.consensus,
-                    view > 0,
+                    view > 0 || empty_ok,
                 ) else {
                     return Vec::new();
                 };
@@ -387,6 +392,15 @@ impl BoingNode {
 
     /// Validator loop tick (every block time): propose when leading, and run the view timer.
     /// Returns the hash of a block committed by this tick, if any.
+    /// Whether this node runs the "always propose" rule at `height`: v2 liveness reports are on
+    /// there (schedule set, liveness slashing and consensus v2 both active).
+    pub fn liveness_v2_always_propose(&self, height: u64) -> bool {
+        let vm = self.executor.vm();
+        vm.liveness_v2_schedule().is_some()
+            && vm.liveness_slash_active(height)
+            && self.consensus_v2_active_for(height)
+    }
+
     pub fn consensus_v2_tick(&mut self) -> Option<Hash> {
         if !self.consensus_v2_active() {
             return None;
@@ -404,15 +418,10 @@ impl BoingNode {
                 b.has_proposal_in_current_view(),
             )
         };
-        if m.leader(h, view) == me && !proposed && (view > 0 || !self.mempool.is_empty()) {
-            outs.extend(self.v2_propose(None));
-        }
-        // View timer: runs while there is something to decide, so an idle chain does not spin
-        // through views. After it fires, every further expiry re-sends this node's timeout.
-        let busy = view > 0
-            || has_proposal
-            || !self.mempool.is_empty()
-            || !self.v2.wanted_bodies.is_empty();
+        // Where v2 liveness reports run, every view is timed and a view-0 leader proposes even
+        // an empty block once a block time has passed, so a view-0 timeout proves the leader
+        // didn't propose (decided 2026-12-12; see `boing_primitives::liveness_v2`).
+        let always = self.liveness_v2_always_propose(h);
         let now = Instant::now();
         let started = match self.v2.view_timer {
             Some((th, tv, t)) if th == h && tv == view => t,
@@ -421,6 +430,22 @@ impl BoingNode {
                 now
             }
         };
+        let empty_block_due =
+            always && now.duration_since(started) >= self.v2.base_timeout / EMPTY_BLOCK_DIVISOR;
+        if m.leader(h, view) == me
+            && !proposed
+            && (view > 0 || !self.mempool.is_empty() || empty_block_due)
+        {
+            outs.extend(self.v2_propose(None, empty_block_due));
+        }
+        // View timer: runs while there is something to decide, so an idle chain does not spin
+        // through views (unless liveness reports run, see above). After it fires, every further
+        // expiry re-sends this node's timeout.
+        let busy = always
+            || view > 0
+            || has_proposal
+            || !self.mempool.is_empty()
+            || !self.v2.wanted_bodies.is_empty();
         if !busy {
             self.v2.view_timer = Some((h, view, now));
         } else {
@@ -567,9 +592,7 @@ impl BoingNode {
             return;
         }
         // A certificate for the height being decided arrives before that height commits.
-        // View 0 doesn't count: its leader only proposes with a non-empty mempool, so a
-        // timeout there isn't proof it was offline (see `boing_primitives::liveness_v2`).
-        if tc.chain_id != self.v2.chain_id || tc.height > next || tc.view == 0 {
+        if tc.chain_id != self.v2.chain_id || tc.height > next {
             return;
         }
         let m = self.v2_membership();
