@@ -1,6 +1,6 @@
 # Public testnet upgrade at block 260,000 (December 2026)
 
-**Status:** pinned in code (`BOING_TESTNET_UPGRADE_2026_12_FROM` in `crates/boing-node/src/network_preset.rs`), not yet in a release. Chosen 2026-12-12.
+**Status:** scheduled. Pinned in `BOING_TESTNET_UPGRADE_2026_12_FROM` (`crates/boing-node/src/network_preset.rs`), released in `testnet-v0.1.32` (2026-12-12). Every testnet node must run that release before block 260,000.
 
 One height turns on three rules, and switches one unsafe transaction off, that are built and tested but were never active on chain 6913:
 
