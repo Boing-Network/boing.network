@@ -184,3 +184,39 @@ fn off_without_schedule_or_activation() {
     off.set_liveness_slash_from(None);
     assert!(report(&off, &mut st, vals[0], ev, 20).is_err());
 }
+
+/// Audit 2026-12-12 (finding 9): a report pays per signature it makes execution check, and a
+/// report that fails verification still pays for those checks.
+#[test]
+fn report_pays_per_signature_even_when_it_fails() {
+    let (vals, ks) = set();
+    let off = vals[1];
+    let reporter = vals[0];
+    let vm = vm(0);
+    let mut st = state(&vals, reporter);
+    let ev = LivenessEvidenceV2 {
+        offender: off,
+        certs: vec![tc(&ks, 3, 4, 1), tc(&ks, 3, 8, 1), tc(&ks, 3, 12, 1)],
+    };
+    let want = boing_execution::GAS_PER_TRANSFER + 9 * boing_execution::GAS_PER_LIVENESS_SIGNATURE;
+    assert_eq!(boing_execution::report_liveness_v2_gas(&ev), want);
+    let tx = |nonce, evidence| Transaction {
+        nonce,
+        sender: reporter,
+        payload: TransactionPayload::ReportLivenessV2 { evidence },
+        access_list: AccessList::default(),
+    };
+    let ctx = VmExecutionContext {
+        block_height: 20,
+        block_timestamp: 1,
+        ..Default::default()
+    };
+    // Wrong offender: fails after the signature work, and the failed gas covers it.
+    let mut wrong = ev.clone();
+    wrong.offender = vals[2];
+    let (r, failed) = vm.execute_with_context_metered_limit(&tx(0, wrong), &mut st, ctx, 0);
+    assert!(r.is_err());
+    assert_eq!(failed, want);
+    let (r, _) = vm.execute_with_context_metered_limit(&tx(0, ev), &mut st, ctx, 0);
+    assert_eq!(r.unwrap().gas_used, want);
+}
