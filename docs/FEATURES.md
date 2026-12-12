@@ -54,7 +54,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
 | ~~210,000~~ | Consensus v2 (locked two-phase BFT, commit certificates) | unscheduled 2026-12-12 (stalled at 209,999: keyless anchor); legacy consensus continues |
-| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`, required) |
+| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`; run `testnet-v0.1.33` or later) |
 | unset | Native multisig; QA v2 (validator-only reviewers, 10-epoch wait); liveness slashing on v2 (5 missed views: 1% + 1,000-block jail; leaders always propose); governance consensus txs 37–39 (33.34% turnout floor, 3-day voting period, gas per account counted); Base bridge | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
 | never (for now) | BLS committee flip (tx 33 refused by nodes, and in execution from 260,000, until an on-chain BLS key registry exists) | **gated off** |
 
@@ -200,7 +200,7 @@ Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILIT
 | Boing Bot Discord slash commands (`/passport`, `/leaderboard`, `/network`, `/link`) | live | #263, **2026-12-05** | high |
 | Fresh-node genesis→tip sync presets | shipped | `testnet-v0.1.19` **2026-10-28** (micro 1188, blobs 1200, PHASE7 1306, …) | high |
 | P2P signed-tx gossip + per-IP caps | done | NEXT-STEPS; RUNBOOK | high |
-| Desktop Network Hub | latest tag `desktop-hub/v0.1.33` **2026-12-06** (adds the Validator app: one-click testnet node, dashboard, charts) (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
+| Desktop Network Hub | latest tag `desktop-hub/v0.1.39` **2026-12-12** (runs node `testnet-v0.1.33`; checks for updates every few hours; the Validator app from `v0.1.33` adds one-click testnet node, dashboard, charts) (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
 | DHT / WebRTC / incentivized relays | deferred | BUILD-ROADMAP unchecked | high |
 | Light clients / bridges / cross-chain | deferred | BUILD-ROADMAP | high |
 | Mainnet launch | deferred | BUILD-ROADMAP | high |
@@ -248,4 +248,4 @@ Full tag list: `git tag --list 'testnet-*' 'boing-sdk/*' 'desktop-hub/*'`.
 ---
 
 *Boing Network — Quality, enforced by the protocol.*
-*Last factual refresh: 2026-11-01.*
+*Last factual refresh: 2026-12-12.*
