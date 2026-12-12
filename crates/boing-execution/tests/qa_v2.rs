@@ -287,8 +287,8 @@ fn open_validator_reviews_from_its_owner_account() {
     };
     let r = block(1, &mut st, d.clone());
     assert_eq!(r.return_data, b"qa_pending", "{r:?}");
-    let vote = |sender: AccountId| Transaction {
-        nonce: 0,
+    let vote = |sender: AccountId, nonce: u64| Transaction {
+        nonce,
         sender,
         payload: TransactionPayload::QaPoolVote {
             subject: d.id(),
@@ -296,9 +296,17 @@ fn open_validator_reviews_from_its_owner_account() {
         },
         access_list: AccessList::default(),
     };
-    for (i, v) in [anchors[0], anchors[1], owner].iter().enumerate() {
-        let r = block(2 + i as u64, &mut st, vote(*v));
+    for (i, v) in anchors.iter().enumerate() {
+        let r = block(2 + i as u64, &mut st, vote(*v, 0));
         assert!(r.success, "{v:?}: {r:?}");
     }
+    // Registered at 0: the open validator waits QA_REVIEWER_MIN_EPOCHS epochs (anchors don't).
+    let wait = boing_execution::QA_REVIEWER_MIN_EPOCHS * OpenValidatorParams::default().epoch_len;
+    let r = block(wait - 1, &mut st, vote(owner, 0));
+    assert!(!r.success, "too new to review: {r:?}");
+    assert!(st.qa_pending(&d.id()).is_some());
+    let nonce = st.get(&owner).unwrap().nonce;
+    let r = block(wait, &mut st, vote(owner, nonce));
+    assert!(r.success, "{r:?}");
     assert!(st.qa_pending(&d.id()).is_none(), "three reviewers decided");
 }

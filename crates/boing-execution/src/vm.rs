@@ -62,6 +62,10 @@ pub fn report_liveness_v2_gas(evidence: &boing_primitives::LivenessEvidenceV2) -
     GAS_PER_TRANSFER.saturating_add(sigs.saturating_mul(GAS_PER_LIVENESS_SIGNATURE))
 }
 
+/// Epochs an open validator must have been registered before it may vote in a `validators_only`
+/// QA pool (decided 2026-12-12). Testnet epochs are 100 blocks, so 10 epochs is 1,000 blocks.
+pub const QA_REVIEWER_MIN_EPOCHS: u64 = 10;
+
 /// Gas for an on-chain [`boing_primitives::TransactionPayload::QaPoolVote`].
 pub const GAS_PER_QA_POOL_VOTE: u64 = base::QA_POOL_VOTE;
 /// Fixed gas for a [`TransactionPayload::Batch`] envelope (signature, nonce, bookkeeping) — same as one transfer.
@@ -3686,18 +3690,31 @@ impl Vm {
         if self.qa_pool_config.validators_only {
             if let Some(params) = state.open_validator_params() {
                 // The set holds node ids; an open validator votes from the owner account that
-                // registered it (and holds its bond), which is usually a different key.
+                // registered it (and holds its bond), which is usually a different key. Anchors
+                // review at once; an open validator only after QA_REVIEWER_MIN_EPOCHS epochs since
+                // it registered (decided 2026-12-12), so a throwaway faucet-funded validator would
+                // have to keep a node producing blocks unjailed that long before it can vote.
                 let open = state.open_validators();
-                let in_set = open.consensus_set(params).is_some_and(|set| {
-                    set.contains(&voter)
-                        || open
-                            .records
-                            .iter()
-                            .any(|(node, r)| r.owner == voter && set.contains(node))
-                });
-                if !in_set {
+                let wait = QA_REVIEWER_MIN_EPOCHS.saturating_mul(params.epoch_len);
+                let height = exec_ctx.block_height;
+                let set = open.consensus_set(params).unwrap_or_default();
+                let anchor = params.anchors.contains(&voter) && set.contains(&voter);
+                let mut in_set = false;
+                let mut seasoned = false;
+                for (node, r) in &open.records {
+                    if (*node == voter || r.owner == voter) && set.contains(node) {
+                        in_set = true;
+                        seasoned |= height >= r.registered_at.saturating_add(wait);
+                    }
+                }
+                if !anchor && !in_set {
                     return Err(VmError::QaVoterIneligible(
                         "only current validators may review in the QA v2 pool",
+                    ));
+                }
+                if !anchor && !seasoned {
+                    return Err(VmError::QaVoterIneligible(
+                        "a new open validator may review only after its waiting period",
                     ));
                 }
             }
