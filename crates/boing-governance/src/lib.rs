@@ -107,6 +107,12 @@ pub const DEFAULT_QUORUM_APPROVE_BPS: u32 = 6_667;
 /// chain (one third). Without it a single small staker could pass a proposal alone.
 pub const CONSENSUS_MIN_TURNOUT_BPS: u32 = 3_334;
 
+/// Minimum voting period for consensus governance txs (audit 2026-12-12): cooling can't start
+/// until this long after the proposal's block timestamp. Without it a holder of a third of bonded
+/// stake could propose, vote and advance in three consecutive blocks, before anyone else can vote
+/// no, since votes close when cooling starts.
+pub const CONSENSUS_MIN_VOTING_PERIOD: Duration = Duration::from_secs(3 * 86400);
+
 /// Keys the node knows how to apply on [`Governance::execute`].
 ///
 /// Matches `boing_qa::GOVERNANCE_QA_REGISTRY_KEY`, `boing_qa::GOVERNANCE_QA_POOL_CONFIG_KEY`,
@@ -325,6 +331,17 @@ impl Governance {
         Ok(cast.saturating_mul(10_000) >= total_weight.saturating_mul(bps))
     }
 
+    /// Whether at least `min_voting` has passed since proposal `id` was created, as of `now`.
+    pub fn voting_period_elapsed(
+        &self,
+        id: u64,
+        now: SystemTime,
+        min_voting: Duration,
+    ) -> Result<bool, GovernanceError> {
+        let p = self.proposals.get(&id).ok_or(GovernanceError::NotFound)?;
+        Ok(now >= p.proposed_at + min_voting)
+    }
+
     /// Consensus path: re-measure ballots with `weight_of`, require [`Self::turnout_met`] against
     /// `total_weight`, then [`Self::advance_to_cooling`] (which checks the approve share).
     pub fn advance_to_cooling_with_turnout(
@@ -501,6 +518,8 @@ pub enum GovernanceError {
         "Governance turnout not met (cast stake must be at least one third of all bonded stake)"
     )]
     TurnoutNotMet,
+    #[error("Governance voting period still open (cooling can't start yet)")]
+    VotingPeriodOpen,
 }
 
 mod serde_system_time {
@@ -714,5 +733,20 @@ mod tests {
             ),
             Err(GovernanceError::TurnoutNotMet)
         ));
+    }
+
+    #[test]
+    fn voting_period_elapsed_counts_from_proposal_time() {
+        let mut g = Governance::default();
+        let t0 = UNIX_EPOCH + Duration::from_secs(1_000);
+        let id = g
+            .propose_at("network_fee_config".into(), b"{}".to_vec(), t0)
+            .unwrap();
+        let min = CONSENSUS_MIN_VOTING_PERIOD;
+        assert!(!g
+            .voting_period_elapsed(id, t0 + min - Duration::from_secs(1), min)
+            .unwrap());
+        assert!(g.voting_period_elapsed(id, t0 + min, min).unwrap());
+        assert!(g.voting_period_elapsed(id + 1, t0, min).is_err());
     }
 }
