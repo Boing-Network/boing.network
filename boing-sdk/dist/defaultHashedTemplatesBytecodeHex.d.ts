@@ -16,4 +16,8 @@ export declare const NATIVE_LP_VAULT_V4_CREATE2_SALT_HEX: `0x${string}`;
 export declare const REFERENCE_MULTI_TOKEN_V2_DEPLOY_BYTECODE_HEX: `0x${string}`;
 /** Soulbound items v2 deploy payload (hashed balance keys). */
 export declare const REFERENCE_SOULBOUND_ITEMS_V2_DEPLOY_BYTECODE_HEX: `0x${string}`;
+/** Reference NFT collection v5 deploy payload (`0xFD` init: admin = deployer; hashed per-token keys). */
+export declare const DEFAULT_REFERENCE_NFT_V5_DEPLOY_BYTECODE_HEX: `0x${string}`;
+/** Reference NFT collection v5 installed runtime (identity for indexers / explorers). */
+export declare const DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX: `0x${string}`;
 //# sourceMappingURL=defaultHashedTemplatesBytecodeHex.d.ts.map

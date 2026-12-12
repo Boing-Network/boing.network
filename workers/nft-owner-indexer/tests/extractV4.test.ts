@@ -5,6 +5,7 @@ import {
   REF_NFT_V4_TOPIC_TRANSFER_HEX,
   REF_NFT_V4_TOPIC_APPROVAL_HEX,
   DEFAULT_REFERENCE_NFT_V4_RUNTIME_BYTECODE_HEX,
+  DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX,
   encodeReferenceMintBatchCalldata,
   encodeReferenceTransferNftCalldata,
   encodeReferenceSetMetadataHashCalldata,
@@ -93,5 +94,11 @@ describe('template v4 log ingestion', () => {
     expect(await isV4Collection(readCode, collection)).toBe(true);
     expect(await isV4Collection(readCode, alice)).toBe(false);
     expect(reads).toBe(2);
+  });
+
+  it('treats v5 collections (same logs, hashed storage) like v4', async () => {
+    v4Cache.clear();
+    const readCode = async () => ({ bytecode: DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX });
+    expect(await isV4Collection(readCode, collection)).toBe(true);
   });
 });

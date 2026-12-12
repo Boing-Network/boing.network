@@ -15,6 +15,13 @@
  */
 import { type ContractDeployMetaTxObject } from './canonicalDeployArtifacts.js';
 import { DEFAULT_REFERENCE_NFT_V4_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_NFT_V4_RUNTIME_BYTECODE_HEX } from './defaultReferenceNftV4BytecodeHex.js';
+/**
+ * Template whose storage layout to read: `4` (XOR keys) or `5` (v4 behaviour with hashed per-token and
+ * operator keys, security review 2026-12). Selectors, calldata, logs and singleton slots are the same.
+ */
+export type ReferenceNftV4Layout = 4 | 5;
+export declare const REFERENCE_NFT_V5_ARTIFACT_ID: "boing.reference_nft_collection.v5";
+export declare const REFERENCE_NFT_V5_TEMPLATE_VERSION: "5";
 export declare const SELECTOR_NFT_APPROVE = 7;
 export declare const SELECTOR_NFT_SET_APPROVAL_FOR_ALL = 8;
 export declare const SELECTOR_NFT_GET_APPROVED = 9;
@@ -151,7 +158,7 @@ export type ReferenceNftV4TokenState = {
     metadataFrozen: boolean;
 };
 /** Read one token's owner, approval, metadata hash and freeze state through `boing_getContractStorage`. */
-export declare function fetchReferenceNftV4Token(client: StorageReader, contractHex32: string, tokenIdHex32: string): Promise<ReferenceNftV4TokenState>;
+export declare function fetchReferenceNftV4Token(client: StorageReader, contractHex32: string, tokenIdHex32: string, layout?: ReferenceNftV4Layout): Promise<ReferenceNftV4TokenState>;
 /** Read the collection admin, total minted and the collection-wide freeze flag. */
 export declare function fetchReferenceNftV4CollectionInfo(client: StorageReader, contractHex32: string): Promise<{
     admin: string;
@@ -159,7 +166,7 @@ export declare function fetchReferenceNftV4CollectionInfo(client: StorageReader,
     allMetadataFrozen: boolean;
 }>;
 /** True when `operator` is approved for all of `owner`'s tokens. */
-export declare function fetchReferenceNftV4IsApprovedForAll(client: StorageReader, contractHex32: string, ownerHex32: string, operatorHex32: string): Promise<boolean>;
+export declare function fetchReferenceNftV4IsApprovedForAll(client: StorageReader, contractHex32: string, ownerHex32: string, operatorHex32: string, layout?: ReferenceNftV4Layout): Promise<boolean>;
 /** True when `codeHex` is the pinned v4 runtime (or deploy payload). */
 export declare function isReferenceNftV4Bytecode(codeHex: string): boolean;
 export type BuildReferenceNftV4DeployMetaTxInput = {
@@ -170,4 +177,14 @@ export type BuildReferenceNftV4DeployMetaTxInput = {
 /** Express `contract_deploy_meta` tx for the pinned v4 collection (`0xFD` init; admin = deployer; purpose `nft`). */
 export declare function buildReferenceNftV4DeployMetaTx(input: BuildReferenceNftV4DeployMetaTxInput): ContractDeployMetaTxObject;
 export { DEFAULT_REFERENCE_NFT_V4_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_NFT_V4_RUNTIME_BYTECODE_HEX };
+/** True when `codeHex` is the pinned v5 runtime (or deploy payload). */
+export declare function isReferenceNftV5Bytecode(codeHex: string): boolean;
+/** Storage layout for pinned reference NFT code: `5`, `4`, or `null` for anything else. */
+export declare function referenceNftV4LayoutOfBytecode(codeHex: string): ReferenceNftV4Layout | null;
+/**
+ * Deploy meta-tx for the v5 collection (v4 behaviour, hashed keys). Needs the Blake3 opcode (public testnet
+ * block 260,000); deploy v4 before that. v4 lets the holder of a token create an unminted token with
+ * `approve` (v1–v3: with `set_metadata_hash`), so prefer v5 as soon as the chain allows.
+ */
+export declare function buildReferenceNftV5DeployMetaTx(input: BuildReferenceNftV4DeployMetaTxInput): ContractDeployMetaTxObject;
 //# sourceMappingURL=referenceNftV4.d.ts.map

@@ -31,6 +31,8 @@ export {
   NATIVE_LP_VAULT_V4_CREATE2_SALT_HEX,
   REFERENCE_MULTI_TOKEN_V2_DEPLOY_BYTECODE_HEX,
   REFERENCE_SOULBOUND_ITEMS_V2_DEPLOY_BYTECODE_HEX,
+  DEFAULT_REFERENCE_NFT_V5_DEPLOY_BYTECODE_HEX,
+  DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX,
 } from './defaultHashedTemplatesBytecodeHex.js';
 
 /** ASCII tag left-aligned in a zero-padded 32-byte word (`hashed_keys::tag_word`). */
@@ -63,6 +65,11 @@ export const REF_SECURED_V3_COOLDOWN_TAG = 'BOING_REF_SECURED_COOLDOWN_V3';
 export const LP_SHARE_V3_BALANCE_TAG = 'BOING_LP_SHARE_BAL_V3';
 export const LP_VAULT_V4_SHARE_TAG = 'BOING_LP_VAULT_SHARES_V4';
 export const REF_MT_V2_BALANCE_TAG = 'BOING_REFMT_BAL_V2';
+export const REF_NFT_V5_OWNER_TAG = 'BOING_REFNFT_OWNER_V5';
+export const REF_NFT_V5_METADATA_TAG = 'BOING_REFNFT_METADATA_V5';
+export const REF_NFT_V5_APPROVED_TAG = 'BOING_REFNFT_APPROVED_V5';
+export const REF_NFT_V5_FROZEN_TAG = 'BOING_REFNFT_FROZEN_V5';
+export const REF_NFT_V5_OPERATOR_TAG = 'BOING_REFNFT_OPERATOR_V5';
 
 /** Fungible v5 and wBOING v2 balance slot. */
 export const fungibleV5BalanceStorageKeyHex = (holderHex: string): string =>
@@ -93,6 +100,24 @@ export function multiTokenV2BalanceStorageKeyHex(accountHex: string, itemId: big
   for (let i = 0; i < 8; i++) w[31 - i] = Number((itemId >> BigInt(8 * i)) & 0xffn);
   return hashedStorageKeyHex(REF_MT_V2_BALANCE_TAG, [acct(accountHex), w]);
 }
+
+const tokenWord = (h: string): Uint8Array => hexToBytes(validateHex32(h));
+
+/** Reference NFT v5 owner slot of `tokenId`. */
+export const referenceNftV5OwnerStorageKey = (tokenIdHex32: string): string =>
+  hashedStorageKeyHex(REF_NFT_V5_OWNER_TAG, [tokenWord(tokenIdHex32)]);
+/** Reference NFT v5 metadata slot of `tokenId`. */
+export const referenceNftV5MetadataStorageKey = (tokenIdHex32: string): string =>
+  hashedStorageKeyHex(REF_NFT_V5_METADATA_TAG, [tokenWord(tokenIdHex32)]);
+/** Reference NFT v5 approval slot of `tokenId`. */
+export const referenceNftV5ApprovedStorageKey = (tokenIdHex32: string): string =>
+  hashedStorageKeyHex(REF_NFT_V5_APPROVED_TAG, [tokenWord(tokenIdHex32)]);
+/** Reference NFT v5 per-token freeze slot of `tokenId`. */
+export const referenceNftV5FrozenStorageKey = (tokenIdHex32: string): string =>
+  hashedStorageKeyHex(REF_NFT_V5_FROZEN_TAG, [tokenWord(tokenIdHex32)]);
+/** Reference NFT v5 operator slot of `(owner, operator)`. */
+export const referenceNftV5OperatorStorageKey = (ownerHex32: string, operatorHex32: string): string =>
+  hashedStorageKeyHex(REF_NFT_V5_OPERATOR_TAG, [acct(ownerHex32), acct(operatorHex32)]);
 
 /** Same bytes as `NATIVE_LP_VAULT_V4_CREATE2_SALT`. */
 export const BOING_LP_VAULT_V4_CREATE2_SALT: Uint8Array = hexToBytes(NATIVE_LP_VAULT_V4_CREATE2_SALT_HEX);
