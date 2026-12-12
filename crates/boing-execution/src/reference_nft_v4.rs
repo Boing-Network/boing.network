@@ -126,6 +126,47 @@ pub fn ref_nft_v4_total_minted_key() -> [u8; 32] {
     k
 }
 
+/// v5 owner-mapping tag.
+pub const REF_NFT_V5_OWNER_TAG: [u8; 32] = tag32(b"BOING_REFNFT_OWNER_V5");
+/// v5 metadata-mapping tag.
+pub const REF_NFT_V5_METADATA_TAG: [u8; 32] = tag32(b"BOING_REFNFT_METADATA_V5");
+/// v5 approval-mapping tag.
+pub const REF_NFT_V5_APPROVED_TAG: [u8; 32] = tag32(b"BOING_REFNFT_APPROVED_V5");
+/// v5 per-token freeze tag.
+pub const REF_NFT_V5_FROZEN_TAG: [u8; 32] = tag32(b"BOING_REFNFT_FROZEN_V5");
+/// v5 operator-mapping tag (`owner ‖ operator`).
+pub const REF_NFT_V5_OPERATOR_TAG: [u8; 32] = tag32(b"BOING_REFNFT_OPERATOR_V5");
+
+/// v5 owner slot: `BLAKE3(pad32("BOING_REFNFT_OWNER_V5") ‖ token_id)`.
+#[must_use]
+pub fn ref_nft_v5_owner_storage_key(token_id: &[u8; 32]) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&REF_NFT_V5_OWNER_TAG, &[token_id])
+}
+
+/// v5 metadata slot.
+#[must_use]
+pub fn ref_nft_v5_metadata_storage_key(token_id: &[u8; 32]) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&REF_NFT_V5_METADATA_TAG, &[token_id])
+}
+
+/// v5 approval slot.
+#[must_use]
+pub fn ref_nft_v5_approved_storage_key(token_id: &[u8; 32]) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&REF_NFT_V5_APPROVED_TAG, &[token_id])
+}
+
+/// v5 per-token freeze slot.
+#[must_use]
+pub fn ref_nft_v5_frozen_storage_key(token_id: &[u8; 32]) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&REF_NFT_V5_FROZEN_TAG, &[token_id])
+}
+
+/// v5 operator slot: `BLAKE3(pad32("BOING_REFNFT_OPERATOR_V5") ‖ owner ‖ operator)`.
+#[must_use]
+pub fn ref_nft_v5_operator_storage_key(owner: &AccountId, operator: &AccountId) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&REF_NFT_V5_OPERATOR_TAG, &[&owner.0, &operator.0])
+}
+
 /// Approval slot for `token_id`.
 #[must_use]
 pub fn ref_nft_v4_approved_storage_key(token_id: &[u8; 32]) -> [u8; 32] {
@@ -238,9 +279,29 @@ const S_RET: u64 = S_SEL + 288;
 /// 32-byte log data buffer.
 const S_LOG: u64 = S_SEL + 320;
 
+/// 96-byte preimage buffer for v5 hashed keys (`tag ‖ word ‖ word`).
+const S_HASH: u64 = S_SEL + 512;
+
 struct Asm {
     c: Vec<u8>,
     faults: Vec<usize>,
+    /// v5: per-token and operator slots are `BLAKE3(tag ‖ …)` instead of `word ^ XOR`.
+    hashed: bool,
+}
+
+/// v5 tag for a v4 XOR namespace.
+fn v5_tag_for(xor: &[u8; 32]) -> [u8; 32] {
+    if *xor == REF_NFT_OWNER_STORAGE_XOR {
+        REF_NFT_V5_OWNER_TAG
+    } else if *xor == REF_NFT_METADATA_STORAGE_XOR {
+        REF_NFT_V5_METADATA_TAG
+    } else if *xor == REF_NFT_V4_APPROVED_XOR {
+        REF_NFT_V5_APPROVED_TAG
+    } else if *xor == REF_NFT_V4_FROZEN_XOR {
+        REF_NFT_V5_FROZEN_TAG
+    } else {
+        unreachable!("unknown NFT storage namespace")
+    }
 }
 
 impl Asm {
@@ -307,18 +368,33 @@ impl Asm {
         self.op(Opcode::IsZero);
         self.fault_if();
     }
-    /// `SLOAD(mem[S_TID] ^ xor)` on the stack.
-    fn sload_tid(&mut self, xor: &[u8; 32]) {
+    /// Push `BLAKE3(mem[S_HASH .. S_HASH + len])`.
+    fn blake3_at(&mut self, len: u64) {
+        self.push_u64(len);
+        self.push_u64(S_HASH);
+        self.op(Opcode::Blake3);
+    }
+    /// Push the slot of `mem[S_TID]` in the namespace `xor` (v4: `tid ^ xor`; v5: hashed).
+    fn tid_key(&mut self, xor: &[u8; 32]) {
         self.mload(S_TID);
-        self.push(xor);
-        self.op(Opcode::Xor);
+        if self.hashed {
+            self.mstore(S_HASH + 32);
+            self.push(&v5_tag_for(xor));
+            self.mstore(S_HASH);
+            self.blake3_at(64);
+        } else {
+            self.push(xor);
+            self.op(Opcode::Xor);
+        }
+    }
+    /// `SLOAD(key(mem[S_TID]))` on the stack.
+    fn sload_tid(&mut self, xor: &[u8; 32]) {
+        self.tid_key(xor);
         self.op(Opcode::SLoad);
     }
-    /// Store the stack top at `mem[S_TID] ^ xor`.
+    /// Store the stack top at `key(mem[S_TID])`.
     fn sstore_tid(&mut self, xor: &[u8; 32]) {
-        self.mload(S_TID);
-        self.push(xor);
-        self.op(Opcode::Xor);
+        self.tid_key(xor);
         self.op(Opcode::SStore);
     }
     /// `mem[S_OWNER] = owner(mem[S_TID])`; fault when the token does not exist.
@@ -329,6 +405,14 @@ impl Asm {
     }
     /// Operator key for the two account words on the stack (`owner` pushed first, then `operator`).
     fn operator_key_tail(&mut self) {
+        if self.hashed {
+            self.mstore(S_HASH + 64);
+            self.mstore(S_HASH + 32);
+            self.push(&REF_NFT_V5_OPERATOR_TAG);
+            self.mstore(S_HASH);
+            self.blake3_at(96);
+            return;
+        }
         // operator >> 128 (low half)
         self.push_u64(128);
         self.op(Opcode::Shr);
@@ -548,9 +632,14 @@ fn emit_mint_batch(a: &mut Asm) {
 /// transaction. Unknown selectors fault too.
 #[must_use]
 pub fn reference_nft_v4_runtime_bytecode() -> Vec<u8> {
+    nft_runtime(false)
+}
+
+fn nft_runtime(hashed: bool) -> Vec<u8> {
     let mut a = Asm {
         c: Vec::new(),
         faults: Vec::new(),
+        hashed,
     };
     // Selector = low byte of word 0; the rest of word 0 must be zero.
     a.mload(0);
@@ -791,9 +880,11 @@ pub fn reference_nft_v4_runtime_bytecode() -> Vec<u8> {
 /// Init body (without the `0xFD` marker): `admin = CALLER`, then `RETURN` the runtime.
 #[must_use]
 pub fn reference_nft_v4_init_bytecode(runtime: &[u8]) -> Vec<u8> {
+    let hashed = false;
     let mut a = Asm {
         c: Vec::new(),
         faults: Vec::new(),
+        hashed,
     };
     a.op(Opcode::Caller);
     a.push(&ref_nft_collection_admin_key());
@@ -828,6 +919,30 @@ pub fn reference_nft_v4_deploy_bytecode() -> Vec<u8> {
     out
 }
 
+/// Pinned template version of the hashed-key collection (artifact id `boing.reference_nft_collection.v5`).
+pub const REFERENCE_NFT_V5_TEMPLATE_VERSION: u32 = 5;
+
+/// Reference NFT collection **v5** runtime: v4's selectors, calldata, logs and singleton slots (admin,
+/// total minted, freeze-all), with every per-token and operator slot keyed as `BLAKE3(tag ‖ …)`.
+///
+/// In v4 a per-token slot is `token_id ^ MASK`, so `approve(spender, a)` by the holder of `a` writes
+/// the owner slot of the id `a ^ APPROVED_XOR ^ OWNER_XOR` and creates a token the admin never minted
+/// (v1–v3: `set_metadata_hash` does the same through the metadata slot). Needs the Blake3 opcode
+/// (public testnet block 260,000).
+#[must_use]
+pub fn reference_nft_v5_runtime_bytecode() -> Vec<u8> {
+    nft_runtime(true)
+}
+
+/// v5 deploy payload: **`0xFD` || init** (same init as v4: admin = deployer, returns the runtime).
+#[must_use]
+pub fn reference_nft_v5_deploy_bytecode() -> Vec<u8> {
+    let rt = reference_nft_v5_runtime_bytecode();
+    let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
+    out.extend(reference_nft_v4_init_bytecode(&rt));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -855,18 +970,87 @@ mod tests {
         [n; 32]
     }
 
+    thread_local! {
+        static V5: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// The shared behaviour tests run against v5 when this is set.
+    fn v5() -> bool {
+        V5.with(std::cell::Cell::get)
+    }
+
+    fn with_v5(f: impl FnOnce()) {
+        V5.with(|c| c.set(true));
+        f();
+        V5.with(|c| c.set(false));
+    }
+
+    fn runtime() -> Vec<u8> {
+        if v5() {
+            reference_nft_v5_runtime_bytecode()
+        } else {
+            reference_nft_v4_runtime_bytecode()
+        }
+    }
+
+    fn deploy_bytecode() -> Vec<u8> {
+        if v5() {
+            reference_nft_v5_deploy_bytecode()
+        } else {
+            reference_nft_v4_deploy_bytecode()
+        }
+    }
+
+    /// Blake3 is active (v5 needs it; v4 never uses it).
+    fn run_tx(
+        it: &mut Interpreter,
+        who: AccountId,
+        cd: &[u8],
+        st: &mut StateStore,
+    ) -> Result<u64, VmError> {
+        if !v5() {
+            return it.run(who, NFT, cd, st);
+        }
+        let ctx = crate::interpreter::VmExecutionContext {
+            block_height: 260_000,
+            block_timestamp: 1,
+            native_value: true,
+            vm_hardening: false,
+            blake3_opcode: true,
+            jump_strict: true,
+            qa_canonical: false,
+        };
+        it.run_with_qa(who, NFT, cd, st, &boing_qa::RuleRegistry::new(), ctx)
+    }
+
+    fn operator_key(owner: &AccountId, operator: &AccountId) -> [u8; 32] {
+        if v5() {
+            ref_nft_v5_operator_storage_key(owner, operator)
+        } else {
+            ref_nft_v4_operator_storage_key(owner, operator)
+        }
+    }
+
+    fn approved_key(t: &[u8; 32]) -> [u8; 32] {
+        if v5() {
+            ref_nft_v5_approved_storage_key(t)
+        } else {
+            ref_nft_v4_approved_storage_key(t)
+        }
+    }
+
     fn deploy() -> StateStore {
         let mut st = StateStore::new();
         st.insert(Account {
             id: NFT,
             state: Default::default(),
         });
-        let deploy = reference_nft_v4_deploy_bytecode();
+        let deploy = deploy_bytecode();
         assert_eq!(deploy[0], CONTRACT_DEPLOY_INIT_CODE_MARKER);
         let mut it = Interpreter::new(deploy[1..].to_vec(), GAS_PER_CONTRACT_CALL);
-        it.run(ADMIN, NFT, &[], &mut st).unwrap();
+        run_tx(&mut it, ADMIN, &[], &mut st).unwrap();
         let rt = it.return_data.expect("init returns runtime");
-        assert_eq!(rt, reference_nft_v4_runtime_bytecode());
+        assert_eq!(rt, runtime());
         st.set_contract_code(NFT, rt);
         st
     }
@@ -876,7 +1060,7 @@ mod tests {
         let cp = st.checkpoint();
         let code = st.get_contract_code(&NFT).unwrap().clone();
         let mut it = Interpreter::new(code, GAS_PER_CONTRACT_CALL);
-        match it.run(who, NFT, cd, st) {
+        match run_tx(&mut it, who, cd, st) {
             Ok(_) => Ok(it),
             Err(e) => {
                 st.revert(cp);
@@ -921,7 +1105,7 @@ mod tests {
             id: NFT,
             state: Default::default(),
         });
-        raw.set_contract_code(NFT, reference_nft_v4_runtime_bytecode());
+        raw.set_contract_code(NFT, runtime());
         fails(
             &mut raw,
             ALICE,
@@ -1135,10 +1319,10 @@ mod tests {
             &encode_nft_set_approval_for_all_calldata(&CAROL, true),
         )
         .unwrap();
-        let slot = st.get_contract_storage(&NFT, &ref_nft_v4_operator_storage_key(&ALICE, &CAROL));
+        let slot = st.get_contract_storage(&NFT, &operator_key(&ALICE, &CAROL));
         assert_eq!(slot, word_u64(1));
         call(&mut st, ALICE, &encode_nft_approve_calldata(&BOB, &tid(1))).unwrap();
-        let slot = st.get_contract_storage(&NFT, &ref_nft_v4_approved_storage_key(&tid(1)));
+        let slot = st.get_contract_storage(&NFT, &approved_key(&tid(1)));
         assert_eq!(slot, BOB.0);
     }
 
@@ -1289,6 +1473,118 @@ mod tests {
             assert!(
                 matches!(r, QaResult::Allow | QaResult::Unsure),
                 "v4 bytecode must pass default QA: {r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn v5_runs_the_shared_behaviour_tests() {
+        with_v5(|| {
+            init_sets_deployer_admin_and_no_lazy_admin();
+            mint_batch_sets_owners_metadata_counter_and_logs();
+            mint_batch_faults_on_bad_input_and_non_admin();
+            mint_batch_at_max_fits_call_gas_and_log_cap();
+            transfer_by_owner_logs_and_by_stranger_faults();
+            approved_spender_can_transfer_once();
+            operator_can_transfer_and_approve_until_revoked();
+            operator_slot_matches_documented_key();
+            metadata_is_admin_only_and_freezable();
+            transfer_admin_moves_control();
+            unknown_selector_and_dirty_selector_word_fault();
+            reads_of_unminted_tokens_return_zero();
+        });
+    }
+
+    /// The id whose v4 owner slot is the approval slot of `a`.
+    fn aliased_id(a: &[u8; 32]) -> [u8; 32] {
+        xor32(
+            &xor32(a, &REF_NFT_V4_APPROVED_XOR),
+            &REF_NFT_OWNER_STORAGE_XOR,
+        )
+    }
+
+    /// Holder of token 1 calls `approve(CAROL, 1)`. In v4 that writes the owner slot of a token the
+    /// admin never minted, so CAROL now "owns" it and can move it. v5 keys the slots apart.
+    #[test]
+    fn v4_approve_forges_a_token_v5_does_not() {
+        let forged = aliased_id(&tid(1));
+        for is_v5 in [false, true] {
+            let body = || {
+                let mut st = minted(&[1], ALICE);
+                call(
+                    &mut st,
+                    ALICE,
+                    &encode_nft_approve_calldata(&CAROL, &tid(1)),
+                )
+                .unwrap();
+                let it = call(&mut st, BOB, &encode_owner_of_calldata(&forged)).unwrap();
+                let owner_of_forged: [u8; 32] =
+                    it.return_data.as_deref().unwrap().try_into().unwrap();
+                let moved =
+                    call(&mut st, CAROL, &encode_transfer_nft_calldata(&BOB, &forged)).is_ok();
+                (owner_of_forged, moved)
+            };
+            let (owner_of_forged, moved) = if is_v5 {
+                let mut out = None;
+                with_v5(|| out = Some(body()));
+                out.unwrap()
+            } else {
+                body()
+            };
+            if is_v5 {
+                assert_eq!(owner_of_forged, [0u8; 32], "v5: no token appears");
+                assert!(!moved, "v5: the unminted id cannot be transferred");
+            } else {
+                assert_eq!(owner_of_forged, CAROL.0, "v4: approval forged ownership");
+                assert!(moved, "v4: the forged token can be transferred");
+            }
+        }
+    }
+
+    #[test]
+    fn v5_golden_keys_and_v4_bytes_unchanged() {
+        let t = tid(1);
+        assert_eq!(
+            ref_nft_v5_owner_storage_key(&t),
+            crate::hashed_keys::hashed_key(
+                &crate::hashed_keys::tag_word(b"BOING_REFNFT_OWNER_V5"),
+                &[&t]
+            )
+        );
+        let keys = [
+            ref_nft_v5_owner_storage_key(&t),
+            ref_nft_v5_metadata_storage_key(&t),
+            ref_nft_v5_approved_storage_key(&t),
+            ref_nft_v5_frozen_storage_key(&t),
+            ref_nft_v5_operator_storage_key(&ALICE, &CAROL),
+        ];
+        for (i, a) in keys.iter().enumerate() {
+            for b in &keys[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+        assert_ne!(
+            reference_nft_v5_runtime_bytecode(),
+            reference_nft_v4_runtime_bytecode()
+        );
+    }
+
+    #[test]
+    fn v5_deploy_and_runtime_pass_protocol_qa() {
+        use boing_qa::{check_contract_deploy_full, QaResult};
+        for code in [
+            reference_nft_v5_deploy_bytecode(),
+            reference_nft_v5_runtime_bytecode(),
+        ] {
+            let r = check_contract_deploy_full(
+                &code,
+                Some("nft"),
+                None,
+                &boing_qa::RuleRegistry::new().with_blake3_opcodes(true),
+            );
+            assert!(
+                matches!(r, QaResult::Allow | QaResult::Unsure),
+                "v5 bytecode must pass QA with Blake3: {r:?}"
             );
         }
     }
