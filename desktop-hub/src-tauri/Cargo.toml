@@ -14,6 +14,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 blake3 = "1.8"
+# Peer id shown in the node dashboard (base58 of the libp2p identity multihash).
+bs58 = "0.5"
 boing-telemetry = { path = "../../crates/boing-telemetry" }
 # Built-in wallet (wallet.rs): BIP-39 + SLIP-0010 ed25519 keys, Argon2id + XChaCha20-Poly1305 vault.
 argon2 = "0.5"

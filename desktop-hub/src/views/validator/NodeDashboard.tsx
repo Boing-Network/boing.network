@@ -91,6 +91,12 @@ export function NodeDashboard({
             <span className="tn__mono">{shortHex(info.nodeId, 8, 6)}</span> <CopyText value={info.nodeId} label="Copy id" />
           </span>
         )}
+        {info.peerId && (
+          <span className="tn__muted tn__small" title={`Peer ID: ${info.peerId}`}>
+            Peer ID <span className="tn__mono">{`${info.peerId.slice(0, 8)}…${info.peerId.slice(-6)}`}</span>{" "}
+            <CopyText value={info.peerId} label="Copy peer ID" />
+          </span>
+        )}
         <span className="tn__spacer" />
         {info.installed &&
           !restoring &&

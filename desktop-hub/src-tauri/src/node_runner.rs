@@ -147,6 +147,9 @@ pub struct NodeInfo {
     last_exit: Option<String>,
     /// Public node id (ed25519 public key hex) of the stored validator key, if one exists.
     node_id: Option<String>,
+    /// libp2p peer id (`12D3KooW…`) from `<data dir>/p2p_identity.key`; the node creates the file on
+    /// its first start with P2P, so this is None until then.
+    peer_id: Option<String>,
     /// The data dir already holds chain data (a previous sync or a snapshot).
     has_chain_data: bool,
     /// A snapshot download or unpack is in progress.
@@ -232,6 +235,35 @@ fn node_id_of(key_hex: &str) -> Option<String> {
     );
     secret.zeroize();
     Some(id)
+}
+
+/// File the node keeps its libp2p identity in, inside `--data-dir`
+/// (`boing_p2p::identity::IDENTITY_FILE`).
+const P2P_IDENTITY_FILE: &str = "p2p_identity.key";
+
+/// libp2p peer id (`12D3KooW…`) of the node's P2P identity, or None before the node has created it.
+///
+/// The file is libp2p's protobuf `PrivateKey { Type = Ed25519, Data = secret(32) || public(32) }`.
+/// The peer id is the identity multihash of the protobuf `PublicKey`, in base58. Only the public half
+/// is used; the secret is never read past the length check.
+pub(crate) fn peer_id_of(data_dir: &Path) -> Option<String> {
+    let mut bytes = fs::read(data_dir.join(P2P_IDENTITY_FILE)).ok()?;
+    let id = peer_id_from_keypair_protobuf(&bytes);
+    bytes.zeroize();
+    id
+}
+
+fn peer_id_from_keypair_protobuf(bytes: &[u8]) -> Option<String> {
+    // 0x08 0x01: field 1 (KeyType) = 1 (Ed25519). 0x12 0x40: field 2 (Data), 64 bytes.
+    if bytes.len() != 68 || bytes[..4] != [0x08, 0x01, 0x12, 0x40] {
+        return None;
+    }
+    let public = &bytes[36..68];
+    // Identity multihash (0x00, len 0x24) of the protobuf PublicKey (0x08 0x01 0x12 0x20 || key).
+    let mut mh = Vec::with_capacity(38);
+    mh.extend_from_slice(&[0x00, 0x24, 0x08, 0x01, 0x12, 0x20]);
+    mh.extend_from_slice(public);
+    Some(bs58::encode(mh).into_string())
 }
 
 /// Stored key, or a fresh one saved to the credential store.
@@ -609,6 +641,7 @@ pub fn node_info(app: AppHandle, state: State<'_, NodeState>) -> Result<NodeInfo
         log_path: root.join("node.log").to_string_lossy().into_owned(),
         last_exit: inner.last_exit.clone(),
         node_id,
+        peer_id: peer_id_of(&root.join("data")),
         has_chain_data: has_chain_data(&root.join("data")),
         restoring: inner.restoring,
         keep_awake: settings.keep_awake,
@@ -1043,5 +1076,32 @@ mod tests {
             Some("0xd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
         );
         assert!(parse_key("abcd").is_err());
+    }
+
+    #[test]
+    fn peer_id_matches_libp2p() {
+        // libp2p 0.57: Keypair::ed25519_from_bytes([7; 32]).to_protobuf_encoding() and its peer id.
+        let pb = hex::decode(concat!(
+            "08011240",
+            "0707070707070707070707070707070707070707070707070707070707070707",
+            "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+        ))
+        .unwrap();
+        assert_eq!(
+            peer_id_from_keypair_protobuf(&pb).as_deref(),
+            Some("12D3KooWRawPbxPtP1eZaJpumGnyWX2DcUyd3RQnydr3eAto4Az7")
+        );
+        assert_eq!(peer_id_from_keypair_protobuf(&pb[..40]), None);
+        assert_eq!(peer_id_from_keypair_protobuf(b"garbage"), None);
+
+        let dir = std::env::temp_dir().join(format!("boing-hub-peer-id-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(peer_id_of(&dir), None);
+        fs::write(dir.join(P2P_IDENTITY_FILE), &pb).unwrap();
+        assert_eq!(
+            peer_id_of(&dir).as_deref(),
+            Some("12D3KooWRawPbxPtP1eZaJpumGnyWX2DcUyd3RQnydr3eAto4Az7")
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }
