@@ -1261,6 +1261,20 @@ fn apply_consensus_v2(n: &mut node::BoingNode) -> anyhow::Result<()> {
     let chain_id = boing_node::network_preset::effective_chain_id(history.as_ref()).unwrap_or(0);
     match from {
         Some(h) => {
+            // Consensus v2 signs every proposal, vote and timeout. A validator whose signatures
+            // count toward v2 quorums but that has no key can never sign one, so the chain stalls
+            // at `h` (testnet, 2026-12-12: keyless anchor 0x0101…01 at 210,000).
+            if n.validator_signing_key.is_none() {
+                let me = n.producer.proposer();
+                if n.consensus.v2_membership().counting_set().contains(&me) {
+                    tracing::error!(
+                        "consensus v2 starts at height {h}, but this validator ({}) counts toward v2 \
+                         quorums and has no signing key (--validator-key / BOING_VALIDATOR_KEY): it \
+                         cannot sign proposals, votes or timeouts, so the chain will stall at {h}",
+                        hex::encode(me.0)
+                    );
+                }
+            }
             n.enable_consensus_v2(h, chain_id);
             tracing::info!(
                 "Consensus v2 (locked two-phase BFT, commit certificates) from height {h}, chain id {chain_id}"
