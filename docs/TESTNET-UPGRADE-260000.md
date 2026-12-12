@@ -2,15 +2,16 @@
 
 **Status:** pinned in code (`BOING_TESTNET_UPGRADE_2026_12_FROM` in `crates/boing-node/src/network_preset.rs`), not yet in a release. Chosen 2026-12-12.
 
-One height turns on three rules that are built and tested but were never active on chain 6913:
+One height turns on three rules, and switches one unsafe transaction off, that are built and tested but were never active on chain 6913:
 
 | Rule | What changes from block 260,000 | Discovery |
 |------|---------------------------------|-----------|
 | Up-front VM gas (internal review 2026-11, VM-2) | A contract call, batch or deploy runs only if the sender holds the fee for the call's full gas budget (40M gas on testnet, about 0.4 BOING at the micro fee) plus tip and value. A tx that fails after VM work pays for the gas it used. Mainnet beta runs this from genesis. | behaviour only |
 | Blake3 VM opcode `0x20` + fungible template v3 | The opcode exists and v3 deploys (hashed allowance keys) become valid. | `blake3_opcode_activation_height` |
 | `blobs_root` in the block header (media blobs Phase 3) | Every block header carries `blobs_root_of_transactions`; blocks without it (or with a wrong one) are rejected. | `blobsRootHeaderActivationHeight` |
+| BLS aggregate appeal resolve (tx 33) refused (audit 2026-12-12) | `ResolveSlashAppealBlsAggregate` always fails in execution. Its BLS keys travel in the tx and aren't bound to the resolvers, so a block producer could otherwise decide any slash appeal. Resolve appeals with tx 32 until an on-chain BLS key registry exists. Mainnet refuses it from genesis. | behaviour only |
 
-The heights are pinned in the testnet preset, so an operator only needs to run the release. The env variables (`BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT`, `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT`) still override the preset; do **not** set them on a testnet node, because a different value forks that node.
+The heights are pinned in the testnet preset, so an operator only needs to run the release. A testnet node refuses to start if `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` or `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT` is set to a different value (PR 321), so a leftover setting can't fork it.
 
 ## Why 260,000
 

@@ -105,6 +105,12 @@ pub struct ExecutionHistory {
     /// validator minimum). The public testnet uses its 100 BOING open-validator bond, since the
     /// faucet can't fund 10,000 and nobody there could review otherwise.
     pub qa_v2_min_voter_stake: Option<u128>,
+    /// First height from which `ResolveSlashAppealBlsAggregate` (tx 33) always fails in
+    /// execution (audit 2026-12-12): its aggregate is checked against BLS keys carried in the tx
+    /// itself, with nothing binding them to the pinned resolvers, so a block producer could decide
+    /// any appeal. Stays until an on-chain BLS key registry with proof of possession exists.
+    /// `None` = tx 33 runs as before (dev chains with no history and blocks below the gate).
+    pub bls_aggregate_resolve_refused_from: Option<u64>,
     /// Staking reward pool (monthly payouts from the genesis staking reserve by validator uptime,
     /// `boing_tokenomics::reward_pool`). `None` = the block hook never runs.
     pub reward_pool: Option<boing_tokenomics::RewardPoolRule>,
@@ -158,6 +164,10 @@ impl ExecutionHistory {
 
     pub fn multisig_active(&self, height: u64) -> bool {
         matches!(self.multisig_from, Some(f) if height >= f)
+    }
+
+    pub fn bls_aggregate_resolve_refused(&self, height: u64) -> bool {
+        matches!(self.bls_aggregate_resolve_refused_from, Some(f) if height >= f)
     }
 
     pub fn qa_v2_active(&self, height: u64) -> bool {

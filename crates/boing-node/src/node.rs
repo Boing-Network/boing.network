@@ -2263,8 +2263,9 @@ impl BoingNode {
                 // resolvers' accounts (no proof of possession, no on-chain key registry). A
                 // validator could generate keys for every resolver and decide any appeal. Until
                 // keys are registered on chain with a PoP, this node refuses tx 33; resolve with
-                // 32 (Ed25519 ballots). Not a consensus rule: a block that carries one still
-                // replays as before.
+                // 32 (Ed25519 ballots). Execution also fails it from
+                // `ExecutionHistory::bls_aggregate_resolve_refused_from` (testnet 260,000,
+                // mainnet genesis), so a producer can't slip one into its own block.
                 if !BLS_AGGREGATE_RESOLVE_ADMITTED {
                     return Err(MempoolError::MediaBlobRejected(
                         "ResolveSlashAppealBlsAggregate (33) refused: its BLS keys are not bound to the resolvers on chain yet; use ResolveSlashAppealAttested (32)"
@@ -2828,6 +2829,9 @@ impl BoingNode {
         vm.set_vm_jump_strict_from(self.executor.vm().vm_jump_strict_from());
         vm.set_vesting_from(self.executor.vm().vesting_from());
         vm.set_multisig_from(self.executor.vm().multisig_from());
+        vm.set_bls_aggregate_resolve_refused_from(
+            self.executor.vm().bls_aggregate_resolve_refused_from(),
+        );
         // Admission keeps the node-local QA policy (by design) but applies the same height gates.
         vm.set_qa_canonical_from(self.executor.vm().qa_canonical_from());
         vm.set_qa_v2_from(self.executor.vm().qa_v2_from());
