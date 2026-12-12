@@ -412,6 +412,11 @@ fn payload_json(p: &TransactionPayload) -> serde_json::Value {
             "validator":hex0x(&evidence.validator().0),
             "height":evidence.height(),
         }),
+        TransactionPayload::ReportLivenessV2 { evidence } => json!({
+            "kind":"report_liveness_v2",
+            "validator":hex0x(&evidence.offender.0),
+            "height":evidence.max_height(),
+        }),
         TransactionPayload::ReportLiveness { evidence } => json!({
             "kind":"report_liveness",
             "validator":hex0x(&evidence.validator().0),

@@ -42,6 +42,7 @@ pub mod hash;
 pub mod hd;
 pub mod intent;
 pub mod liveness;
+pub mod liveness_v2;
 pub mod multisig;
 pub mod names;
 pub mod paymaster;
@@ -521,6 +522,10 @@ pub use liveness::{
     liveness_miss_signable_hash, parse_activation_height as parse_liveness_activation_height,
     LivenessError, LivenessEvidence, LivenessMissAttestation, LIVENESS_MISS_ATTESTATION_DOMAIN,
     LIVENESS_SLASH_ACTIVATION_ENV, REPORT_LIVENESS_TX_INDEX,
+};
+pub use liveness_v2::{
+    v2_leader_without_anchors, LivenessEvidenceV2, LivenessLeaderRule, LivenessV2Error,
+    LIVENESS_V2_REQUIRED_TIMEOUTS, LIVENESS_V2_WINDOW_BLOCKS, REPORT_LIVENESS_V2_TX_INDEX,
 };
 pub use multisig::{
     bytes_from_storage_words, bytes_to_storage_words, decode_multisig_action,

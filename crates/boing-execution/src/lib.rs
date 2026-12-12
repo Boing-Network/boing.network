@@ -282,8 +282,8 @@ pub use vm::{
     canonical_qa_policy_at, canonical_qa_policy_for_network, max_vm_gas, max_vm_gas_declared,
     max_vm_gas_with, multisig_reserved_accounts, read_multisig, read_multisig_proposal,
     read_vesting_schedule, settle_expired_serve_challenges, vesting_reserved_accounts,
-    vesting_schedule_count, MultisigAccount, MultisigProposal, TransferState, VestingSchedule, Vm,
-    VmError, VmExecutionResult, GAS_BATCH_BASE, GAS_BATCH_CONTRACT_BUDGET,
+    vesting_schedule_count, LivenessV2Schedule, MultisigAccount, MultisigProposal, TransferState,
+    VestingSchedule, Vm, VmError, VmExecutionResult, GAS_BATCH_BASE, GAS_BATCH_CONTRACT_BUDGET,
     GAS_PER_BATCH_CONTRACT_CALL_STEP, GAS_PER_BATCH_TRANSFER, GAS_PER_CONTRACT_CALL,
     GAS_PER_CONTRACT_DEPLOY_INIT, GAS_PER_TRANSFER,
 };

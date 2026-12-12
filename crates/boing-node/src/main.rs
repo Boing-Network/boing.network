@@ -603,6 +603,14 @@ async fn run(args: Args) -> anyhow::Result<()> {
                     bootstrap: validators.clone(),
                 });
                 n.restore_stake_validator_set();
+                // Consensus v2 liveness reports need execution to re-derive view leaders: only
+                // for a stake set without anchors (open mode keeps its own jail rule).
+                if open_params.is_none() {
+                    n.enable_liveness_v2_schedule(
+                        cfg.epoch_len,
+                        matches!(leader_election, boing_consensus::LeaderElection::Vrf),
+                    );
+                }
             }
             if let Some((p, t)) = &open_params {
                 n.anchor_fallback_timeout = *t;
@@ -642,6 +650,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
                 n.enable_bridge(h).map_err(anyhow::Error::msg)?;
             }
             apply_consensus_v2(&mut n)?;
+            check_liveness_v2_schedule(&n, open_params.is_some())?;
             n.verify_saved_state_matches_chain_tip()
                 .map_err(|e| anyhow::anyhow!(e))?;
             n.consensus.set_leader_election(leader_election);
@@ -989,6 +998,14 @@ async fn run(args: Args) -> anyhow::Result<()> {
                     bootstrap: validators.clone(),
                 });
                 n.restore_stake_validator_set();
+                // Consensus v2 liveness reports need execution to re-derive view leaders: only
+                // for a stake set without anchors (open mode keeps its own jail rule).
+                if open_params.is_none() {
+                    n.enable_liveness_v2_schedule(
+                        cfg.epoch_len,
+                        matches!(leader_election, boing_consensus::LeaderElection::Vrf),
+                    );
+                }
             }
             if let Some((p, t)) = &open_params {
                 n.anchor_fallback_timeout = *t;
@@ -1028,6 +1045,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
                 n.enable_bridge(h).map_err(anyhow::Error::msg)?;
             }
             apply_consensus_v2(&mut n)?;
+            check_liveness_v2_schedule(&n, open_params.is_some())?;
             n.verify_saved_state_matches_chain_tip()
                 .map_err(|e| anyhow::anyhow!(e))?;
             n.consensus.set_leader_election(leader_election);
@@ -1240,6 +1258,25 @@ fn apply_consensus_v2(n: &mut node::BoingNode) -> anyhow::Result<()> {
             "Consensus v2 is not scheduled (BOING_CONSENSUS_V2_FROM unset on a network with history): \
              the legacy single-round consensus is in use"
         ),
+    }
+    Ok(())
+}
+
+/// Audit 2026-12-12: whether a `ReportLivenessV2` succeeds depends on the leader schedule, which
+/// comes from the stake-set flags. A node with liveness slashing and consensus v2 on but no
+/// schedule (e.g. a follower started without the stake-set config) would fail reports that
+/// validators execute, and fork. Refuse to start instead. Open-mode chains have no v2 schedule on
+/// any node, so every node fails those reports alike.
+fn check_liveness_v2_schedule(n: &node::BoingNode, open_mode: bool) -> anyhow::Result<()> {
+    let vm = n.executor.vm();
+    if !open_mode
+        && vm.liveness_slash_from().is_some()
+        && vm.consensus_v2_from().is_some()
+        && vm.liveness_v2_schedule().is_none()
+    {
+        anyhow::bail!(
+            "liveness slashing and consensus v2 are both on, but this node has no stake validator set              config, so it can't check ReportLivenessV2 the way validators do. Start it with the              network's stake-set flags (same epoch length and --leader-election), or unset              BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT if the network doesn't use it."
+        );
     }
     Ok(())
 }

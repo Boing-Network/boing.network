@@ -885,6 +885,16 @@ impl SlashAppealRegistry {
         })
     }
 
+    /// Highest recorded liveness slash height for `account` (reversed slashes included: their
+    /// evidence was still used). `None` when it was never slashed for liveness.
+    pub fn latest_liveness_height(&self, account: &AccountId) -> Option<u64> {
+        self.slashes
+            .values()
+            .filter(|s| s.account == *account && matches!(s.reason, ConsensusSlashReason::Liveness))
+            .map(|s| s.block_height)
+            .max()
+    }
+
     /// Lookup a liveness slash seeded for `(account, height)` (`block_height` stores the miss height).
     pub fn find_liveness_at_height(
         &self,

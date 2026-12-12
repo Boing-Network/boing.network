@@ -151,6 +151,15 @@ pub const LIVENESS_MISS_THRESHOLD: u32 = 3;
 /// Fraction of active stake burned on liveness slash (basis points) — milder than equivocation.
 pub const LIVENESS_SLASH_BPS: u16 = 1_000; // 10%
 
+/// Stake burned by a consensus v2 liveness report (`ReportLivenessV2`; three timed-out views led
+/// by the validator): 1%, decided 2026-12-12. Honest validators on a bad network also miss views,
+/// so the burn starts small; the jail (stake set skips the validator) does the real work.
+pub const LIVENESS_V2_SLASH_BPS: u16 = 100; // 1%
+
+/// Blocks after a v2 liveness slash during which the stake-derived validator set skips the
+/// validator (it keeps its remaining stake and rejoins at the first refresh after this).
+pub const LIVENESS_V2_JAIL_BLOCKS: u64 = 1_000;
+
 /// Appeal window for liveness slashes (same length as equivocation for the thin MVP).
 pub const LIVENESS_APPEAL_WINDOW_BLOCKS: u64 = EQUIVOCATION_APPEAL_WINDOW_BLOCKS;
 
@@ -209,6 +218,16 @@ pub fn slash_equivocation_stake(
 /// Same slashable base as [`slash_equivocation_stake`]. Called from consensus-ordered
 /// [`boing_primitives::TransactionPayload::ReportLiveness`] when the activation height is live.
 pub fn slash_liveness_stake(state: &mut StateStore, validator: &AccountId, slash_id: u64) -> u128 {
+    slash_liveness_stake_bps(state, validator, slash_id, LIVENESS_SLASH_BPS)
+}
+
+/// [`slash_liveness_stake`] at `bps` (v2 reports use [`LIVENESS_V2_SLASH_BPS`]).
+pub fn slash_liveness_stake_bps(
+    state: &mut StateStore,
+    validator: &AccountId,
+    slash_id: u64,
+    bps: u16,
+) -> u128 {
     let amount = {
         let Some(st) = state.get_mut(validator) else {
             return 0;
@@ -217,7 +236,7 @@ pub fn slash_liveness_stake(state: &mut StateStore, validator: &AccountId, slash
         if slashable == 0 {
             return 0;
         }
-        let mut amount = slashable.saturating_mul(LIVENESS_SLASH_BPS as u128) / 10_000;
+        let mut amount = slashable.saturating_mul(u128::from(bps)) / 10_000;
         if amount == 0 {
             amount = 1u128.min(slashable);
         }

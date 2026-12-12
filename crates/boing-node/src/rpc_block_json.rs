@@ -407,6 +407,17 @@ fn payload_json(payload: &TransactionPayload, include_code: bool) -> Value {
                 "chain_id": evidence.chain_id(),
             }
         }),
+        TransactionPayload::ReportLivenessV2 { evidence } => json!({
+            "ReportLivenessV2": {
+                "validator": account_json(&evidence.offender),
+                "chain_id": evidence.chain_id(),
+                "timeouts": evidence
+                    .certs
+                    .iter()
+                    .map(|c| json!({ "height": c.height, "view": c.view, "signers": c.timeouts.len() }))
+                    .collect::<Vec<_>>(),
+            }
+        }),
         TransactionPayload::ReportLiveness { evidence } => json!({
             "ReportLiveness": {
                 "validator": account_json(&evidence.validator()),

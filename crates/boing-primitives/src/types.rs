@@ -389,6 +389,11 @@ impl Transaction {
                 hex::encode(&evidence.validator().0[..8]),
                 evidence.height()
             ),
+            TransactionPayload::ReportLivenessV2 { evidence } => format!(
+                "Report missed leader views validator={} up to height {}",
+                hex::encode(&evidence.offender.0[..8]),
+                evidence.max_height()
+            ),
             TransactionPayload::ReportLiveness { evidence } => format!(
                 "Report liveness miss validator={} height={}",
                 hex::encode(&evidence.validator().0[..8]),
@@ -542,6 +547,10 @@ impl Transaction {
             }
             TransactionPayload::ReportEquivocationV2 { evidence } => {
                 let offender = evidence.validator();
+                AccessList::new(vec![self.sender, offender], vec![self.sender, offender])
+            }
+            TransactionPayload::ReportLivenessV2 { evidence } => {
+                let offender = evidence.offender;
                 AccessList::new(vec![self.sender, offender], vec![self.sender, offender])
             }
             TransactionPayload::ReportLiveness { evidence } => {
@@ -940,6 +949,11 @@ pub enum TransactionPayload {
     MultisigApprove {
         multisig: AccountId,
         proposal_id: u64,
+    },
+    /// Consensus v2 liveness report (index **49**): timeout certificates for views led by one
+    /// validator. Admitted only from the liveness-slash activation height on consensus v2.
+    ReportLivenessV2 {
+        evidence: crate::LivenessEvidenceV2,
     },
 }
 
