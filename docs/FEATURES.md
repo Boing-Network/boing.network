@@ -54,9 +54,9 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
 | **210,000** | Consensus v2 (locked two-phase BFT, commit certificates) | scheduled (`testnet-v0.1.31`, required) |
-| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`, required; merged 2026-12-12, not released yet) |
-| unset | Native multisig; QA v2; liveness slashing on v2 (1% + 1,000-block jail); governance consensus txs 37–39 (33.34% turnout floor); Base bridge | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
-| never (for now) | BLS committee flip (tx 33 refused by nodes until an on-chain BLS key registry exists) | **gated off** |
+| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`, required; merged 2026-12-12, not released yet) |
+| unset | Native multisig; QA v2; liveness slashing on v2 (1% + 1,000-block jail); governance consensus txs 37–39 (33.34% turnout floor, 3-day voting period); Base bridge | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
+| never (for now) | BLS committee flip (tx 33 refused by nodes, and in execution from 260,000, until an on-chain BLS key registry exists) | **gated off** |
 
 ---
 
