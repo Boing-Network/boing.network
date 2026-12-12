@@ -267,6 +267,7 @@ pub fn mainnet_history() -> ExecutionHistory {
         // a review-off pool config and an exact-hash v12-only DEX registry at genesis).
         qa_v2_from: None,
         qa_v2_min_voter_stake: None,
+        bls_aggregate_resolve_refused_from: Some(0),
         // Staking reward pool from genesis: the 500M staking reserve sits in the keyless pool
         // account and is paid monthly by validator uptime (docs/BOING-STAKING-REWARD-POOL.md).
         // `mainnet_preset` excludes the team-run genesis validator from payouts.

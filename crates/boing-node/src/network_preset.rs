@@ -194,6 +194,7 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // Reviewers in the QA v2 default pool need the 100 BOING open-validator bond here (the
         // faucet's validator grant covers it), not the 10,000 BOING stake-set minimum.
         qa_v2_min_voter_stake: Some(BOING_TESTNET_QA_V2_MIN_VOTER_STAKE),
+        bls_aggregate_resolve_refused_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
         reward_pool: None,
     }
 }
@@ -803,6 +804,9 @@ mod vm_hardening_gate_tests {
             p.blobs_root_header_from,
             Some(BOING_TESTNET_UPGRADE_2026_12_FROM)
         );
+        // Tx 33 (BLS aggregate appeal resolve) fails in execution from the same block.
+        assert!(!h.bls_aggregate_resolve_refused(BOING_TESTNET_UPGRADE_2026_12_FROM - 1));
+        assert!(h.bls_aggregate_resolve_refused(BOING_TESTNET_UPGRADE_2026_12_FROM));
         // Still off on the rest of the gaps list until their own releases.
         assert_eq!(h.multisig_from, None);
         assert_eq!(h.qa_v2_from, None);

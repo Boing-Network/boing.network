@@ -84,6 +84,8 @@ impl BlockExecutor {
             self.vm.set_qa_v2_min_voter_stake(h.qa_v2_min_voter_stake);
             self.vm.set_vesting_from(h.vesting_from);
             self.vm.set_multisig_from(h.multisig_from);
+            self.vm
+                .set_bls_aggregate_resolve_refused_from(h.bls_aggregate_resolve_refused_from);
             self.vm.set_call_gas_limit(
                 h.contract_call_gas_limit
                     .unwrap_or(crate::vm::GAS_PER_CONTRACT_CALL),
@@ -100,6 +102,7 @@ impl BlockExecutor {
             self.vm.set_qa_v2_min_voter_stake(None);
             self.vm.set_vesting_from(Some(0));
             self.vm.set_multisig_from(None);
+            self.vm.set_bls_aggregate_resolve_refused_from(None);
         }
         self.history = history.map(std::sync::Arc::new);
     }
