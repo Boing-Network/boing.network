@@ -1279,7 +1279,9 @@ mod tests {
         let ts_path = root.join("boing-sdk/src/defaultHashedTemplatesBytecodeHex.ts");
         let vec_path = root.join("boing-sdk/tests/fixtures/hashed-storage-key-vectors.json");
         let norm_file = |p: &std::path::Path| {
-            std::fs::read_to_string(p).unwrap_or_default().replace("\r\n", "\n")
+            std::fs::read_to_string(p)
+                .unwrap_or_default()
+                .replace("\r\n", "\n")
         };
         if std::env::var("BOING_WRITE_POOL_VECTORS").is_ok() {
             for (p, text) in [(&ts_path, &ts), (&vec_path, &vec_text)] {
@@ -1288,8 +1290,16 @@ mod tests {
                 }
             }
         }
-        assert_eq!(norm_file(&ts_path), ts, "defaultHashedTemplatesBytecodeHex.ts out of date");
-        assert_eq!(norm_file(&vec_path), vec_text, "hashed-storage-key-vectors.json out of date");
+        assert_eq!(
+            norm_file(&ts_path),
+            ts,
+            "defaultHashedTemplatesBytecodeHex.ts out of date"
+        );
+        assert_eq!(
+            norm_file(&vec_path),
+            vec_text,
+            "hashed-storage-key-vectors.json out of date"
+        );
     }
 
     /// Cross-check vectors for `boing-sdk` (`tests/boingPool.test.ts`) and the SDK's copy of the
