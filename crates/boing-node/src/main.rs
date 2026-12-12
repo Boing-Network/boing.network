@@ -587,6 +587,14 @@ async fn run(args: Args) -> anyhow::Result<()> {
                     bootstrap: validators.clone(),
                 });
                 n.restore_stake_validator_set();
+                // Consensus v2 liveness reports need execution to re-derive view leaders: only
+                // for a stake set without anchors (open mode keeps its own jail rule).
+                if open_params.is_none() {
+                    n.enable_liveness_v2_schedule(
+                        cfg.epoch_len,
+                        matches!(leader_election, boing_consensus::LeaderElection::Vrf),
+                    );
+                }
             }
             if let Some((p, t)) = &open_params {
                 n.anchor_fallback_timeout = *t;
@@ -973,6 +981,14 @@ async fn run(args: Args) -> anyhow::Result<()> {
                     bootstrap: validators.clone(),
                 });
                 n.restore_stake_validator_set();
+                // Consensus v2 liveness reports need execution to re-derive view leaders: only
+                // for a stake set without anchors (open mode keeps its own jail rule).
+                if open_params.is_none() {
+                    n.enable_liveness_v2_schedule(
+                        cfg.epoch_len,
+                        matches!(leader_election, boing_consensus::LeaderElection::Vrf),
+                    );
+                }
             }
             if let Some((p, t)) = &open_params {
                 n.anchor_fallback_timeout = *t;

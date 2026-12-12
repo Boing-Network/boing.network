@@ -515,3 +515,83 @@ fn soak_with_message_loss_and_restarts() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// Consensus v2 liveness slashing (decided 2026-12-12: 1% + jail): a validator that stays
+/// offline leads views that time out; once three timeout certificates name it as leader, a live
+/// validator queues `ReportLivenessV2`, which executes everywhere and burns 1% of its stake. A
+/// second report can't reuse the same certificates.
+#[test]
+fn offline_validator_is_reported_from_timeout_certificates() {
+    const STAKE: u128 = 1_000_000;
+    let (mut net, user) = Net::new(4, None);
+    let validators: Vec<AccountId> = net.nodes[0].consensus.validators().to_vec();
+    for n in &mut net.nodes {
+        n.v2.base_timeout = Duration::ZERO;
+        n.enable_liveness_slash(1);
+        n.enable_liveness_v2_schedule(0, false);
+        for v in &validators {
+            n.state.get_mut(v).unwrap().stake = STAKE;
+        }
+    }
+    // The validator leading view 0 at height 2 stays offline for the whole run.
+    let off = net.leader(2, 0);
+    let offender = validators
+        .iter()
+        .copied()
+        .find(|v| net.nodes[off].producer.proposer() == *v)
+        .unwrap();
+    net.down[off] = true;
+    let live: Vec<usize> = (0..4).filter(|&i| i != off).collect();
+    let mut nonce = 0u64;
+    for height in 1..=20u64 {
+        let tx = transfer(&user, nonce);
+        nonce += 1;
+        for &i in &live {
+            net.nodes[i]
+                .submit_transaction(tx.clone())
+                .expect("tx admitted");
+        }
+        // A live view-0 leader proposes before anyone's timer fires, so only the offline
+        // validator's views time out.
+        let l = net.leader(height, 0);
+        if !net.down[l] {
+            net.nodes[l].consensus_v2_tick();
+            net.flood();
+        }
+        for _ in 0..12 {
+            if live.iter().all(|&i| net.nodes[i].chain.height() >= height) {
+                break;
+            }
+            for &i in &live {
+                net.nodes[i].consensus_v2_tick();
+            }
+            net.flood();
+        }
+        assert!(
+            live.iter().all(|&i| net.nodes[i].chain.height() == height),
+            "live nodes stuck at {height}"
+        );
+    }
+    let book = net.nodes[live[0]].state.slash_appeals().list_slashes();
+    let liveness: Vec<_> = book
+        .iter()
+        .filter(|s| matches!(s.reason, boing_state::ConsensusSlashReason::Liveness))
+        .collect();
+    assert_eq!(liveness.len(), 1, "exactly one report executed: {book:?}");
+    assert_eq!(liveness[0].account, offender);
+    assert_eq!(liveness[0].amount, STAKE / 100, "1% burned");
+    for &i in &live {
+        assert_eq!(
+            net.nodes[i].state.get(&offender).unwrap().stake,
+            STAKE - STAKE / 100
+        );
+        assert_eq!(
+            net.nodes[i].state.state_root(),
+            net.nodes[live[0]].state.state_root()
+        );
+    }
+    // Nobody else was reported.
+    for v in validators.iter().filter(|v| **v != offender) {
+        assert_eq!(net.nodes[live[0]].state.get(v).unwrap().stake, STAKE);
+    }
+}

@@ -29,6 +29,19 @@ Regression: `cargo test -p boing-node --test liveness_slash` (leader timeout mus
 
 **Do not** re-enable `slash_liveness_stake` from `tick_liveness` itself.
 
+## Consensus v2 path: `ReportLivenessV2` (wire index 49, 2026-12-12)
+
+The attestation path above never fires on consensus v2 (`tick_liveness` returns early) or in open mode. Under v2 the evidence is the **timeout certificates** the protocol already produces:
+
+- A `TimeoutCert` for `(height, view)` is a BFT quorum of signed "we gave up on this view" messages. The view's leader is fixed by the validator set, so the certificate is signed proof that leader failed.
+- A report carries **3** certificates (`LIVENESS_V2_REQUIRED_TIMEOUTS`) for views the offender led, all within **1,000** blocks of the report (`LIVENESS_V2_WINDOW_BLOCKS`) and in the report block's stake-set epoch (the set only changes at epoch boundaries, so leaders re-derive exactly).
+- Execution re-derives each leader from the block's validator set (`v2_leader_without_anchors`; round robin or VRF per `--leader-election`), verifies each quorum, and refuses certificates at or below the offender's previous liveness slash height, so evidence can't be reused.
+- Penalty (decided 2026-12-12): **1%** of slashable stake (`LIVENESS_V2_SLASH_BPS`) and a **jail**: the stake-derived set skips the validator at refreshes until 1,000 blocks after the slash (`LIVENESS_V2_JAIL_BLOCKS`). Appealable like other slashes.
+- Only for a stake validator set without anchors (`--validator-set stake`); open mode keeps its own jail rule, and testnet (open mode) is unaffected. Nodes collect certificates and queue the report themselves (`note_timeout_cert` / `maybe_queue_liveness_v2_report`).
+- Gate: the same `BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT`, on a chain with consensus v2 active.
+
+Tests: `crates/boing-node/tests/consensus_v2_node.rs::offline_validator_is_reported_from_timeout_certificates`, `crates/boing-execution/tests/liveness_v2.rs`, `stake_validator_set::tests::liveness_slash_jails_until_the_jail_ends`.
+
 ## Activation (coordinated)
 
 ```bash

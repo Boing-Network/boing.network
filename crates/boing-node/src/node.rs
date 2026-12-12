@@ -1196,6 +1196,7 @@ impl BoingNode {
             &self.state,
             &cfg,
             self.consensus.validators(),
+            committed_height,
         );
         if let Some(ref p) = self.persistence {
             if let Err(e) = p.save_stake_validator_set(committed_height, &next) {
@@ -1242,6 +1243,7 @@ impl BoingNode {
                     &self.state,
                     &cfg,
                     self.consensus.validators(),
+                    boundary,
                 )
             }
         };
@@ -2400,6 +2402,27 @@ impl BoingNode {
                     ));
                 }
             }
+            TransactionPayload::ReportLivenessV2 { evidence } => {
+                let next = self.chain.height().saturating_add(1);
+                if !self.executor.vm().liveness_slash_active(next)
+                    || !self.consensus_v2_active_for(next)
+                    || self.executor.vm().liveness_v2_schedule().is_none()
+                {
+                    return Err(MempoolError::MediaBlobRejected(
+                        "ReportLivenessV2 not active on this node".into(),
+                    ));
+                }
+                if let Err(e) = evidence.check_shape() {
+                    return Err(MempoolError::MediaBlobRejected(format!(
+                        "ReportLivenessV2 evidence: {e}"
+                    )));
+                }
+                if !self.consensus.validators().contains(&evidence.offender) {
+                    return Err(MempoolError::MediaBlobRejected(
+                        "ReportLivenessV2 offender not in validator set".into(),
+                    ));
+                }
+            }
             TransactionPayload::ReportLiveness { evidence } => {
                 let next = self.chain.height().saturating_add(1);
                 if !self.executor.vm().liveness_slash_active(next) {
@@ -2599,6 +2622,22 @@ impl BoingNode {
         self.vm.set_liveness_slash_from(Some(activation_height));
     }
 
+    /// Let execution re-derive consensus v2 leaders for `ReportLivenessV2`: only for a stake
+    /// validator set without anchors (open mode keeps its jail rule). `epoch_len` is the stake set
+    /// refresh interval; `vrf` the `--leader-election` mode.
+    pub fn enable_liveness_v2_schedule(&mut self, epoch_len: u64, vrf: bool) {
+        let schedule = boing_execution::LivenessV2Schedule {
+            leader_rule: if vrf {
+                boing_primitives::LivenessLeaderRule::Vrf
+            } else {
+                boing_primitives::LivenessLeaderRule::RoundRobin
+            },
+            epoch_len,
+        };
+        self.executor.set_liveness_v2_schedule(Some(schedule));
+        self.vm.set_liveness_v2_schedule(Some(schedule));
+    }
+
     pub fn liveness_slash_activation_height(&self) -> Option<u64> {
         self.executor.vm().liveness_slash_from()
     }
@@ -2755,6 +2794,7 @@ impl BoingNode {
         vm.set_vm_hardening_from(self.executor.vm().vm_hardening_from());
         vm.set_equivocation_slash_from(self.executor.vm().equivocation_slash_from());
         vm.set_liveness_slash_from(self.executor.vm().liveness_slash_from());
+        vm.set_liveness_v2_schedule(self.executor.vm().liveness_v2_schedule());
         vm.set_bridge(
             self.executor.vm().bridge_from(),
             self.executor.vm().bridge_chain_id(),

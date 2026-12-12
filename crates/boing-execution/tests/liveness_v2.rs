@@ -1,0 +1,176 @@
+//! `ReportLivenessV2` in execution: leader re-derivation, quorum checks, epoch and reuse rules,
+//! and the 1% burn (decided 2026-12-12).
+
+use boing_execution::{LivenessV2Schedule, Vm, VmExecutionContext};
+use boing_primitives::{
+    AccessList, Account, AccountId, AccountState, LivenessEvidenceV2, LivenessLeaderRule,
+    TimeoutCert, TimeoutV2, Transaction, TransactionPayload,
+};
+use boing_state::StateStore;
+use ed25519_dalek::SigningKey;
+
+const CHAIN: u64 = 6913;
+const STAKE: u128 = 1_000_000;
+
+fn keys() -> Vec<SigningKey> {
+    (1..=4u8)
+        .map(|i| SigningKey::from_bytes(&[i; 32]))
+        .collect()
+}
+fn id(k: &SigningKey) -> AccountId {
+    AccountId(k.verifying_key().to_bytes())
+}
+
+/// Validators sorted by id (the order consensus uses), with their keys.
+fn set() -> (Vec<AccountId>, Vec<SigningKey>) {
+    let mut ks = keys();
+    ks.sort_by_key(|k| id(k).0);
+    (ks.iter().map(id).collect(), ks)
+}
+
+fn tc(ks: &[SigningKey], signers: usize, h: u64, v: u64) -> TimeoutCert {
+    TimeoutCert {
+        chain_id: CHAIN,
+        height: h,
+        view: v,
+        timeouts: ks[..signers]
+            .iter()
+            .map(|k| TimeoutV2::sign(CHAIN, h, v, None, k))
+            .collect(),
+    }
+}
+
+fn vm(epoch_len: u64) -> Vm {
+    let mut vm = Vm::new();
+    vm.set_liveness_slash_from(Some(1));
+    vm.set_consensus_v2_from(Some(1));
+    vm.set_liveness_v2_schedule(Some(LivenessV2Schedule {
+        leader_rule: LivenessLeaderRule::RoundRobin,
+        epoch_len,
+    }));
+    vm
+}
+
+fn state(validators: &[AccountId], reporter: AccountId) -> StateStore {
+    let mut st = StateStore::new();
+    for v in validators {
+        st.insert(Account {
+            id: *v,
+            state: AccountState {
+                balance: 10,
+                stake: STAKE,
+                ..Default::default()
+            },
+        });
+    }
+    if st.get(&reporter).is_none() {
+        st.insert(Account {
+            id: reporter,
+            state: AccountState {
+                balance: 10,
+                ..Default::default()
+            },
+        });
+    }
+    st.set_slash_appeal_resolvers(Some(validators.to_vec()));
+    st
+}
+
+fn report(
+    vm: &Vm,
+    st: &mut StateStore,
+    reporter: AccountId,
+    evidence: LivenessEvidenceV2,
+    at: u64,
+) -> Result<(), String> {
+    let nonce = st.get(&reporter).unwrap().nonce;
+    let tx = Transaction {
+        nonce,
+        sender: reporter,
+        payload: TransactionPayload::ReportLivenessV2 { evidence },
+        access_list: AccessList::default(),
+    };
+    vm.execute_with_context(
+        &tx,
+        st,
+        VmExecutionContext {
+            block_height: at,
+            block_timestamp: 1,
+            ..Default::default()
+        },
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// Round robin over 4: validator i leads view 0 at heights i, i+4, i+8, ...
+#[test]
+fn three_missed_views_burn_one_percent_and_cannot_be_reused() {
+    let (vals, ks) = set();
+    let off = vals[1];
+    let reporter = vals[0];
+    let vm = vm(0);
+    let mut st = state(&vals, reporter);
+    let ev = |hs: [u64; 3]| LivenessEvidenceV2 {
+        offender: off,
+        certs: hs.iter().map(|&h| tc(&ks, 3, h, 0)).collect(),
+    };
+    report(&vm, &mut st, reporter, ev([5, 9, 13]), 20).unwrap();
+    assert_eq!(st.get(&off).unwrap().stake, STAKE - STAKE / 100);
+    // Overlapping certificates were already used.
+    let err = report(&vm, &mut st, reporter, ev([13, 17, 21]), 30).unwrap_err();
+    assert!(err.contains("already reported"), "{err}");
+    // Fresh ones above the last report are fine.
+    report(&vm, &mut st, reporter, ev([17, 21, 25]), 30).unwrap();
+}
+
+#[test]
+fn wrong_leader_below_quorum_and_epoch_are_rejected() {
+    let (vals, ks) = set();
+    let off = vals[1];
+    let reporter = vals[0];
+    let mut st = state(&vals, reporter);
+    let vm0 = vm(0);
+    // Height 6 view 0 is led by vals[2], not the offender.
+    let wrong = LivenessEvidenceV2 {
+        offender: off,
+        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 6, 0), tc(&ks, 3, 9, 0)],
+    };
+    assert!(report(&vm0, &mut st, reporter, wrong, 20)
+        .unwrap_err()
+        .contains("did not lead"));
+    // Two signers of four is below the BFT quorum (3).
+    let thin = LivenessEvidenceV2 {
+        offender: off,
+        certs: vec![tc(&ks, 2, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
+    };
+    assert!(report(&vm0, &mut st, reporter, thin, 20)
+        .unwrap_err()
+        .contains("timeout certificate"));
+    // With 10-block epochs, height 5 (epoch 0) and a report at 20 (epoch 1) don't mix.
+    let vm10 = vm(10);
+    let cross = LivenessEvidenceV2 {
+        offender: off,
+        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
+    };
+    assert!(report(&vm10, &mut st, reporter, cross, 20)
+        .unwrap_err()
+        .contains("epoch"));
+    assert_eq!(st.get(&off).unwrap().stake, STAKE, "nothing burned");
+}
+
+#[test]
+fn off_without_schedule_or_activation() {
+    let (vals, ks) = set();
+    let mut st = state(&vals, vals[0]);
+    let ev = LivenessEvidenceV2 {
+        offender: vals[1],
+        certs: vec![tc(&ks, 3, 5, 0), tc(&ks, 3, 9, 0), tc(&ks, 3, 13, 0)],
+    };
+    let mut no_schedule = vm(0);
+    no_schedule.set_liveness_v2_schedule(None);
+    assert!(report(&no_schedule, &mut st, vals[0], ev.clone(), 20).is_err());
+    let mut off = vm(0);
+    off.set_liveness_slash_from(None);
+    assert!(report(&off, &mut st, vals[0], ev, 20).is_err());
+}

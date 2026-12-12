@@ -243,6 +243,16 @@ pub fn apply_due_qa_governance(state: &mut StateStore, block_timestamp: u64) -> 
     applied
 }
 
+/// Leader rule and stake-set epoch length that `ReportLivenessV2` needs to re-derive view leaders
+/// in execution. Every node of a network must use the same values (they already must, for
+/// consensus v2 itself to agree on leaders).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LivenessV2Schedule {
+    pub leader_rule: boing_primitives::LivenessLeaderRule,
+    /// Stake validator set refresh interval (`0` = the set never changes).
+    pub epoch_len: u64,
+}
+
 /// Virtual machine for executing transactions.
 #[derive(Clone)]
 pub struct Vm {
@@ -259,6 +269,9 @@ pub struct Vm {
     equivocation_slash_from: u64,
     /// Consensus-ordered liveness slash (`ReportLiveness`). `None` = never admitted.
     liveness_slash_from: Option<u64>,
+    /// How consensus v2 leaders are chosen and how long a stake-set epoch is, for
+    /// `ReportLivenessV2`. `None` (no stake set, or anchors) refuses v2 liveness reports.
+    liveness_v2_schedule: Option<LivenessV2Schedule>,
     /// Consensus v2 activation height (`ReportEquivocationV2` is valid from here). `None` = never.
     consensus_v2_from: Option<u64>,
     /// Inventory-free Boing ↔ Base bridge (`BridgeLockToBase` / `BridgeClaimFromBase`).
@@ -472,6 +485,16 @@ impl Vm {
         self.liveness_slash_from
     }
 
+    /// Leader rule and stake-set epoch length for `ReportLivenessV2` (host sets it only for a
+    /// stake validator set without anchors; see [`LivenessV2Schedule`]).
+    pub fn set_liveness_v2_schedule(&mut self, schedule: Option<LivenessV2Schedule>) {
+        self.liveness_v2_schedule = schedule;
+    }
+
+    pub fn liveness_v2_schedule(&self) -> Option<LivenessV2Schedule> {
+        self.liveness_v2_schedule
+    }
+
     pub fn liveness_slash_active(&self, height: u64) -> bool {
         matches!(self.liveness_slash_from, Some(h) if height >= h)
     }
@@ -674,6 +697,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            liveness_v2_schedule: None,
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
@@ -706,6 +730,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            liveness_v2_schedule: None,
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
@@ -741,6 +766,7 @@ impl Vm {
             vm_hardening_from: 0,
             equivocation_slash_from: 0,
             liveness_slash_from: None,
+            liveness_v2_schedule: None,
             consensus_v2_from: None,
             bridge_from: None,
             bridge_chain_id: None,
@@ -1335,6 +1361,9 @@ impl Vm {
             }
             TransactionPayload::ReportLiveness { evidence } => {
                 return self.execute_report_liveness(state, tx, evidence, exec_ctx.block_height);
+            }
+            TransactionPayload::ReportLivenessV2 { evidence } => {
+                return self.execute_report_liveness_v2(state, tx, evidence, exec_ctx.block_height);
             }
             TransactionPayload::ReportEquivocationV2 { evidence } => {
                 return self.execute_report_equivocation_v2(
@@ -2201,6 +2230,117 @@ impl Vm {
             .nonce
             .checked_add(1)
             .ok_or(VmError::NonceOverflow)?;
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: slash_id.to_le_bytes().to_vec(),
+            logs: Vec::new(),
+        })
+    }
+
+    /// Apply a consensus v2 liveness report: [`boing_primitives::LIVENESS_V2_REQUIRED_TIMEOUTS`]
+    /// timeout certificates for views whose leader is the offender. Every certificate must be for
+    /// this chain, below this block, in this block's stake-set epoch and within
+    /// [`boing_primitives::LIVENESS_V2_WINDOW_BLOCKS`]; its quorum is verified against the block's
+    /// validator set and its leader re-derived from that set. Certificates at or below the
+    /// offender's previous liveness slash height can't be reused. Burns
+    /// [`boing_tokenomics::LIVENESS_V2_SLASH_BPS`] (1%); the stake set then skips the validator
+    /// for [`boing_tokenomics::LIVENESS_V2_JAIL_BLOCKS`].
+    fn execute_report_liveness_v2(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        evidence: &boing_primitives::LivenessEvidenceV2,
+        height: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        let fail = |m: String| Err(VmError::MediaBlob(m));
+        if !self.liveness_slash_active(height) || !self.consensus_v2_active(height) {
+            return fail("ReportLivenessV2 not active at this height".into());
+        }
+        let Some(schedule) = self.liveness_v2_schedule else {
+            return fail("ReportLivenessV2 needs a stake validator set without anchors".into());
+        };
+        evidence
+            .check_shape()
+            .map_err(|e| VmError::MediaBlob(format!("invalid v2 liveness evidence: {e}")))?;
+        if let Some(cid) = self.registration_chain_id {
+            if evidence.chain_id() != cid {
+                return fail("v2 liveness evidence is for another chain".into());
+            }
+        }
+        if evidence.max_height() >= height
+            || height - evidence.min_height() > boing_primitives::LIVENESS_V2_WINDOW_BLOCKS
+        {
+            return fail(format!(
+                "v2 liveness evidence must be below this block and within {} blocks of it",
+                boing_primitives::LIVENESS_V2_WINDOW_BLOCKS
+            ));
+        }
+        // The set only changes after an epoch-boundary block, so blocks (e+1)·len+1 ..= (e+2)·len
+        // share one set: every certificate must come from the same epoch as this block.
+        if schedule.epoch_len > 0 {
+            let epoch = |h: u64| h.saturating_sub(1) / schedule.epoch_len;
+            if evidence
+                .certs
+                .iter()
+                .any(|c| epoch(c.height) != epoch(height))
+            {
+                return fail("v2 liveness evidence crosses a validator-set epoch".into());
+            }
+        }
+        let validators = state
+            .slash_appeal_resolvers()
+            .ok_or_else(|| {
+                VmError::MediaBlob("ReportLivenessV2 needs the block's validator set".into())
+            })?
+            .to_vec();
+        let offender = evidence.offender;
+        if !validators.contains(&offender) {
+            return fail("v2 liveness offender is not a validator".into());
+        }
+        let quorum = boing_primitives::LivenessEvidence::quorum_size(validators.len() as u32);
+        for c in &evidence.certs {
+            let leader = boing_primitives::v2_leader_without_anchors(
+                &validators,
+                schedule.leader_rule,
+                c.height,
+                c.view,
+            );
+            if leader != Some(offender) {
+                return fail(format!(
+                    "offender did not lead view {} at height {}",
+                    c.view, c.height
+                ));
+            }
+            c.verify(quorum, |v| validators.contains(v))
+                .map_err(|e| VmError::MediaBlob(format!("invalid timeout certificate: {e}")))?;
+        }
+        if let Some(prev) = state.slash_appeals().latest_liveness_height(&offender) {
+            if evidence.min_height() <= prev {
+                return fail(format!(
+                    "timeout certificates at or below height {prev} were already reported"
+                ));
+            }
+        }
+        let round = evidence.max_height();
+        let slash_id = state.slash_appeals().peek_next_slash_id();
+        let burned = boing_tokenomics::slash_liveness_stake_bps(
+            state,
+            &offender,
+            slash_id,
+            boing_tokenomics::LIVENESS_V2_SLASH_BPS,
+        );
+        state
+            .slash_appeals_mut()
+            .record_slash_with_id(
+                slash_id,
+                offender,
+                burned,
+                boing_state::ConsensusSlashReason::Liveness,
+                round,
+                boing_tokenomics::LIVENESS_APPEAL_WINDOW_BLOCKS,
+            )
+            .map_err(|e| VmError::MediaBlob(e.to_string()))?;
+        Self::bump_sender_nonce(state, tx)?;
         Ok(VmExecutionResult {
             gas_used: GAS_PER_TRANSFER,
             return_data: slash_id.to_le_bytes().to_vec(),
