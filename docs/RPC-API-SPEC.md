@@ -1161,6 +1161,7 @@ List the current validator set and (in open mode) every registered validator.
 
 - Liveness counts proposals only over produced blocks in the window (votes are not on-chain); idle periods are not counted.
 - The window is reset when a validator is jailed. `last_jail` (`{ jailed_at, scheduled_proposals, missed_proposals, uptime_pct }` or `null`) keeps the stats at the most recent jailing. It is node-local display data (not part of the state root); `null` means this node did not record it (e.g. jailed before the node was upgraded).
+- `open.anchors` are the anchors for the next block. `open.anchor_rotation` is `null`, or `{ from_height, anchors }` when the anchor set is scheduled to change at a height (see [TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)).
 - Open-mode transactions (`ValidatorRegister` = payload 10, `ValidatorDeregister` = 11, `ValidatorUnjail` = 12) are rejected by the mempool until the mode is active.
 
 ---

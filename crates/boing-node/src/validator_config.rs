@@ -134,6 +134,7 @@ pub fn resolve_open_validator_set_config(
         min_liveness_samples: env_parse("BOING_OPEN_VALIDATOR_MIN_SAMPLES")
             .unwrap_or(d.min_liveness_samples),
         jail_cooldown: env_parse("BOING_OPEN_VALIDATOR_JAIL_COOLDOWN").unwrap_or(d.jail_cooldown),
+        anchor_rotation: None,
     };
     if params.epoch_len == 0 {
         return Err("open validator epoch_len must be >= 1".into());

@@ -448,11 +448,31 @@ async fn run(args: Args) -> anyhow::Result<()> {
     if open_set.is_some() && leader_election_is_vrf(args.leader_election.as_deref()) {
         anyhow::bail!("open validator-set mode requires round_robin leader election");
     }
+    let anchor_rotation = boing_node::network_preset::resolve_anchor_rotation(
+        boing_node::network_preset::preset_from_env().as_ref(),
+        std::env::var("BOING_ANCHOR_ROTATION").ok().as_deref(),
+    )
+    .map_err(|e| anyhow::anyhow!("anchor rotation: {e}"))?;
     let open_params = open_set.as_ref().map(|c| {
         let mut p = c.params.clone();
         p.anchors = validators.clone();
+        p.anchor_rotation = anchor_rotation.clone();
         (p, Duration::from_millis(c.fallback_timeout_ms))
     });
+    if let Some(r) = open_params
+        .as_ref()
+        .and_then(|(p, _)| p.anchor_rotation.as_ref())
+    {
+        tracing::info!(
+            "Anchor rotation: from height {} the anchors are {:?} (local {})",
+            r.from_height,
+            r.anchors
+                .iter()
+                .map(|a| hex::encode(a.0))
+                .collect::<Vec<_>>(),
+            hex::encode(local_validator.0)
+        );
+    }
     if let Some((p, t)) = &open_params {
         tracing::info!(
             "Open validator set: activation_height={} anchors={} bond={} epoch_len={} max_open={} window={} threshold_bps={} jail_cooldown={} fallback={:?}",

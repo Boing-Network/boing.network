@@ -303,7 +303,9 @@ impl BoingNode {
         if self.state.open_validator_params().is_none() {
             self.state.set_open_validator_params(Some(params.clone()));
         }
-        let Some(set) = self.state.open_validators().consensus_set(&params) else {
+        // The engine decides the next block, so it takes the set (and anchors) for that height.
+        let next = self.chain.height().saturating_add(1);
+        let Some(set) = self.state.open_validators().consensus_set(&params, next) else {
             return;
         };
         if set.as_slice() != self.consensus.validators() {
@@ -316,8 +318,15 @@ impl BoingNode {
             );
             self.consensus.set_validators(set);
         }
-        if self.consensus.anchors() != params.anchors.as_slice() {
-            self.consensus.set_anchors(params.anchors.clone());
+        let anchors = params.anchors_at(next);
+        if self.consensus.anchors() != anchors {
+            if !params.anchors.is_empty() && anchors != params.anchors.as_slice() {
+                info!(
+                    "Anchor rotation: anchors from height {next} are {:?}",
+                    anchors.iter().map(|a| hex::encode(a.0)).collect::<Vec<_>>()
+                );
+            }
+            self.consensus.set_anchors(anchors.to_vec());
         }
     }
 
@@ -337,7 +346,7 @@ impl BoingNode {
         let anchors: Vec<AccountId> = self
             .open_validator_params
             .as_ref()
-            .map(|p| p.anchors.clone())
+            .map(|p| p.anchors_at(self.chain.height().saturating_add(1)).to_vec())
             .unwrap_or_default();
         for v in set {
             if reg.records.contains_key(v) {
@@ -413,7 +422,11 @@ impl BoingNode {
                 "miss_threshold_bps": p.miss_threshold_bps,
                 "min_liveness_samples": p.min_liveness_samples,
                 "jail_cooldown": p.jail_cooldown,
-                "anchors": p.anchors.iter().map(hex).collect::<Vec<_>>(),
+                "anchors": p.anchors_at(height.saturating_add(1)).iter().map(hex).collect::<Vec<_>>(),
+                "anchor_rotation": p.anchor_rotation.as_ref().map(|r| serde_json::json!({
+                    "from_height": r.from_height,
+                    "anchors": r.anchors.iter().map(hex).collect::<Vec<_>>(),
+                })),
             })
         });
         serde_json::json!({

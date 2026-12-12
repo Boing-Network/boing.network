@@ -44,6 +44,21 @@ pub struct OpenValidatorParams {
     pub min_liveness_samples: u32,
     /// Blocks a jailed validator must wait before `ValidatorUnjail`.
     pub jail_cooldown: u64,
+    /// Scheduled replacement of the anchor set (`None` = [`Self::anchors`] forever). From
+    /// `from_height` on, the anchors are `anchors` of the rotation. Every node must use the same
+    /// value (it changes the consensus set, the leader schedule and liveness accounting).
+    #[serde(default)]
+    pub anchor_rotation: Option<AnchorRotation>,
+}
+
+/// A scheduled switch of the anchor set at a block height (testnet, 2026-12: the bootstrap anchor
+/// `0x0101…01` has no signing key, so consensus v2 could never certify a block with it).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnchorRotation {
+    /// First block height whose consensus set uses `anchors`.
+    pub from_height: u64,
+    /// Anchors from `from_height` on (non-empty).
+    pub anchors: Vec<AccountId>,
 }
 
 impl Default for OpenValidatorParams {
@@ -59,13 +74,28 @@ impl Default for OpenValidatorParams {
             miss_threshold_bps: 1_000,
             min_liveness_samples: 10,
             jail_cooldown: 500,
+            anchor_rotation: None,
         }
     }
 }
 
 impl OpenValidatorParams {
+    /// Whether `id` is an anchor at any height (the original set or a scheduled rotation). Such an
+    /// id may never register as an open validator.
     pub fn is_anchor(&self, id: &AccountId) -> bool {
         self.anchors.contains(id)
+            || self
+                .anchor_rotation
+                .as_ref()
+                .is_some_and(|r| r.anchors.contains(id))
+    }
+
+    /// Anchors that decide the block at `height`.
+    pub fn anchors_at(&self, height: u64) -> &[AccountId] {
+        match &self.anchor_rotation {
+            Some(r) if height >= r.from_height && !r.anchors.is_empty() => &r.anchors,
+            _ => &self.anchors,
+        }
     }
 }
 
@@ -210,10 +240,16 @@ impl OpenValidatorRegistry {
         *h.finalize().as_bytes()
     }
 
-    /// Consensus set once activated: anchors ∪ active open validators, sorted by id. `None` before activation.
-    pub fn consensus_set(&self, params: &OpenValidatorParams) -> Option<Vec<AccountId>> {
+    /// Consensus set for the block at `height` once activated: the anchors at `height` (see
+    /// [`OpenValidatorParams::anchors_at`]) ∪ active open validators, sorted by id. `None` before
+    /// activation.
+    pub fn consensus_set(
+        &self,
+        params: &OpenValidatorParams,
+        height: u64,
+    ) -> Option<Vec<AccountId>> {
         self.activated_at?;
-        let mut set: Vec<AccountId> = params.anchors.clone();
+        let mut set: Vec<AccountId> = params.anchors_at(height).to_vec();
         for id in &self.active {
             if !set.contains(id) {
                 set.push(*id);
@@ -368,7 +404,7 @@ impl OpenValidatorRegistry {
         if height < params.activation_height || params.epoch_len == 0 {
             return;
         }
-        if let Some(set) = self.consensus_set(params) {
+        if let Some(set) = self.consensus_set(params, height) {
             if !set.is_empty() {
                 let expected = set[(height as usize) % set.len()];
                 self.liveness.push_back(LivenessEntry {
@@ -518,12 +554,12 @@ mod tests {
         r.register(&p, 10, id(90), id(5)).unwrap();
         r.register(&p, 11, id(91), id(3)).unwrap();
         r.register(&p, 12, id(92), id(4)).unwrap();
-        assert!(r.consensus_set(&p).is_none());
+        assert!(r.consensus_set(&p, 0).is_none());
         r.on_block(&p, 20, id(1));
         // Cap 2: the two earliest registrations join (id5 @10, id3 @11); id4 waits.
         assert_eq!(r.active, vec![id(3), id(5)]);
         assert_eq!(r.records[&id(4)].status, ValidatorStatus::Pending);
-        assert_eq!(r.consensus_set(&p).unwrap(), vec![id(1), id(3), id(5)]);
+        assert_eq!(r.consensus_set(&p, 0).unwrap(), vec![id(1), id(3), id(5)]);
     }
 
     #[test]
@@ -559,7 +595,7 @@ mod tests {
         r.on_block(&p, 10, id(1));
         // Few blocks over a long idle span; each proposed by its scheduled leader.
         for h in [11u64, 12, 13, 14, 15, 16, 17, 18, 19, 20, 1_000, 1_001] {
-            let set = r.consensus_set(&p).unwrap();
+            let set = r.consensus_set(&p, 0).unwrap();
             let leader = set[(h as usize) % set.len()];
             r.on_block(&p, h, leader);
         }
@@ -581,7 +617,7 @@ mod tests {
             Err(OpenValidatorError::AlreadyExiting)
         );
         for h in 11..=20 {
-            let set = r.consensus_set(&p).unwrap();
+            let set = r.consensus_set(&p, 0).unwrap();
             r.on_block(&p, h, set[(h as usize) % set.len()]);
         }
         assert!(r.active.is_empty());
@@ -595,6 +631,39 @@ mod security_v4_tests {
 
     fn id(n: u8) -> AccountId {
         AccountId([n; 32])
+    }
+
+    #[test]
+    fn anchor_rotation_switches_set_at_height() {
+        let mut p = OpenValidatorParams {
+            activation_height: 10,
+            anchors: vec![id(1)],
+            epoch_len: 10,
+            ..Default::default()
+        };
+        p.anchor_rotation = Some(AnchorRotation {
+            from_height: 100,
+            anchors: vec![id(9)],
+        });
+        assert_eq!(p.anchors_at(99), &[id(1)]);
+        assert_eq!(p.anchors_at(100), &[id(9)]);
+        assert!(p.is_anchor(&id(1)) && p.is_anchor(&id(9)));
+        let mut r = OpenValidatorRegistry::default();
+        // Neither the old nor the scheduled anchor can register as an open validator.
+        assert_eq!(
+            r.register(&p, 10, id(50), id(9)),
+            Err(OpenValidatorError::AnchorNotRegistrable)
+        );
+        r.register(&p, 10, id(50), id(3)).unwrap();
+        r.on_block(&p, 10, id(1));
+        assert_eq!(r.consensus_set(&p, 99).unwrap(), vec![id(1), id(3)]);
+        assert_eq!(r.consensus_set(&p, 100).unwrap(), vec![id(3), id(9)]);
+        // An empty rotation never empties the anchor set.
+        p.anchor_rotation = Some(AnchorRotation {
+            from_height: 0,
+            anchors: vec![],
+        });
+        assert_eq!(p.anchors_at(500), &[id(1)]);
     }
 
     #[test]

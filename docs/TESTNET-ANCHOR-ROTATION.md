@@ -1,0 +1,38 @@
+# Testnet anchor rotation: replace the keyless bootstrap anchor
+
+**Status:** implemented, not scheduled. `BOING_TESTNET_ANCHOR_ROTATION` in `crates/boing-node/src/network_preset.rs` is `None`.
+
+## Why
+
+In open validator mode the public testnet (6913) has one anchor: the bootstrap account `0x0101…01` (`BOING_TESTNET_GENESIS_ACCOUNT`). Nobody holds a private key for it. The hosted validator runs as that account without `BOING_VALIDATOR_KEY`, and legacy consensus never needed a signature from it.
+
+Consensus v2 counts only anchor signatures and signs every proposal, vote and timeout. At 210,000 on 2026-12-12 the validator could build blocks but never sign one, and the chain stalled at 209,999 (see [CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md)). Before v2 can be scheduled again, the anchor must be a validator with a real key.
+
+Counting the open validators toward v2 quorums instead would not help on its own. The keyless anchor still could not sign, so all of the open validators would have to be online for every block.
+
+## What the code does
+
+`OpenValidatorParams::anchor_rotation` (`boing-state`) holds an optional `{ from_height, anchors }`. For a block at height `h`, `anchors_at(h)` returns the rotation's anchors when `h >= from_height`, and the original anchors before that. That set is used for:
+
+- the consensus set (anchors ∪ active open validators), and with it the leader schedule and liveness accounting (`OpenValidatorRegistry::consensus_set(params, h)`);
+- the anchor-only quorum in legacy consensus and the counting set of consensus v2 (`BoingNode::sync_open_validator_set` takes the set for the next height);
+- QA v2 reviewer eligibility of anchors (`vm.rs`).
+
+An id that is an anchor before or after the rotation can never register as an open validator. `boing_getValidators` reports the current anchors and the scheduled `anchor_rotation`.
+
+The testnet pins the rotation in the preset (`BOING_TESTNET_ANCHOR_ROTATION = Some((height, pubkey))`). `BOING_ANCHOR_ROTATION=<height>:<hex pubkey>[,<hex pubkey>...]` sets one on a network that pins none (devnets, tests). On a network with a pin, a different value makes the node refuse to start.
+
+Tests: `boing-state` `anchor_rotation_switches_set_at_height`; `open_validator_set.rs` `anchor_rotation_hands_the_chain_to_the_new_anchor_at_its_height`; `consensus_v2_node.rs` `keyless_anchor_cannot_commit_under_v2` (the 2026-12-12 stall) and `rotated_keyed_anchor_commits_under_v2` (the testnet shape: keyless anchor, then a keyed one, then v2 with certificates; the old node follows by certificate).
+
+## Steps
+
+1. **Make the key.** Generate a fresh Ed25519 key for the new anchor on the validator host (a raw 32-byte seed as hex, the `BOING_VALIDATOR_KEY` format). Store it only in the node's env file, readable by its user alone. Its public key is the new anchor id. Never paste the secret into chat, a repo or a ticket.
+2. **Pin it.** Set `BOING_TESTNET_ANCHOR_ROTATION = Some((R, <pubkey bytes>))`, with `R` = current tip plus a margin that gives every operator time to upgrade. Ship a testnet release and announce `R` as a required upgrade.
+3. **Run two nodes across `R`.** The handover needs no restart at `R` itself:
+   - Keep the current validator (keyless, `0x0101…`) running. It decides every block up to `R - 1`.
+   - Before the chain reaches `R`, start a second validator node with `BOING_VALIDATOR=1` and `BOING_VALIDATOR_KEY=<new key>` on the new release. Until `R` it is not in the set and simply follows.
+   - From `R` the new node is the only anchor and proposes. The old node drops out of the set and follows. Retire it, or keep it as a follower.
+   - Upgrade the bootnode and RPC nodes to the release before `R`. Check `boing_getValidators.open.anchor_rotation` on each.
+4. **Then schedule consensus v2** at a height after `R` (see [CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md)). The new anchor alone is a v2 quorum (1 of 1).
+
+**Rollback** before `R`: ship a release with `None` again. After `R`, nodes without the rotation reject the new anchor's blocks, so fix forward.

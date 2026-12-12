@@ -19,8 +19,8 @@ pub use names::{
     CommitRecord, NameRecord, NameRegistry, NameRegistryError, NameRegistryParams, NameStatus,
 };
 pub use open_validators::{
-    LivenessEntry, LivenessStats, OpenValidatorError, OpenValidatorParams, OpenValidatorRegistry,
-    ValidatorRecord, ValidatorStatus,
+    AnchorRotation, LivenessEntry, LivenessStats, OpenValidatorError, OpenValidatorParams,
+    OpenValidatorRegistry, ValidatorRecord, ValidatorStatus,
 };
 pub use qa_pending::{unpaid_counted_voters, LegacyQaPendingRecord, QaPendingRecord};
 pub use qa_policy::{CommittedQaPolicy, QA_POLICY_REGISTRY_DOMAIN};
