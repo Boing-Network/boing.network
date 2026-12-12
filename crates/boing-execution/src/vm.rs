@@ -37,6 +37,31 @@ pub const GAS_PER_CONTRACT_CALL: u64 = 40_000_000;
 /// Gas budget for **`0xFD` init** that runs at deploy (SSTORE bootstrap + `MSTORE`/`RETURN` of large runtime).
 pub const GAS_PER_CONTRACT_DEPLOY_INIT: u64 = 5_000_000;
 pub const GAS_PER_CONTRACT_DEPLOY: u64 = 200_000;
+/// Extra gas per account `GovernanceAdvanceCooling` walks to total bonded stake (audit
+/// 2026-12-12, finding 9): the scan is O(accounts), so the tx pays for it, also when it fails.
+pub const GAS_PER_GOVERNANCE_ACCOUNT_SCANNED: u64 = 100;
+/// Extra gas per Ed25519 signature a `ReportLivenessV2` makes execution check (every timeout in
+/// every certificate, plus each timeout's high-QC signatures). Charged up front from the
+/// evidence's shape, so a report that fails verification still pays for the checks.
+pub const GAS_PER_LIVENESS_SIGNATURE: u64 = 3_000;
+
+/// Gas for `ReportLivenessV2` with this evidence: a transfer plus every signature it carries.
+#[must_use]
+pub fn report_liveness_v2_gas(evidence: &boing_primitives::LivenessEvidenceV2) -> u64 {
+    let sigs: u64 = evidence
+        .certs
+        .iter()
+        .flat_map(|c| c.timeouts.iter())
+        .map(|t| {
+            1 + t
+                .high_qc
+                .as_ref()
+                .map_or(0, |qc| qc.signatures.len() as u64)
+        })
+        .sum();
+    GAS_PER_TRANSFER.saturating_add(sigs.saturating_mul(GAS_PER_LIVENESS_SIGNATURE))
+}
+
 /// Gas for an on-chain [`boing_primitives::TransactionPayload::QaPoolVote`].
 pub const GAS_PER_QA_POOL_VOTE: u64 = base::QA_POOL_VOTE;
 /// Fixed gas for a [`TransactionPayload::Batch`] envelope (signature, nonce, bookkeeping) — same as one transfer.
@@ -1410,7 +1435,11 @@ impl Vm {
                 return self.execute_report_liveness(state, tx, evidence, exec_ctx.block_height);
             }
             TransactionPayload::ReportLivenessV2 { evidence } => {
-                return self.execute_report_liveness_v2(state, tx, evidence, exec_ctx.block_height);
+                let gas = report_liveness_v2_gas(evidence);
+                *failed_gas = gas;
+                return self
+                    .execute_report_liveness_v2(state, tx, evidence, exec_ctx.block_height)
+                    .map(|r| VmExecutionResult { gas_used: gas, ..r });
             }
             TransactionPayload::ReportEquivocationV2 { evidence } => {
                 return self.execute_report_equivocation_v2(
@@ -1554,6 +1583,7 @@ impl Vm {
                     *proposal_id,
                     exec_ctx.block_height,
                     exec_ctx.block_timestamp,
+                    failed_gas,
                 );
             }
         };
@@ -3001,6 +3031,7 @@ impl Vm {
         proposal_id: u64,
         height: u64,
         block_timestamp: u64,
+        failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         self.require_governance_consensus_active(height)?;
         let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(block_timestamp);
@@ -3021,7 +3052,15 @@ impl Vm {
                 boing_governance::GovernanceError::VotingPeriodOpen.to_string(),
             ));
         }
-        let total_stake = state.compute_native_aggregates().total_stake;
+        let aggregates = state.compute_native_aggregates();
+        let total_stake = aggregates.total_stake;
+        // From here the tx has walked every account: it pays for that, pass or fail.
+        let gas = GAS_PER_TRANSFER.saturating_add(
+            aggregates
+                .account_count
+                .saturating_mul(GAS_PER_GOVERNANCE_ACCOUNT_SCANNED),
+        );
+        *failed_gas = gas;
         let stake_by_voter: std::collections::HashMap<String, u128> = state
             .governance()
             .engine()
@@ -3047,7 +3086,7 @@ impl Vm {
             .map_err(|e| VmError::MediaBlob(e.to_string()))?;
         Self::bump_sender_nonce(state, tx)?;
         Ok(VmExecutionResult {
-            gas_used: GAS_PER_TRANSFER,
+            gas_used: gas,
             return_data: Vec::new(),
             logs: Vec::new(),
         })
@@ -7521,6 +7560,23 @@ mod governance_consensus_tx_tests {
             )
             .unwrap_err();
         assert!(err.to_string().contains("turnout"), "{err}");
+        // A failed attempt after the stake scan still pays for walking every account.
+        let (r, failed) = vm.execute_with_context_metered_limit(
+            &tx(
+                small,
+                2,
+                TransactionPayload::GovernanceAdvanceCooling { proposal_id: id },
+            ),
+            &mut state,
+            ctx(3),
+            0,
+        );
+        assert!(r.is_err());
+        let accounts = state.compute_native_aggregates().account_count;
+        assert_eq!(
+            failed,
+            GAS_PER_TRANSFER + accounts * GAS_PER_GOVERNANCE_ACCOUNT_SCANNED
+        );
         vm.execute_with_context(
             &tx(
                 big,
