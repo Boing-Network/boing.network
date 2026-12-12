@@ -720,6 +720,8 @@ export interface QaPoolConfigResult {
     dev_open_voting: boolean;
     public_membership: boolean;
     min_voter_stake: string;
+    /** Only current consensus validators may vote (QA v2 default on open-validator chains). Absent on older nodes. */
+    validators_only?: boolean;
     min_quorum_votes: number;
     reward_per_counted_vote: string;
     pay_abstain: boolean;

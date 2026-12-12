@@ -3680,6 +3680,22 @@ impl Vm {
                     VmError::QaVoterIneligible("voter is not eligible under qa_pool_config")
                 }
             })?;
+        // QA v2 default (audit 2026-12-12): with an open validator set, only its current
+        // consensus set may review, so a deployer can't approve itself from faucet-funded
+        // side accounts.
+        if self.qa_pool_config.validators_only {
+            if let Some(params) = state.open_validator_params() {
+                let in_set = state
+                    .open_validators()
+                    .consensus_set(params)
+                    .is_some_and(|set| set.contains(&voter));
+                if !in_set {
+                    return Err(VmError::QaVoterIneligible(
+                        "only current validators may review in the QA v2 pool",
+                    ));
+                }
+            }
+        }
 
         let sender_state = state.get_mut(&voter).ok_or(VmError::AccountNotFound)?;
         sender_state.nonce = sender_state
