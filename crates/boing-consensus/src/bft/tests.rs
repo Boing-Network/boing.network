@@ -708,22 +708,21 @@ impl BftMembership for AnchorOpen {
     }
 }
 
-/// GHSA-87m2-hvcj-chg3: an unsigned non-counting timeout entry carrying an unsigned prepare
-/// certificate must not verify, so it can never become a receiver's lock.
+/// GHSA-87m2-hvcj-chg3: a non-counting timeout entry (unsigned or not) carrying an unsigned prepare
+/// certificate is ignored: it never becomes a receiver's lock or a proposal's required block.
 #[test]
-fn timeout_cert_rejects_unverified_non_counting_entry() {
+fn timeout_cert_ignores_non_counting_entries() {
     let (anchor, open) = (key(0), key(1));
     let m = AnchorOpen {
         anchor: id(&anchor),
         open: id(&open),
     };
-    let fake_hash = Hash([0xee; 32]);
     let fake_qc = QuorumCert {
         chain_id: CHAIN,
         height: HEIGHT,
         view: 99,
         phase: VotePhase::Prepare,
-        block_hash: fake_hash,
+        block_hash: Hash([0xee; 32]),
         signatures: vec![],
     };
     let forged = TimeoutV2 {
@@ -734,45 +733,67 @@ fn timeout_cert_rejects_unverified_non_counting_entry() {
         validator: AccountId([0xfa; 32]),
         signature: boing_primitives::Signature([0; 64]),
     };
-    let tc = TimeoutCert {
-        chain_id: CHAIN,
-        height: HEIGHT,
-        view: 0,
-        timeouts: vec![TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor), forged],
-    };
-    assert!(tc.verify(1, |a| m.counts(a)).is_err());
-    let mut n = Bft::new(CHAIN, HEIGHT, None);
-    assert!(matches!(
-        n.on_timeout_cert(&m, tc),
-        Err(BftReject::Invalid(_))
-    ));
-    assert!(n.high_qc().is_none());
-
-    // A validly signed non-counting entry with an unsigned certificate is rejected too.
     let signed_bad_qc = TimeoutV2::sign(CHAIN, HEIGHT, 0, Some(fake_qc), &open);
-    let tc = TimeoutCert {
-        chain_id: CHAIN,
-        height: HEIGHT,
-        view: 0,
-        timeouts: vec![
-            TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor),
-            signed_bad_qc,
-        ],
-    };
-    assert!(tc.verify(1, |a| m.counts(a)).is_err());
+    for extra in [forged, signed_bad_qc] {
+        let tc = TimeoutCert {
+            chain_id: CHAIN,
+            height: HEIGHT,
+            view: 0,
+            timeouts: vec![TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor), extra],
+        };
+        assert!(tc.verify(1, |a| m.counts(a)).is_ok());
+        assert!(tc.max_qc(|a| m.counts(a)).is_none());
+        let mut n = Bft::new(CHAIN, HEIGHT, None);
+        n.on_timeout_cert(&m, tc).unwrap();
+        assert!(n.high_qc().is_none(), "no lock from a non-counting entry");
+        assert_eq!(n.view(), 1);
+    }
+}
 
-    // A validly signed non-counting entry with no lock is still accepted (and not counted).
+/// Audit follow-up: a certificate padded with many non-counting entries is rejected or accepted on
+/// structure alone, without a signature check per padded entry.
+#[test]
+fn padded_timeout_cert_is_checked_before_any_signature() {
+    let (anchor, open) = (key(0), key(1));
+    let m = AnchorOpen {
+        anchor: id(&anchor),
+        open: id(&open),
+    };
+    let junk: Vec<TimeoutV2> = (0..1000u32)
+        .map(|i| {
+            let mut v = [0u8; 32];
+            v[..4].copy_from_slice(&i.to_le_bytes());
+            TimeoutV2 {
+                chain_id: CHAIN,
+                height: HEIGHT,
+                view: 0,
+                high_qc: None,
+                validator: AccountId(v),
+                signature: boing_primitives::Signature([0; 64]),
+            }
+        })
+        .collect();
+    // No counting signer: below quorum before any signature is looked at.
     let tc = TimeoutCert {
         chain_id: CHAIN,
         height: HEIGHT,
         view: 0,
-        timeouts: vec![
-            TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor),
-            TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &open),
-        ],
+        timeouts: junk.clone(),
+    };
+    assert!(matches!(
+        tc.verify(1, |a| m.counts(a)),
+        Err(boing_primitives::ConsensusV2Error::BelowQuorum { got: 0, need: 1 })
+    ));
+    // One counting signer: only its entry is verified (an invalid junk signature is never reached).
+    let mut with_anchor = junk;
+    with_anchor.push(TimeoutV2::sign(CHAIN, HEIGHT, 0, None, &anchor));
+    let tc = TimeoutCert {
+        chain_id: CHAIN,
+        height: HEIGHT,
+        view: 0,
+        timeouts: with_anchor,
     };
     assert!(tc.verify(1, |a| m.counts(a)).is_ok());
-    assert!(tc.verify(2, |a| m.counts(a)).is_err());
 }
 
 /// GHSA-h6fm-c9fh-gxm5: future-view spam from a non-counting validator must not stop the anchor's
