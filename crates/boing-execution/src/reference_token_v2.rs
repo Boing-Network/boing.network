@@ -18,6 +18,7 @@ use boing_primitives::AccountId;
 
 use crate::asm::{w_sel, w_u64, Asm, Label};
 use crate::bytecode::Opcode;
+use crate::hashed_keys::{emit_hashed_key, hashed_account_key, hashed_key, tag_word};
 use crate::reference_token::{
     amount_word, ref_fungible_admin_key, ref_fungible_mint_once_key, REF_FUNGIBLE_BALANCE_XOR,
     SELECTOR_MINT_FIRST, SELECTOR_TRANSFER,
@@ -77,13 +78,32 @@ const M_FROM: u64 = 768;
 const M_AKEY: u64 = 800;
 const M_ALW: u64 = 832;
 const M_RET: u64 = 864;
+/// Hash preimage scratch (v5): tag ‖ up to two words.
+const M_HASH: u64 = 1024;
 
 fn one() -> [u8; 32] {
     w_u64(1)
 }
 
 /// Pushes `((mem[owner] >> 128) << 128 | mem[spender] >> 128) ^ ALLOWANCE_XOR` then stores it at `dst`.
-fn allowance_key_to(a: &mut Asm, owner_mem: Option<u64>, spender_mem: Option<u64>, dst: u64) {
+fn allowance_key_to(
+    a: &mut Asm,
+    hashed: bool,
+    owner_mem: Option<u64>,
+    spender_mem: Option<u64>,
+    dst: u64,
+) {
+    if hashed {
+        for m in [owner_mem, spender_mem] {
+            match m {
+                Some(m) => a.mload(m),
+                None => a.op(Opcode::Caller),
+            };
+        }
+        emit_hashed_key(a, &REF_FUNGIBLE_V5_ALLOWANCE_TAG, 2, M_HASH);
+        a.mstore(dst);
+        return;
+    }
     match owner_mem {
         Some(m) => a.mload(m),
         None => a.op(Opcode::Caller),
@@ -101,18 +121,16 @@ fn allowance_key_to(a: &mut Asm, owner_mem: Option<u64>, spender_mem: Option<u64
 
 /// Balance move `from -> to` of `mem[M_AMT]` (precondition `from != to`); jumps to `fail`
 /// before any write if the balance is short or the credit overflows.
-fn move_balance(a: &mut Asm, from_mem: Option<u64>, to_mem: u64, fail: Label) {
+fn move_balance(a: &mut Asm, hashed: bool, from_mem: Option<u64>, to_mem: u64, fail: Label) {
     match from_mem {
         Some(m) => a.mload(m),
         None => a.op(Opcode::Caller),
     };
-    a.push(&REF_FUNGIBLE_BALANCE_XOR)
-        .op(Opcode::Xor)
-        .mstore(M_KC);
-    a.mload(to_mem)
-        .push(&REF_FUNGIBLE_BALANCE_XOR)
-        .op(Opcode::Xor)
-        .mstore(M_KT);
+    balance_key_of_top(a, hashed);
+    a.mstore(M_KC);
+    a.mload(to_mem);
+    balance_key_of_top(a, hashed);
+    a.mstore(M_KT);
     a.mload(M_KC).op(Opcode::SLoad).mstore(M_OLD);
     a.mload(M_OLD).mload(M_AMT).op(Opcode::Lt).jumpi(fail);
     a.mload(M_KT).op(Opcode::SLoad).mstore(M_BALTO);
@@ -126,10 +144,19 @@ fn move_balance(a: &mut Asm, from_mem: Option<u64>, to_mem: u64, fail: Label) {
     a.mload(M_NEW).mload(M_KT).op(Opcode::SStore);
 }
 
+/// Replace the holder on top of the stack with its balance key.
+fn balance_key_of_top(a: &mut Asm, hashed: bool) {
+    if hashed {
+        emit_hashed_key(a, &REF_FUNGIBLE_V5_BALANCE_TAG, 1, M_HASH);
+    } else {
+        a.push(&REF_FUNGIBLE_BALANCE_XOR).op(Opcode::Xor);
+    }
+}
+
 /// Reference fungible **v2** bytecode (purpose `token`). See the module docs.
 #[must_use]
 pub fn reference_fungible_template_v2_bytecode() -> Vec<u8> {
-    fungible_v2_family(false)
+    fungible_v2_family(false, false)
 }
 
 /// Reference fungible **v4** bytecode (purpose `token`): v2 with **strict failures** (security
@@ -141,11 +168,41 @@ pub fn reference_fungible_template_v2_bytecode() -> Vec<u8> {
 /// storage layout and allowance keys are v2's, so v2 tooling reads v4 state unchanged.
 #[must_use]
 pub fn reference_fungible_template_v4_bytecode() -> Vec<u8> {
-    fungible_v2_family(true)
+    fungible_v2_family(true, false)
 }
 
-/// v2 (`strict = false`, rejections `STOP`) or v4 (`strict = true`, rejections fault).
-fn fungible_v2_family(strict: bool) -> Vec<u8> {
+/// Reference fungible **v5** bytecode (purpose `token`): v4 (strict failures, same selectors and
+/// calldata) with **hashed, domain-separated storage keys** (GHSA-rc7f-6m44-f4j9). In v2/v4 a balance
+/// slot is `holder ^ REF_FUNGIBLE_BALANCE_XOR`, so `transfer` to a crafted recipient credits any
+/// other slot, such as a victim's allowance. v5 keys balances as
+/// [`ref_fungible_v5_balance_key`] and allowances as [`ref_fungible_v5_allowance_key`], which no
+/// recipient can steer onto another slot. Needs the Blake3 opcode (testnet height 260,000). Admin and
+/// mint-once slots are v1's.
+#[must_use]
+pub fn reference_fungible_template_v5_bytecode() -> Vec<u8> {
+    fungible_v2_family(true, true)
+}
+
+/// Balance-mapping tag of fungible v5.
+pub const REF_FUNGIBLE_V5_BALANCE_TAG: [u8; 32] = tag_word(b"BOING_REF_FUNGIBLE_BAL_V5");
+/// Allowance-mapping tag of fungible v5.
+pub const REF_FUNGIBLE_V5_ALLOWANCE_TAG: [u8; 32] = tag_word(b"BOING_REF_FUNGIBLE_ALW_V5");
+
+/// Fungible v5 balance slot: `BLAKE3(pad32("BOING_REF_FUNGIBLE_BAL_V5") ‖ holder)`.
+#[must_use]
+pub fn ref_fungible_v5_balance_key(holder: &AccountId) -> [u8; 32] {
+    hashed_account_key(&REF_FUNGIBLE_V5_BALANCE_TAG, holder)
+}
+
+/// Fungible v5 allowance slot: `BLAKE3(pad32("BOING_REF_FUNGIBLE_ALW_V5") ‖ owner ‖ spender)`.
+#[must_use]
+pub fn ref_fungible_v5_allowance_key(owner: &AccountId, spender: &AccountId) -> [u8; 32] {
+    hashed_key(&REF_FUNGIBLE_V5_ALLOWANCE_TAG, &[&owner.0, &spender.0])
+}
+
+/// v2 (`strict = false`, rejections `STOP`), v4 (`strict`, rejections fault) or v5 (`strict` and
+/// `hashed` keys).
+fn fungible_v2_family(strict: bool, hashed: bool) -> Vec<u8> {
     let mut a = Asm::new();
     let stop = a.label();
     let init = a.label();
@@ -195,18 +252,28 @@ fn fungible_v2_family(strict: bool) -> Vec<u8> {
         .jumpi(stop);
     a.mcopy(32, M_TO).mcopy(64, M_AMT);
     a.mload(M_AMT).op(Opcode::IsZero).jumpi(stop);
-    a.mload(M_TO)
-        .push(&REF_FUNGIBLE_BALANCE_XOR)
-        .op(Opcode::Xor)
-        .op(Opcode::SLoad)
-        .mstore(M_OLD);
-    a.mload(M_AMT).mload(M_OLD).op(Opcode::Add).mstore(M_NEW);
-    a.mload(M_NEW).mload(M_OLD).op(Opcode::Lt).jumpi(stop);
-    a.mload(M_NEW)
-        .mload(M_TO)
-        .push(&REF_FUNGIBLE_BALANCE_XOR)
-        .op(Opcode::Xor)
-        .op(Opcode::SStore);
+    if hashed {
+        a.mload(M_TO);
+        balance_key_of_top(&mut a, true);
+        a.mstore(M_KT);
+        a.mload(M_KT).op(Opcode::SLoad).mstore(M_OLD);
+        a.mload(M_AMT).mload(M_OLD).op(Opcode::Add).mstore(M_NEW);
+        a.mload(M_NEW).mload(M_OLD).op(Opcode::Lt).jumpi(stop);
+        a.mload(M_NEW).mload(M_KT).op(Opcode::SStore);
+    } else {
+        a.mload(M_TO)
+            .push(&REF_FUNGIBLE_BALANCE_XOR)
+            .op(Opcode::Xor)
+            .op(Opcode::SLoad)
+            .mstore(M_OLD);
+        a.mload(M_AMT).mload(M_OLD).op(Opcode::Add).mstore(M_NEW);
+        a.mload(M_NEW).mload(M_OLD).op(Opcode::Lt).jumpi(stop);
+        a.mload(M_NEW)
+            .mload(M_TO)
+            .push(&REF_FUNGIBLE_BALANCE_XOR)
+            .op(Opcode::Xor)
+            .op(Opcode::SStore);
+    }
     a.push(&one()).sstore_key(&ref_fungible_mint_once_key());
     if strict {
         a.push(&one()).mstore(M_RET).return_word(M_RET);
@@ -219,7 +286,7 @@ fn fungible_v2_family(strict: bool) -> Vec<u8> {
     a.mload(64).op(Opcode::IsZero).jumpi(stop);
     a.mcopy(32, M_TO).mcopy(64, M_AMT);
     a.mload(M_TO).op(Opcode::Caller).op(Opcode::Eq).jumpi(stop);
-    move_balance(&mut a, None, M_TO, stop);
+    move_balance(&mut a, hashed, None, M_TO, stop);
     if strict {
         a.push(&one()).mstore(M_RET).return_word(M_RET);
     } else {
@@ -229,7 +296,7 @@ fn fungible_v2_family(strict: bool) -> Vec<u8> {
     // approve(spender, amount): overwrite.
     a.mark(approve);
     a.mcopy(32, M_TO).mcopy(64, M_AMT);
-    allowance_key_to(&mut a, None, Some(M_TO), M_AKEY);
+    allowance_key_to(&mut a, hashed, None, Some(M_TO), M_AKEY);
     a.mload(M_AMT).mload(M_AKEY).op(Opcode::SStore);
     a.push(&one()).mstore(M_RET).return_word(M_RET);
 
@@ -238,10 +305,10 @@ fn fungible_v2_family(strict: bool) -> Vec<u8> {
     a.mcopy(32, M_FROM).mcopy(64, M_TO).mcopy(96, M_AMT);
     a.mload(M_AMT).op(Opcode::IsZero).jumpi(stop);
     a.mload(M_FROM).mload(M_TO).op(Opcode::Eq).jumpi(stop);
-    allowance_key_to(&mut a, Some(M_FROM), None, M_AKEY);
+    allowance_key_to(&mut a, hashed, Some(M_FROM), None, M_AKEY);
     a.mload(M_AKEY).op(Opcode::SLoad).mstore(M_ALW);
     a.mload(M_ALW).mload(M_AMT).op(Opcode::Lt).jumpi(stop);
-    move_balance(&mut a, Some(M_FROM), M_TO, stop);
+    move_balance(&mut a, hashed, Some(M_FROM), M_TO, stop);
     a.mload(M_ALW)
         .mload(M_AMT)
         .op(Opcode::Sub)
@@ -252,7 +319,7 @@ fn fungible_v2_family(strict: bool) -> Vec<u8> {
     // allowance(owner, spender).
     a.mark(allowance);
     a.mcopy(32, M_FROM).mcopy(64, M_TO);
-    allowance_key_to(&mut a, Some(M_FROM), Some(M_TO), M_AKEY);
+    allowance_key_to(&mut a, hashed, Some(M_FROM), Some(M_TO), M_AKEY);
     a.mload(M_AKEY)
         .op(Opcode::SLoad)
         .mstore(M_RET)
@@ -538,5 +605,186 @@ mod tests {
             &RuleRegistry::new(),
         );
         assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
+    }
+
+    /// Strict call with the Blake3 opcode active (v5).
+    fn call_b3(
+        st: &mut StateStore,
+        tok: AccountId,
+        who: AccountId,
+        cd: Vec<u8>,
+    ) -> Result<Vec<u8>, ()> {
+        use crate::interpreter::VmExecutionContext;
+        let cp = st.checkpoint();
+        let code = st.get_contract_code(&tok).unwrap().clone();
+        let mut it = Interpreter::new(code, 5_000_000);
+        let ctx = VmExecutionContext {
+            block_height: 260_000,
+            block_timestamp: 1,
+            native_value: true,
+            vm_hardening: true,
+            blake3_opcode: true,
+            jump_strict: true,
+            qa_canonical: false,
+        };
+        match it.run_with_qa(who, tok, &cd, st, &boing_qa::RuleRegistry::new(), ctx) {
+            Ok(_) => Ok(it.return_data.unwrap_or_default()),
+            Err(_) => {
+                st.revert(cp);
+                Err(())
+            }
+        }
+    }
+
+    fn v5() -> (StateStore, AccountId) {
+        let tok = AccountId([0x7e; 32]);
+        let mut st = StateStore::new();
+        for id in [ADMIN, BOB, SPENDER, tok] {
+            st.insert(Account {
+                id,
+                state: Default::default(),
+            });
+        }
+        st.set_contract_code(tok, reference_fungible_template_v5_bytecode());
+        (st, tok)
+    }
+
+    fn v5_bal(st: &StateStore, tok: &AccountId, h: &AccountId) -> u128 {
+        u(st.get_contract_storage(tok, &ref_fungible_v5_balance_key(h)))
+    }
+
+    /// v5 keeps v4's semantics (strict failures, return word 1) on hashed slots.
+    #[test]
+    fn v5_semantics_match_v4_on_hashed_slots() {
+        let one = w_u64(1).to_vec();
+        let (mut st, tok) = v5();
+        assert_eq!(
+            call_b3(
+                &mut st,
+                tok,
+                ADMIN,
+                encode_mint_first_calldata(&ADMIN, 1_000)
+            ),
+            Ok(one.clone())
+        );
+        assert!(call_b3(&mut st, tok, ADMIN, encode_mint_first_calldata(&ADMIN, 1)).is_err());
+        assert_eq!(
+            call_b3(&mut st, tok, ADMIN, encode_transfer_calldata(&BOB, 400)),
+            Ok(one.clone())
+        );
+        assert_eq!(
+            (v5_bal(&st, &tok, &ADMIN), v5_bal(&st, &tok, &BOB)),
+            (600, 400)
+        );
+        for cd in [
+            encode_transfer_calldata(&ADMIN, 401),
+            encode_transfer_calldata(&ADMIN, 0),
+            encode_transfer_calldata(&BOB, 1),
+            vec![0u8; 32],
+        ] {
+            assert!(call_b3(&mut st, tok, BOB, cd).is_err());
+        }
+        assert!(call_b3(
+            &mut st,
+            tok,
+            SPENDER,
+            encode_transfer_from_calldata(&ADMIN, &BOB, 1)
+        )
+        .is_err());
+        assert_eq!(
+            call_b3(&mut st, tok, ADMIN, encode_approve_calldata(&SPENDER, 100)),
+            Ok(one.clone())
+        );
+        let alw = call_b3(
+            &mut st,
+            tok,
+            BOB,
+            encode_allowance_calldata(&ADMIN, &SPENDER),
+        )
+        .unwrap();
+        assert_eq!(u(alw.try_into().unwrap()), 100);
+        assert_eq!(
+            u(st.get_contract_storage(&tok, &ref_fungible_v5_allowance_key(&ADMIN, &SPENDER))),
+            100
+        );
+        assert!(call_b3(
+            &mut st,
+            tok,
+            SPENDER,
+            encode_transfer_from_calldata(&ADMIN, &BOB, 101)
+        )
+        .is_err());
+        assert_eq!(
+            call_b3(
+                &mut st,
+                tok,
+                SPENDER,
+                encode_transfer_from_calldata(&ADMIN, &BOB, 100)
+            ),
+            Ok(one)
+        );
+        assert_eq!(
+            (v5_bal(&st, &tok, &ADMIN), v5_bal(&st, &tok, &BOB)),
+            (500, 500)
+        );
+        // No XOR-layout slot was ever written.
+        assert_eq!(t_xor_bal(&st, &tok, &ADMIN), 0);
+    }
+
+    fn t_xor_bal(st: &StateStore, tok: &AccountId, h: &AccountId) -> u128 {
+        u(st.get_contract_storage(tok, &bal_key(h)))
+    }
+
+    /// GHSA-rc7f-6m44-f4j9: a transfer to the recipient that aliased a victim's allowance in v4 now
+    /// credits an ordinary balance, and the follow-up `transfer_from` faults.
+    #[test]
+    fn v5_blocks_allowance_forgery() {
+        let (mut st, tok) = v5();
+        call_b3(&mut st, tok, ADMIN, encode_mint_first_calldata(&ADMIN, 100)).unwrap();
+        call_b3(&mut st, tok, ADMIN, encode_transfer_calldata(&BOB, 10)).unwrap();
+        // Every recipient an attacker could aim at a victim allowance, in either layout.
+        let targets = [
+            ref_fungible_allowance_key(&ADMIN, &BOB),
+            ref_fungible_v5_allowance_key(&ADMIN, &BOB),
+        ];
+        for k in targets {
+            let mut fake = [0u8; 32];
+            for i in 0..32 {
+                fake[i] = k[i] ^ REF_FUNGIBLE_BALANCE_XOR[i];
+            }
+            for r in [AccountId(fake), AccountId(k)] {
+                let _ = call_b3(&mut st, tok, BOB, encode_transfer_calldata(&r, 1));
+            }
+        }
+        assert_eq!(
+            u(st.get_contract_storage(&tok, &ref_fungible_v5_allowance_key(&ADMIN, &BOB))),
+            0
+        );
+        assert!(call_b3(
+            &mut st,
+            tok,
+            BOB,
+            encode_transfer_from_calldata(&ADMIN, &BOB, 1)
+        )
+        .is_err());
+        assert_eq!(v5_bal(&st, &tok, &ADMIN), 90);
+    }
+
+    #[test]
+    fn v5_needs_blake3_and_passes_qa() {
+        use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
+        let code = reference_fungible_template_v5_bytecode();
+        let r = check_contract_deploy_full(
+            &code,
+            Some("token"),
+            None,
+            &RuleRegistry::new().with_blake3_opcodes(true),
+        );
+        assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
+        let (mut st, tok) = v5();
+        let mut it = Interpreter::new(code, 5_000_000);
+        assert!(it
+            .run(ADMIN, tok, &encode_mint_first_calldata(&ADMIN, 1), &mut st)
+            .is_err());
     }
 }

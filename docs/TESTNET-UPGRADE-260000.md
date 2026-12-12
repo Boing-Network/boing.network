@@ -7,7 +7,7 @@ One height turns on three rules, and switches one unsafe transaction off, that a
 | Rule | What changes from block 260,000 | Discovery |
 |------|---------------------------------|-----------|
 | Up-front VM gas (internal review 2026-11, VM-2) | A contract call, batch or deploy runs only if the sender holds the fee for the call's full gas budget (40M gas on testnet, about 0.4 BOING at the micro fee) plus tip and value. A tx that fails after VM work pays for the gas it used. Mainnet beta runs this from genesis. | behaviour only |
-| Blake3 VM opcode `0x20` + fungible template v3 | The opcode exists and v3 deploys (hashed allowance keys) become valid. | `blake3_opcode_activation_height` |
+| Blake3 VM opcode `0x20` + hashed-key templates | The opcode exists, so the hashed-key templates (fungible v5, wBOING v2, secured v3, LP share v3, LP vault v4, multi-token v2) can deploy. Fungible v3 also becomes valid but is retired: deploy v5 ([HASHED-STORAGE-KEY-TEMPLATES.md](HASHED-STORAGE-KEY-TEMPLATES.md)). | `blake3_opcode_activation_height` |
 | `blobs_root` in the block header (media blobs Phase 3) | Every block header carries `blobs_root_of_transactions`; blocks without it (or with a wrong one) are rejected. | `blobsRootHeaderActivationHeight` |
 | BLS aggregate appeal resolve (tx 33) refused (audit 2026-12-12) | `ResolveSlashAppealBlsAggregate` always fails in execution. Its BLS keys travel in the tx and aren't bound to the resolvers, so a block producer could otherwise decide any slash appeal. Resolve appeals with tx 32 until an on-chain BLS key registry exists. Mainnet refuses it from genesis. | behaviour only |
 

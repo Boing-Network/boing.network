@@ -46,6 +46,8 @@ const MEM_NEW_C: u64 = 544;
 const MEM_KEY_CALLER: u64 = 576;
 const MEM_KEY_TO: u64 = 608;
 
+use crate::hashed_keys::{emit_hashed_account_key_raw, hashed_account_key, tag_word};
+
 fn push32(code: &mut Vec<u8>, w: &[u8; 32]) {
     code.push(Opcode::Push32 as u8);
     code.extend_from_slice(w);
@@ -96,7 +98,7 @@ pub fn encode_lp_share_set_minter_once_calldata(minter: &AccountId) -> Vec<u8> {
 /// [`lp_share_token_bytecode_v2`] for new deployments.
 #[must_use]
 pub fn lp_share_token_bytecode() -> Vec<u8> {
-    lp_share_token_code(false)
+    lp_share_token_code(false, false)
 }
 
 /// CREATE2 salt for [`lp_share_token_bytecode_v2`].
@@ -107,10 +109,46 @@ pub const NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V2: [u8; 32] =
 /// balance doubling).
 #[must_use]
 pub fn lp_share_token_bytecode_v2() -> Vec<u8> {
-    lp_share_token_code(true)
+    lp_share_token_code(true, false)
 }
 
-fn lp_share_token_code(self_transfer_guard: bool) -> Vec<u8> {
+/// CREATE2 salt for [`lp_share_token_bytecode_v3`].
+pub const NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V3: [u8; 32] =
+    *b"BOING_LP_SHARE_TOKEN_V3\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+/// LP share token v3 balance-mapping tag.
+pub const LP_SHARE_V3_BALANCE_TAG: [u8; 32] = tag_word(b"BOING_LP_SHARE_BAL_V3");
+
+/// LP share token v3 balance slot: `BLAKE3(pad32("BOING_LP_SHARE_BAL_V3") ‖ holder)`.
+#[must_use]
+pub fn lp_share_v3_balance_key(holder: &AccountId) -> [u8; 32] {
+    hashed_account_key(&LP_SHARE_V3_BALANCE_TAG, holder)
+}
+
+/// v3: v2 with **hashed balance keys** ([`lp_share_v3_balance_key`]). In v1/v2 a balance slot is
+/// `holder ^ LP_SHARE_BALANCE_XOR`, so a one-unit `transfer` to `minter_key ^ LP_SHARE_BALANCE_XOR`
+/// replaces the minter and the pool can no longer mint shares (same class as GHSA-93wf-cgv7-7rw6).
+/// Selectors, calldata and the minter slot are v2's. Needs the Blake3 opcode (testnet height
+/// 260,000).
+#[must_use]
+pub fn lp_share_token_bytecode_v3() -> Vec<u8> {
+    lp_share_token_code(true, true)
+}
+
+/// Hash preimage scratch for v3 keys (above every scratch word of the runtime).
+const MEM_HASH: u64 = 1024;
+
+/// Replace the holder on top of the stack with its balance slot.
+fn emit_share_key(c: &mut Vec<u8>, hashed: bool) {
+    if hashed {
+        emit_hashed_account_key_raw(c, &LP_SHARE_V3_BALANCE_TAG, MEM_HASH);
+    } else {
+        push32(c, &LP_SHARE_BALANCE_XOR);
+        c.push(Opcode::Xor as u8);
+    }
+}
+
+fn lp_share_token_code(self_transfer_guard: bool, hashed: bool) -> Vec<u8> {
     let mut c = Vec::new();
 
     push32(&mut c, &word_u64(0));
@@ -187,8 +225,7 @@ fn lp_share_token_code(self_transfer_guard: bool) -> Vec<u8> {
 
     push32(&mut c, &word_u64(MEM_SCRATCH_TO));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &LP_SHARE_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_share_key(&mut c, hashed);
     c.push(Opcode::SLoad as u8);
     push32(&mut c, &word_u64(MEM_OLD_BAL));
     c.push(Opcode::MStore as u8);
@@ -214,8 +251,7 @@ fn lp_share_token_code(self_transfer_guard: bool) -> Vec<u8> {
     c.push(Opcode::MLoad as u8);
     push32(&mut c, &word_u64(MEM_SCRATCH_TO));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &LP_SHARE_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_share_key(&mut c, hashed);
     c.push(Opcode::SStore as u8);
     c.push(Opcode::Stop as u8);
 
@@ -268,15 +304,13 @@ fn lp_share_token_code(self_transfer_guard: bool) -> Vec<u8> {
     c.push(Opcode::MStore as u8);
 
     c.push(Opcode::Caller as u8);
-    push32(&mut c, &LP_SHARE_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_share_key(&mut c, hashed);
     push32(&mut c, &word_u64(MEM_KEY_CALLER));
     c.push(Opcode::MStore as u8);
 
     push32(&mut c, &word_u64(MEM_SCRATCH_TO));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &LP_SHARE_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_share_key(&mut c, hashed);
     push32(&mut c, &word_u64(MEM_KEY_TO));
     c.push(Opcode::MStore as u8);
 
@@ -444,5 +478,121 @@ mod tests {
             matches!(r, QaResult::Allow | QaResult::Unsure),
             "expected Allow or Unsure for LP share token bytecode, got {r:?}"
         );
+    }
+
+    fn run_b3(st: &mut StateStore, who: AccountId, token: AccountId, cd: &[u8]) -> bool {
+        use crate::interpreter::VmExecutionContext;
+        let code = st.get_contract_code(&token).unwrap().clone();
+        let cp = st.checkpoint();
+        let ctx = VmExecutionContext {
+            block_height: 260_000,
+            block_timestamp: 1,
+            native_value: true,
+            vm_hardening: true,
+            blake3_opcode: true,
+            jump_strict: true,
+            qa_canonical: false,
+        };
+        let mut it = Interpreter::new(code, 10_000_000);
+        match it.run_with_qa(who, token, cd, st, &boing_qa::RuleRegistry::new(), ctx) {
+            Ok(_) => true,
+            Err(_) => {
+                st.revert(cp);
+                false
+            }
+        }
+    }
+
+    /// v3: same flows on hashed slots; a crafted transfer can no longer replace the minter (it does
+    /// on v2, pinned below).
+    #[test]
+    fn lp_share_v3_hashed_slots_and_minter_is_unreachable() {
+        let (admin, minter, alice, bob, token) = (
+            AccountId([0xa1; 32]),
+            AccountId([0xb2; 32]),
+            AccountId([0xc3; 32]),
+            AccountId([0xd4; 32]),
+            AccountId([0xe5; 32]),
+        );
+        for v3 in [false, true] {
+            let mut st = StateStore::new();
+            for id in [admin, minter, alice, bob, token] {
+                st.insert(Account {
+                    id,
+                    state: Default::default(),
+                });
+            }
+            let code = if v3 {
+                lp_share_token_bytecode_v3()
+            } else {
+                lp_share_token_bytecode_v2()
+            };
+            st.set_contract_code(token, code);
+            let bal = |st: &StateStore, h: &AccountId| {
+                let k = if v3 {
+                    lp_share_v3_balance_key(h)
+                } else {
+                    bal_key(h)
+                };
+                tail_u128(&st.get_contract_storage(&token, &k))
+            };
+            assert!(run_b3(
+                &mut st,
+                admin,
+                token,
+                &encode_lp_share_set_minter_once_calldata(&minter)
+            ));
+            assert!(run_b3(
+                &mut st,
+                minter,
+                token,
+                &encode_lp_share_mint_calldata(&alice, 1_000)
+            ));
+            assert!(run_b3(
+                &mut st,
+                alice,
+                token,
+                &encode_lp_share_transfer_calldata(&bob, 400)
+            ));
+            assert_eq!((bal(&st, &alice), bal(&st, &bob)), (600, 400));
+            let mk = lp_share_minter_key();
+            let mut alias = [0u8; 32];
+            for i in 0..32 {
+                alias[i] = mk[i] ^ LP_SHARE_BALANCE_XOR[i];
+            }
+            for r in [alias, mk] {
+                run_b3(
+                    &mut st,
+                    alice,
+                    token,
+                    &encode_lp_share_transfer_calldata(&AccountId(r), 1),
+                );
+            }
+            let minter_now = st.get_contract_storage(&token, &mk);
+            if v3 {
+                assert_eq!(minter_now, minter.0);
+                assert!(run_b3(
+                    &mut st,
+                    minter,
+                    token,
+                    &encode_lp_share_mint_calldata(&bob, 1)
+                ));
+                assert_eq!(bal(&st, &bob), 401);
+            } else {
+                assert_ne!(minter_now, minter.0, "v2 is vulnerable (pinned)");
+            }
+        }
+    }
+
+    #[test]
+    fn lp_share_v3_passes_protocol_qa() {
+        use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
+        let r = check_contract_deploy_full(
+            &lp_share_token_bytecode_v3(),
+            Some("token"),
+            None,
+            &RuleRegistry::new().with_blake3_opcodes(true),
+        );
+        assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
     }
 }

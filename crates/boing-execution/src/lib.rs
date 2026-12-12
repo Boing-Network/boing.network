@@ -8,6 +8,7 @@ mod bytecode;
 mod executor;
 mod gas;
 mod hash_opcode_scaffold;
+pub mod hashed_keys;
 mod interpreter;
 mod native_amm;
 mod native_amm_v8;
@@ -193,30 +194,35 @@ pub use native_dex_v2::{
 pub use native_lp_share_token::{
     encode_lp_share_mint_calldata, encode_lp_share_set_minter_once_calldata,
     encode_lp_share_transfer_calldata, lp_share_minter_key, lp_share_token_bytecode,
-    lp_share_token_bytecode_v2, LP_SHARE_BALANCE_XOR, LP_SHARE_MINTER_KEY,
+    lp_share_token_bytecode_v2, lp_share_token_bytecode_v3, lp_share_v3_balance_key,
+    LP_SHARE_BALANCE_XOR, LP_SHARE_MINTER_KEY, LP_SHARE_V3_BALANCE_TAG,
     NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V1, NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V2,
-    SELECTOR_LP_SHARE_MINT, SELECTOR_LP_SHARE_SET_MINTER_ONCE, SELECTOR_LP_SHARE_TRANSFER,
+    NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V3, SELECTOR_LP_SHARE_MINT,
+    SELECTOR_LP_SHARE_SET_MINTER_ONCE, SELECTOR_LP_SHARE_TRANSFER,
 };
 pub use native_wrapped_boing::{
     encode_wboing_balance_of_calldata, encode_wboing_deposit_calldata,
     encode_wboing_total_supply_calldata, encode_wboing_withdraw_all_calldata,
     encode_wboing_withdraw_calldata, encode_wboing_withdraw_to_calldata, wboing_total_supply_key,
-    wrapped_boing_bytecode, WBOING_DECIMALS, WBOING_SELECTOR_BALANCE_OF, WBOING_SELECTOR_DECIMALS,
-    WBOING_SELECTOR_DEPOSIT, WBOING_SELECTOR_TOTAL_SUPPLY, WBOING_SELECTOR_WITHDRAW,
-    WBOING_SELECTOR_WITHDRAW_ALL, WBOING_SELECTOR_WITHDRAW_TO, WBOING_TOPIC_DEPOSIT,
-    WBOING_TOPIC_WITHDRAW,
+    wrapped_boing_bytecode, wrapped_boing_v2_bytecode, WBOING_DECIMALS, WBOING_SELECTOR_BALANCE_OF,
+    WBOING_SELECTOR_DECIMALS, WBOING_SELECTOR_DEPOSIT, WBOING_SELECTOR_TOTAL_SUPPLY,
+    WBOING_SELECTOR_WITHDRAW, WBOING_SELECTOR_WITHDRAW_ALL, WBOING_SELECTOR_WITHDRAW_TO,
+    WBOING_TOPIC_DEPOSIT, WBOING_TOPIC_WITHDRAW,
 };
 pub use parallel::ExecutionView;
 pub use reference_fungible_secured::{
-    encode_secured_set_deny_calldata, ref_sec_admin_key, ref_sec_flags_key,
-    reference_fungible_secured_deploy_bytecode, reference_fungible_secured_deploy_bytecode_v2,
+    encode_secured_set_deny_calldata, ref_sec_admin_key, ref_sec_flags_key, ref_sec_v3_balance_key,
+    ref_sec_v3_cooldown_key, ref_sec_v3_deny_key, reference_fungible_secured_deploy_bytecode,
+    reference_fungible_secured_deploy_bytecode_v2, reference_fungible_secured_deploy_bytecode_v3,
     reference_fungible_secured_pinned_default_deploy_bytecode,
     reference_fungible_secured_pinned_default_deploy_bytecode_v2,
+    reference_fungible_secured_pinned_default_deploy_bytecode_v3,
     reference_fungible_secured_runtime_bytecode, reference_fungible_secured_runtime_bytecode_v2,
-    ReferenceFungibleSecuredConfig, FLAG_ANTI_BOT, FLAG_COOLDOWN, FLAG_DENYLIST, FLAG_MAX_TX,
-    FLAG_MAX_WALLET, FLAG_NO_MINT, FLAG_TRANSFER_UNLOCK, REF_SECURED_BALANCE_XOR,
-    REF_SECURED_COOLDOWN_XOR, REF_SECURED_DENY_XOR, SELECTOR_RENOUNCE_ADMIN, SELECTOR_SET_DENY,
-    SELECTOR_SET_PAUSE, SELECTOR_SET_TRANSFER_UNLOCK,
+    reference_fungible_secured_runtime_bytecode_v3, ReferenceFungibleSecuredConfig, FLAG_ANTI_BOT,
+    FLAG_COOLDOWN, FLAG_DENYLIST, FLAG_MAX_TX, FLAG_MAX_WALLET, FLAG_NO_MINT, FLAG_TRANSFER_UNLOCK,
+    REF_SECURED_BALANCE_XOR, REF_SECURED_COOLDOWN_XOR, REF_SECURED_DENY_XOR,
+    REF_SECURED_V3_BALANCE_TAG, REF_SECURED_V3_COOLDOWN_TAG, REF_SECURED_V3_DENY_TAG,
+    SELECTOR_RENOUNCE_ADMIN, SELECTOR_SET_DENY, SELECTOR_SET_PAUSE, SELECTOR_SET_TRANSFER_UNLOCK,
 };
 pub use reference_multi_token::{
     encode_mt_admin_calldata, encode_mt_balance_of_calldata, encode_mt_burn_calldata,
@@ -225,16 +231,18 @@ pub use reference_multi_token::{
     encode_mt_total_supply_calldata, encode_mt_transfer_admin_calldata,
     encode_mt_transfer_batch_calldata, encode_mt_transfer_calldata, multi_token_amount_word,
     multi_token_balance_storage_key, multi_token_item_id_word, multi_token_metadata_storage_key,
-    multi_token_supply_storage_key, ref_multi_token_admin_key,
+    multi_token_supply_storage_key, multi_token_v2_balance_storage_key, ref_multi_token_admin_key,
     reference_multi_token_deploy_bytecode, reference_multi_token_runtime_bytecode,
+    reference_multi_token_v2_deploy_bytecode, reference_multi_token_v2_runtime_bytecode,
     reference_soulbound_items_deploy_bytecode, reference_soulbound_items_runtime_bytecode,
+    reference_soulbound_items_v2_deploy_bytecode, reference_soulbound_items_v2_runtime_bytecode,
     MAX_REFERENCE_MULTI_TOKEN_BATCH, REFERENCE_MULTI_TOKEN_TEMPLATE_VERSION,
     REFERENCE_SOULBOUND_ITEMS_TEMPLATE_VERSION, REF_MT_BALANCE_XOR, REF_MT_METADATA_XOR,
     REF_MT_SUPPLY_XOR, REF_MT_TOPIC_ADMIN, REF_MT_TOPIC_METADATA, REF_MT_TOPIC_TRANSFER,
-    SELECTOR_MT_ADMIN, SELECTOR_MT_BALANCE_OF, SELECTOR_MT_BURN, SELECTOR_MT_ITEM_METADATA,
-    SELECTOR_MT_MINT, SELECTOR_MT_MINT_BATCH, SELECTOR_MT_SET_ITEM_METADATA, SELECTOR_MT_SOULBOUND,
-    SELECTOR_MT_TOTAL_SUPPLY, SELECTOR_MT_TRANSFER, SELECTOR_MT_TRANSFER_ADMIN,
-    SELECTOR_MT_TRANSFER_BATCH,
+    REF_MT_V2_BALANCE_TAG, SELECTOR_MT_ADMIN, SELECTOR_MT_BALANCE_OF, SELECTOR_MT_BURN,
+    SELECTOR_MT_ITEM_METADATA, SELECTOR_MT_MINT, SELECTOR_MT_MINT_BATCH,
+    SELECTOR_MT_SET_ITEM_METADATA, SELECTOR_MT_SOULBOUND, SELECTOR_MT_TOTAL_SUPPLY,
+    SELECTOR_MT_TRANSFER, SELECTOR_MT_TRANSFER_ADMIN, SELECTOR_MT_TRANSFER_BATCH,
 };
 pub use reference_nft::{
     encode_mint_batch_calldata, encode_owner_of_calldata, encode_set_metadata_hash_calldata,
@@ -272,6 +280,11 @@ pub use reference_token_v2::{
     ref_fungible_allowance_key, reference_fungible_template_v2_bytecode,
     reference_fungible_template_v4_bytecode, REF_FUNGIBLE_ALLOWANCE_XOR, SELECTOR_ALLOWANCE,
     SELECTOR_APPROVE, SELECTOR_TRANSFER_FROM,
+};
+pub use reference_token_v2::{
+    ref_fungible_v5_allowance_key, ref_fungible_v5_balance_key,
+    reference_fungible_template_v5_bytecode, REF_FUNGIBLE_V5_ALLOWANCE_TAG,
+    REF_FUNGIBLE_V5_BALANCE_TAG,
 };
 pub use reference_token_v3::{
     ref_fungible_allowance_key_v3, reference_fungible_template_v3_bytecode,
