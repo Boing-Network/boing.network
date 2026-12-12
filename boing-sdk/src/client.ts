@@ -1394,6 +1394,8 @@ export interface MultisigResult {
     balance: string;
     balance_boing: string;
     proposal_count: number;
+    /** Oldest proposal id the node read (it reads the newest 4,096 ids at most). */
+    scanned_from_id?: number;
     proposals: MultisigProposalInfo[];
   } | null;
   as_of_height: number;
