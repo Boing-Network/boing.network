@@ -651,6 +651,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
             }
             apply_consensus_v2(&mut n)?;
             check_liveness_v2_schedule(&n, open_params.is_some())?;
+            // The stake set was restored above, before the liveness and v2 gates were set, so a
+            // set recomputed then (none persisted for the boundary) ignored the v2 jail. Restore
+            // again now that the jail height is known, so it matches the validators' set.
+            if stake_set.is_some() {
+                n.restore_stake_validator_set();
+            }
             n.verify_saved_state_matches_chain_tip()
                 .map_err(|e| anyhow::anyhow!(e))?;
             n.consensus.set_leader_election(leader_election);
@@ -1046,6 +1052,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
             }
             apply_consensus_v2(&mut n)?;
             check_liveness_v2_schedule(&n, open_params.is_some())?;
+            // The stake set was restored above, before the liveness and v2 gates were set, so a
+            // set recomputed then (none persisted for the boundary) ignored the v2 jail. Restore
+            // again now that the jail height is known, so it matches the validators' set.
+            if stake_set.is_some() {
+                n.restore_stake_validator_set();
+            }
             n.verify_saved_state_matches_chain_tip()
                 .map_err(|e| anyhow::anyhow!(e))?;
             n.consensus.set_leader_election(leader_election);
@@ -1275,7 +1287,10 @@ fn check_liveness_v2_schedule(n: &node::BoingNode, open_mode: bool) -> anyhow::R
         && vm.liveness_v2_schedule().is_none()
     {
         anyhow::bail!(
-            "liveness slashing and consensus v2 are both on, but this node has no stake validator set              config, so it can't check ReportLivenessV2 the way validators do. Start it with the              network's stake-set flags (same epoch length and --leader-election), or unset              BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT if the network doesn't use it."
+            "liveness slashing and consensus v2 are both on, but this node has no stake validator \
+             set config, so it can't check ReportLivenessV2 the way validators do. Start it with \
+             the network's stake-set flags (same epoch length and --leader-election), or unset \
+             BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT if the network doesn't use it."
         );
     }
     Ok(())
