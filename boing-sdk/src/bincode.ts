@@ -87,7 +87,26 @@ export const PayloadVariant = {
   VestingCreate: 44,
   /** Beneficiary releases the unlocked part of a vesting schedule. */
   VestingClaim: 45,
+  /**
+   * Create an M-of-N native multisig account at `multisigAccountId(sender, nonce)`
+   * (`docs/BOING-NATIVE-MULTISIG.md`). Off until the network sets an activation height.
+   */
+  MultisigCreate: 46,
+  /** An owner proposes an action for a multisig (counts as their approval). */
+  MultisigPropose: 47,
+  /** Another owner approves; the action runs when approvals reach the threshold. */
+  MultisigApprove: 48,
 } as const;
+
+/** Most owners of one multisig (Rust `MULTISIG_MAX_OWNERS`). */
+export const MULTISIG_MAX_OWNERS = 16;
+/** Longest a multisig proposal may stay open, in seconds (Rust `MULTISIG_MAX_PROPOSAL_LIFETIME_SECS`). */
+export const MULTISIG_MAX_PROPOSAL_LIFETIME_SECS = 90n * 86_400n;
+
+/** What a multisig does once enough owners approve (Rust `boing_primitives::MultisigAction`). */
+export type MultisigActionInput =
+  | { kind: 'transfer'; to: Uint8Array; amount: bigint }
+  | { kind: 'setOwners'; owners: Uint8Array[]; threshold: number };
 
 /** Average Gregorian month in seconds (Rust `VESTING_MONTH_SECS`); use as `periodSecs` for monthly steps. */
 export const VESTING_MONTH_SECS = 2_629_746n;
@@ -402,7 +421,56 @@ export type TransactionPayloadInput =
       /** Number of equal steps, 1..=1200. */
       periodCount: number;
     }
-  | { kind: 'vestingClaim'; scheduleId: bigint };
+  | { kind: 'vestingClaim'; scheduleId: bigint }
+  | {
+      kind: 'multisigCreate';
+      /** 1..=16 distinct 32-byte owner accounts. */
+      owners: Uint8Array[];
+      /** Approvals needed, 1..=owners.length. */
+      threshold: number;
+    }
+  | {
+      kind: 'multisigPropose';
+      multisig: Uint8Array;
+      action: MultisigActionInput;
+      /** Unix seconds; after the block time and at most 90 days later. */
+      expiresAt: bigint;
+    }
+  | { kind: 'multisigApprove'; multisig: Uint8Array; proposalId: bigint };
+
+function checkMultisigOwners(owners: Uint8Array[], threshold: number): void {
+  if (owners.length < 1 || owners.length > MULTISIG_MAX_OWNERS) {
+    throw new Error(`multisig needs 1..=${MULTISIG_MAX_OWNERS} owners`);
+  }
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > owners.length) {
+    throw new Error('multisig threshold must be 1..=owners.length');
+  }
+  const seen = new Set<string>();
+  for (const o of owners) {
+    const k = need32(o, 'owner').join(',');
+    if (seen.has(k)) throw new Error('multisig owners must be distinct');
+    seen.add(k);
+  }
+}
+
+function encodeMultisigAction(action: MultisigActionInput): Uint8Array {
+  switch (action.kind) {
+    case 'transfer':
+      checkValue(action.amount);
+      return concatBytes(writeU32Le(0), need32(action.to, 'to'), writeU128Le(action.amount));
+    case 'setOwners':
+      checkMultisigOwners(action.owners, action.threshold);
+      return concatBytes(
+        writeU32Le(1),
+        encodeVecAccountIds(action.owners),
+        Uint8Array.of(action.threshold),
+      );
+    default: {
+      const _x: never = action;
+      return _x;
+    }
+  }
+}
 
 function need32(b: Uint8Array, what: string): Uint8Array {
   if (b.length !== 32) throw new Error(`${what} must be 32 bytes`);
@@ -743,6 +811,26 @@ export function encodeTransactionPayload(payload: TransactionPayloadInput): Uint
     }
     case 'vestingClaim':
       return concatBytes(writeU32Le(PayloadVariant.VestingClaim), writeU64Le(payload.scheduleId));
+    case 'multisigCreate':
+      checkMultisigOwners(payload.owners, payload.threshold);
+      return concatBytes(
+        writeU32Le(PayloadVariant.MultisigCreate),
+        encodeVecAccountIds(payload.owners),
+        Uint8Array.of(payload.threshold),
+      );
+    case 'multisigPropose':
+      return concatBytes(
+        writeU32Le(PayloadVariant.MultisigPropose),
+        need32(payload.multisig, 'multisig'),
+        encodeMultisigAction(payload.action),
+        writeU64Le(payload.expiresAt),
+      );
+    case 'multisigApprove':
+      return concatBytes(
+        writeU32Le(PayloadVariant.MultisigApprove),
+        need32(payload.multisig, 'multisig'),
+        writeU64Le(payload.proposalId),
+      );
     default: {
       const _x: never = payload;
       return _x;
