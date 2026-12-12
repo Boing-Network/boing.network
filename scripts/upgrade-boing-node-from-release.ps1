@@ -6,10 +6,10 @@
 #
 # Usage (from repo root, PowerShell):
 #   .\scripts\upgrade-boing-node-from-release.ps1
-#   .\scripts\upgrade-boing-node-from-release.ps1 -Tag testnet-v0.1.33 -ExpectedSha256 <64-hex-of-zip>
+#   .\scripts\upgrade-boing-node-from-release.ps1 -Tag testnet-v0.1.34 -ExpectedSha256 <64-hex-of-zip>
 #
 param(
-    [string]$Tag = "testnet-v0.1.33",
+    [string]$Tag = "testnet-v0.1.34",
     [string]$ExpectedSha256 = "",
     [switch]$WithCli,
     [switch]$Force
@@ -21,6 +21,7 @@ Set-Location $RepoRoot
 
 # Built-in SHA for testnet-v0.1.8 Windows zip (see website/functions/api/networks.js BOING_ZIP_SHA.windows).
 $BuiltinSha = @{
+    "testnet-v0.1.34" = "f7b294ee9f7e58a5cbbf09ea3c5bf3802b0b6978d1049fdfdaf9d56884ad3458"
     "testnet-v0.1.33" = "899b85ad9aae455982446b51ba451f290a2f3d41e346a28bb56a13924b5f3bb1"
     "testnet-v0.1.32" = "7d889f8ffcb9f65b854459a5cfaad26b4f630d6d437794dd3a3afa82a5effd42"
     "testnet-v0.1.31" = "0bc3ae0c3e3aff23d3d5ea9cad024f431b290fd4c9789307c7f3f06ca6bd0f04"
