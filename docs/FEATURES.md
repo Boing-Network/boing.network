@@ -69,7 +69,7 @@ Related: [BOING-NETWORK-WHITEPAPER.md](BOING-NETWORK-WHITEPAPER.md) (protocol + 
 | Native value calls + opcodes `0x31`/`0x34`/`0x47`/`0xf2` | testnet live | H=**1150**; `testnet-v0.1.18`; [NATIVE-VALUE-AND-WBOING.md](NATIVE-VALUE-AND-WBOING.md) | high |
 | wBOING + custody pools | testnet live | with native value era | high |
 | Micro fee market + optional priority tips | testnet live | H=**1188**; [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md) | high |
-| Blake3 VM opcode `0x20` + fungible template v3 | gated | env `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` unset = never; PR #157 **2026-10-31** | high |
+| Blake3 VM opcode `0x20` + fungible template v3 | scheduled (testnet **260,000**) | testnet preset pins **260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)); env `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` overrides; PR #157 **2026-10-31** | high |
 | Pool v11 first-mint √(A·B) | shipped | new CREATE2 only; no height gate; PR #154 | high |
 | Pool v12 (100 bps fee cap), v2 pool factory + factory-only directory, reference fungible v4 (strict) | shipped | PR #202 (merged 2026-11); new templates only; mainnet beta genesis registry allows only v12; security review 2026-11 M2, H4, M3 | high |
 | Reference multi-token v1 (shared item types, ERC-1155-style) | shipped (template; no protocol change) | **2026-11-09**; [BOING-REFERENCE-MULTI-TOKEN.md](BOING-REFERENCE-MULTI-TOKEN.md); SDK 0.5.41 (published 2026-11-09); `boing items` CLI | high |

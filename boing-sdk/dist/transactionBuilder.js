@@ -137,6 +137,77 @@ export function buildVestingCreateTransaction(input) {
         accessList: { read: accountVec(read), write: accountVec(write) },
     };
 }
+/** Domain of multisig account ids (Rust `MULTISIG_ACCOUNT_DOMAIN`). */
+export const MULTISIG_ACCOUNT_DOMAIN = 'BOING_MULTISIG_ACCOUNT_V1';
+/**
+ * Account id of the multisig a `multisigCreate` tx from `creatorHex` with `creatorNonce` creates
+ * (Rust `multisig_account`): BLAKE3(domain || creator || nonce LE). Nobody holds a key for it.
+ */
+export function multisigAccountId(creatorHex, creatorNonce) {
+    const creator = hexToAccountId(validateHex32(creatorHex));
+    const nonce = new Uint8Array(8);
+    new DataView(nonce.buffer).setBigUint64(0, creatorNonce, true);
+    const domain = new TextEncoder().encode(MULTISIG_ACCOUNT_DOMAIN);
+    const pre = new Uint8Array(domain.length + 32 + 8);
+    pre.set(domain, 0);
+    pre.set(creator, domain.length);
+    pre.set(nonce, domain.length + 32);
+    return validateHex32(bytesToHex(blake3(pre)));
+}
+function multisigActionFromHex(a) {
+    return a.kind === 'transfer'
+        ? { kind: 'transfer', to: hexToAccountId(validateHex32(a.toHex)), amount: a.amount }
+        : {
+            kind: 'setOwners',
+            owners: a.ownersHex.map((h) => hexToAccountId(validateHex32(h))),
+            threshold: a.threshold,
+        };
+}
+/** `multisigCreate` (payload 46). Access list: sender + the new multisig account. */
+export function buildMultisigCreateTransaction(input) {
+    const sender = validateHex32(input.senderHex);
+    const ms = multisigAccountId(sender, input.nonce);
+    return {
+        nonce: input.nonce,
+        sender: hexToAccountId(sender),
+        payload: {
+            kind: 'multisigCreate',
+            owners: input.ownersHex.map((h) => hexToAccountId(validateHex32(h))),
+            threshold: input.threshold,
+        },
+        accessList: { read: accountVec([sender, ms]), write: accountVec([sender, ms]) },
+    };
+}
+/** `multisigPropose` (payload 47). Access list: sender, multisig and a transfer's recipient. */
+export function buildMultisigProposeTransaction(input) {
+    const sender = validateHex32(input.senderHex);
+    const ms = validateHex32(input.multisigHex);
+    const ids = [sender, ms];
+    if (input.action.kind === 'transfer')
+        ids.push(validateHex32(input.action.toHex));
+    return {
+        nonce: input.nonce,
+        sender: hexToAccountId(sender),
+        payload: {
+            kind: 'multisigPropose',
+            multisig: hexToAccountId(ms),
+            action: multisigActionFromHex(input.action),
+            expiresAt: input.expiresAt,
+        },
+        accessList: { read: accountVec(ids), write: accountVec(ids) },
+    };
+}
+/** `multisigApprove` (payload 48). Access list: sender + multisig. */
+export function buildMultisigApproveTransaction(input) {
+    const sender = validateHex32(input.senderHex);
+    const ms = validateHex32(input.multisigHex);
+    return {
+        nonce: input.nonce,
+        sender: hexToAccountId(sender),
+        payload: { kind: 'multisigApprove', multisig: hexToAccountId(ms), proposalId: input.proposalId },
+        accessList: { read: accountVec([sender, ms]), write: accountVec([sender, ms]) },
+    };
+}
 /**
  * `true` when `boing_health.rpc_surface` advertises native batch support. Older nodes omit the
  * flag (→ `false`), so callers should fall back to sequential transfers.

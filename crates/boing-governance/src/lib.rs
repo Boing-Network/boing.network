@@ -27,6 +27,25 @@ pub fn voter_key_hex(voter: &[u8; 32]) -> String {
     hex_encode(voter)
 }
 
+/// Inverse of [`voter_key_hex`]: `None` for anything that is not 64 lowercase/uppercase hex chars.
+pub fn voter_from_key_hex(key: &str) -> Option<[u8; 32]> {
+    let b = key.as_bytes();
+    if b.len() != 64 {
+        return None;
+    }
+    let nib = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    };
+    let mut out = [0u8; 32];
+    for (i, o) in out.iter_mut().enumerate() {
+        *o = (nib(b[2 * i])? << 4) | nib(b[2 * i + 1])?;
+    }
+    Some(out)
+}
+
 fn hex_encode(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -82,6 +101,11 @@ pub const DEFAULT_EXECUTION_WINDOW: Duration = Duration::from_secs(7 * 86400);
 
 /// Approve bps required of cast (yes+no) weight to advance cooling — ⌈2/3⌉ ≈ 6667.
 pub const DEFAULT_QUORUM_APPROVE_BPS: u32 = 6_667;
+
+/// Minimum turnout for consensus governance txs: cast (yes+no) weight, re-measured from current
+/// bonded stake when cooling is requested, must be at least this share of all bonded stake on the
+/// chain (one third). Without it a single small staker could pass a proposal alone.
+pub const CONSENSUS_MIN_TURNOUT_BPS: u32 = 3_334;
 
 /// Keys the node knows how to apply on [`Governance::execute`].
 ///
@@ -257,6 +281,75 @@ impl Governance {
         Ok(yes.saturating_mul(10_000) >= cast.saturating_mul(bps))
     }
 
+    /// Voter keys ([`voter_key_hex`]) that have a ballot on proposal `id` (empty if unknown).
+    #[must_use]
+    pub fn proposal_voters(&self, id: u64) -> Vec<String> {
+        self.proposals
+            .get(&id)
+            .map(|p| p.votes.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Replace every ballot's weight of proposal `id` with `weight_of(voter)` (the voter's bonded
+    /// stake *now*), so stake that was unbonded or moved after voting no longer counts. Ballots
+    /// whose voter now has no stake are dropped.
+    pub fn reweight_votes(
+        &mut self,
+        id: u64,
+        weight_of: impl Fn(&str) -> u128,
+    ) -> Result<(), GovernanceError> {
+        let p = self
+            .proposals
+            .get_mut(&id)
+            .ok_or(GovernanceError::NotFound)?;
+        p.votes.retain(|voter, v| {
+            v.weight = weight_of(voter);
+            v.weight > 0
+        });
+        Ok(())
+    }
+
+    /// Whether cast weight is at least `min_turnout_bps` of `total_weight`. `total_weight == 0`
+    /// never meets turnout.
+    pub fn turnout_met(
+        &self,
+        id: u64,
+        total_weight: u128,
+        min_turnout_bps: u32,
+    ) -> Result<bool, GovernanceError> {
+        let (_yes, _no, cast) = self.tally(id)?;
+        if total_weight == 0 || cast == 0 {
+            return Ok(false);
+        }
+        let bps = u128::from(min_turnout_bps.min(10_000));
+        Ok(cast.saturating_mul(10_000) >= total_weight.saturating_mul(bps))
+    }
+
+    /// Consensus path: re-measure ballots with `weight_of`, require [`Self::turnout_met`] against
+    /// `total_weight`, then [`Self::advance_to_cooling`] (which checks the approve share).
+    pub fn advance_to_cooling_with_turnout(
+        &mut self,
+        id: u64,
+        now: SystemTime,
+        weight_of: impl Fn(&str) -> u128,
+        total_weight: u128,
+        min_turnout_bps: u32,
+    ) -> Result<(), GovernanceError> {
+        let p = self.proposals.get(&id).ok_or(GovernanceError::NotFound)?;
+        if p.phase != ProposalPhase::Proposal {
+            return Err(GovernanceError::InvalidPhase);
+        }
+        // Work on a copy so a failed attempt leaves the stored ballots untouched.
+        let mut trial = self.clone();
+        trial.reweight_votes(id, weight_of)?;
+        if !trial.turnout_met(id, total_weight, min_turnout_bps)? {
+            return Err(GovernanceError::TurnoutNotMet);
+        }
+        trial.advance_to_cooling(id, now)?;
+        *self = trial;
+        Ok(())
+    }
+
     /// Advance to cooling.
     ///
     /// When [`Self::strict_quorum`] is true, requires [`Self::quorum_met`]. When false (legacy
@@ -404,6 +497,10 @@ pub enum GovernanceError {
     ZeroVoteWeight,
     #[error("Governance quorum not met (need approve share of cast stake weight)")]
     QuorumNotMet,
+    #[error(
+        "Governance turnout not met (cast stake must be at least one third of all bonded stake)"
+    )]
+    TurnoutNotMet,
 }
 
 mod serde_system_time {
@@ -559,5 +656,63 @@ mod tests {
         let g: Governance = serde_json::from_str(raw).unwrap();
         assert!(!g.strict_quorum);
         assert_eq!(g.quorum_approve_bps, DEFAULT_QUORUM_APPROVE_BPS);
+    }
+
+    #[test]
+    fn turnout_floor_and_reweight() {
+        use std::collections::HashMap;
+        let mut g = Governance::default();
+        let id = g
+            .propose_at("qa_registry".into(), vec![1], SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let a = [1u8; 32];
+        let b = [2u8; 32];
+        g.cast_vote(id, a, true, 100).unwrap();
+        let stakes: HashMap<String, u128> =
+            [(voter_key_hex(&a), 100u128), (voter_key_hex(&b), 900)].into();
+        let w = |k: &str| stakes.get(k).copied().unwrap_or(0);
+        // 100 of 1,000 bonded: 10% turnout, below one third.
+        assert!(matches!(
+            g.advance_to_cooling_with_turnout(
+                id,
+                SystemTime::UNIX_EPOCH,
+                w,
+                1_000,
+                CONSENSUS_MIN_TURNOUT_BPS
+            ),
+            Err(GovernanceError::TurnoutNotMet)
+        ));
+        // Failed attempt leaves ballots as they were.
+        assert_eq!(g.tally(id).unwrap(), (100, 0, 100));
+        g.cast_vote(id, b, true, 900).unwrap();
+        g.advance_to_cooling_with_turnout(
+            id,
+            SystemTime::UNIX_EPOCH,
+            w,
+            1_000,
+            CONSENSUS_MIN_TURNOUT_BPS,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn stake_moved_after_voting_no_longer_counts() {
+        let mut g = Governance::default();
+        let id = g
+            .propose_at("qa_registry".into(), vec![1], SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let a = [1u8; 32];
+        g.cast_vote(id, a, true, 1_000).unwrap();
+        // The voter unbonded everything after voting: no ballot left, no turnout.
+        assert!(matches!(
+            g.advance_to_cooling_with_turnout(
+                id,
+                SystemTime::UNIX_EPOCH,
+                |_| 0,
+                1_000,
+                CONSENSUS_MIN_TURNOUT_BPS
+            ),
+            Err(GovernanceError::TurnoutNotMet)
+        ));
     }
 }

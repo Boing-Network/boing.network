@@ -1,0 +1,34 @@
+# Public testnet upgrade at block 260,000 (December 2026)
+
+**Status:** pinned in code (`BOING_TESTNET_UPGRADE_2026_12_FROM` in `crates/boing-node/src/network_preset.rs`), not yet in a release. Chosen 2026-12-12.
+
+One height turns on three rules that are built and tested but were never active on chain 6913:
+
+| Rule | What changes from block 260,000 | Discovery |
+|------|---------------------------------|-----------|
+| Up-front VM gas (internal review 2026-11, VM-2) | A contract call, batch or deploy runs only if the sender holds the fee for the call's full gas budget (40M gas on testnet, about 0.4 BOING at the micro fee) plus tip and value. A tx that fails after VM work pays for the gas it used. Mainnet beta runs this from genesis. | behaviour only |
+| Blake3 VM opcode `0x20` + fungible template v3 | The opcode exists and v3 deploys (hashed allowance keys) become valid. | `blake3_opcode_activation_height` |
+| `blobs_root` in the block header (media blobs Phase 3) | Every block header carries `blobs_root_of_transactions`; blocks without it (or with a wrong one) are rejected. | `blobsRootHeaderActivationHeight` |
+
+The heights are pinned in the testnet preset, so an operator only needs to run the release. The env variables (`BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT`, `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT`) still override the preset; do **not** set them on a testnet node, because a different value forks that node.
+
+## Why 260,000
+
+The tip was about 194.6k on 2026-12-11 and the chain adds roughly 4,000 blocks a day (blocks are only produced when a transaction is pending, so this varies). Consensus v2 switches at 210,000. 260,000 leaves about 12 days after the v2 crossing for every operator to upgrade. Ship the release only once the v2 crossing is healthy.
+
+## Covered by tests
+
+- `crates/boing-node/tests/consensus_v2_node.rs::v2_chain_crosses_blobs_root_header_height`: a v2 chain crosses the header height (with Blake3 on at the same block); a fresh follower syncs block + certificate across it to the same state root, and a node without the gate refuses the first upgraded block instead of forking silently.
+- `...::four_validators_cross_blobs_root_header_height`: four v2 validators commit across the height.
+- `crates/boing-node/src/network_preset.rs::testnet_upgrade_2026_12_gates`, `crates/boing-execution/tests/vm_gas_accounting.rs`, Blake3 / template v3 unit tests in `boing-execution`.
+
+## Steps
+
+1. Release `testnet-v0.1.32` with this preset and announce block 260,000 as a **required** upgrade.
+2. Deploy the hosted validator first, then the bootnode and RPC nodes. Check on each: `boing_getNetworkInfo.blake3_opcode_activation_height == 260000`.
+3. Watch the crossing: the validator keeps committing with certificates, block 260,000's JSON has `blobs_root`, and a follower started from an empty data dir syncs past it.
+4. Rollback only before 260,000 (a release with the heights removed). After it, fix forward.
+
+## Still waiting (separate releases)
+
+Native multisig, QA v2, liveness slashing, governance consensus txs, the BLS committee flip and the Base bridge stay off until their known gaps are closed.

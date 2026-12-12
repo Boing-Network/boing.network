@@ -456,3 +456,88 @@ mod tests {
         assert!(parse_multisig_activation_height(Some("soon")).is_err());
     }
 }
+
+/// Golden bincode vectors for the TypeScript SDK (`boing-sdk/tests/bincode.test.ts`): if one of
+/// these changes, the SDK encoder must change with it.
+#[cfg(test)]
+mod sdk_golden_vectors {
+    use crate::{AccountId, MultisigAction, TransactionPayload};
+
+    fn hex_of(p: &TransactionPayload) -> String {
+        hex::encode(bincode::serialize(p).unwrap())
+    }
+
+    #[test]
+    fn multisig_payload_vectors() {
+        let create = TransactionPayload::MultisigCreate {
+            owners: vec![AccountId([1; 32]), AccountId([2; 32])],
+            threshold: 2,
+        };
+        assert_eq!(
+            hex_of(&create),
+            concat!(
+                "2e000000",
+                "0200000000000000",
+                "0101010101010101010101010101010101010101010101010101010101010101",
+                "0202020202020202020202020202020202020202020202020202020202020202",
+                "02"
+            )
+        );
+        let propose = TransactionPayload::MultisigPropose {
+            multisig: AccountId([3; 32]),
+            action: MultisigAction::Transfer {
+                to: AccountId([4; 32]),
+                amount: 5,
+            },
+            expires_at: 1_800_000_000,
+        };
+        assert_eq!(
+            hex_of(&propose),
+            concat!(
+                "2f000000",
+                "0303030303030303030303030303030303030303030303030303030303030303",
+                "00000000",
+                "0404040404040404040404040404040404040404040404040404040404040404",
+                "05000000000000000000000000000000",
+                "00d2496b00000000"
+            )
+        );
+        let set_owners = TransactionPayload::MultisigPropose {
+            multisig: AccountId([3; 32]),
+            action: MultisigAction::SetOwners {
+                owners: vec![AccountId([5; 32])],
+                threshold: 1,
+            },
+            expires_at: 1_800_000_000,
+        };
+        assert_eq!(
+            hex_of(&set_owners),
+            concat!(
+                "2f000000",
+                "0303030303030303030303030303030303030303030303030303030303030303",
+                "01000000",
+                "0100000000000000",
+                "0505050505050505050505050505050505050505050505050505050505050505",
+                "01",
+                "00d2496b00000000"
+            )
+        );
+        // Account derivation vector for the SDK's `multisigAccountId`.
+        assert_eq!(
+            hex::encode(crate::multisig_account(&AccountId([1; 32]), 7).0),
+            "39907b3a3d18f446d43ce69140ecd1d6cdd7e0125fed524846dbc197233d345d"
+        );
+        let approve = TransactionPayload::MultisigApprove {
+            multisig: AccountId([3; 32]),
+            proposal_id: 7,
+        };
+        assert_eq!(
+            hex_of(&approve),
+            concat!(
+                "30000000",
+                "0303030303030303030303030303030303030303030303030303030303030303",
+                "0700000000000000"
+            )
+        );
+    }
+}
