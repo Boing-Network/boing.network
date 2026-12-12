@@ -62,7 +62,7 @@ A node switches a rule on at the first block at or above its activation height. 
 | **1,700** | Canonical on-chain QA policy; Unsure deploys go to the public QA review pool; `CREATE2` uses the registry's bytecode size cap | `testnet-v0.1.23` / `0.1.24` | Passed |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | `testnet-v0.1.28` (required upgrade) | Passed |
 | ~~210,000~~ | Consensus v2: locked two-phase BFT with commit certificates | `testnet-v0.1.31`; unscheduled in `testnet-v0.1.33` (the switch stalled at 209,999: the anchor has no signing key) | **Unscheduled** |
-| **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32` (required upgrade) | **Scheduled** |
+| **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32`; run `testnet-v0.1.33` or later (required) | **Scheduled** |
 
 **Shipped but off on the testnet** (no height set yet; the 2026-12-12 changes listed here are merged and wait for a later height):
 
@@ -115,7 +115,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 - A Boing-native VM with its own bytecode and opcodes (no EVM dependency), plus an assembler and a mini-IR transpiler in `tools/`.
 - **Reference templates:** fungible tokens (v2, v4 strict), NFTs, a multi-token (shared item types, ERC-1155-style), wBOING, LP share tokens and LP vaults.
 - **On-chain registries:** linked NFT collection ↔ token registry, builder attestation registry ("Builder attested" in apps), interface registry (published contract interfaces for explorers).
-- **Testnet block 260,000** (`testnet-v0.1.32`, required upgrade): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
+- **Testnet block 260,000** (scheduled in `testnet-v0.1.32`; run `testnet-v0.1.33` or later): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
 - **`CREATE2`** deterministic deploys; canonical deploy artifacts published for every reference contract.
 
 ### 3.4 Protocol QA — Live
@@ -189,7 +189,7 @@ Blocks, transactions, accounts and contracts with readable transaction summaries
 
 ### 5.4 Boing Network Hub (desktop app) — Live
 
-Windows, macOS and Linux app (latest `desktop-hub/v0.1.38`) with signed auto-updates:
+Windows, macOS and Linux app (latest `desktop-hub/v0.1.39`, which runs node `testnet-v0.1.33`) with signed auto-updates:
 
 - **Wallet** with OS credential storage and auto-lock.
 - **Validator app:** install the official node, fast start from a checksummed snapshot, start/stop, register with one click, faucet funding, dashboard with uptime, sync and reward-pool charts, plain-language problem detection with one-click fixes, and keep-awake while the node runs.
