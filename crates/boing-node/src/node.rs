@@ -2820,6 +2820,7 @@ impl BoingNode {
         // Admission keeps the node-local QA policy (by design) but applies the same height gates.
         vm.set_qa_canonical_from(self.executor.vm().qa_canonical_from());
         vm.set_qa_v2_from(self.executor.vm().qa_v2_from());
+        vm.set_qa_v2_min_voter_stake(self.executor.vm().qa_v2_min_voter_stake());
         vm.set_media_blobs_from(self.executor.vm().media_blobs_from());
         vm.set_blobs_root_header_from(self.executor.vm().blobs_root_header_from());
         vm.set_media_blobs_phase7_cap_from(self.executor.vm().media_blobs_phase7_cap_from());
@@ -2835,7 +2836,12 @@ impl BoingNode {
         let next = self.chain.height().saturating_add(1);
         self.executor.vm().qa_canonical_active(next).then(|| {
             let v2 = self.executor.vm().qa_v2_active(next);
-            boing_execution::canonical_qa_policy_at(&self.state, v2).1
+            boing_execution::canonical_qa_policy_for_network(
+                &self.state,
+                v2,
+                self.executor.vm().qa_v2_min_voter_stake(),
+            )
+            .1
         })
     }
 

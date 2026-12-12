@@ -179,6 +179,17 @@ pub fn canonical_qa_policy_at(
     state: &StateStore,
     qa_v2: bool,
 ) -> (RuleRegistry, QaPoolGovernanceConfig) {
+    canonical_qa_policy_for_network(state, qa_v2, None)
+}
+
+/// [`canonical_qa_policy_at`] with this network's QA v2 reviewer stake
+/// ([`crate::ExecutionHistory::qa_v2_min_voter_stake`]; `None` = the protocol default). Only the
+/// v2 default pool changes; a committed `qa_pool_config` always wins.
+pub fn canonical_qa_policy_for_network(
+    state: &StateStore,
+    qa_v2: bool,
+    qa_v2_min_voter_stake: Option<u128>,
+) -> (RuleRegistry, QaPoolGovernanceConfig) {
     let p = state.qa_policy();
     let registry = p
         .registry_json
@@ -191,7 +202,11 @@ pub fn canonical_qa_policy_at(
         .and_then(|b| boing_qa::qa_pool_config_from_json(b).ok())
         .unwrap_or_else(|| {
             if qa_v2 {
-                QaPoolGovernanceConfig::canonical_default_v2()
+                let mut c = QaPoolGovernanceConfig::canonical_default_v2();
+                if let Some(s) = qa_v2_min_voter_stake {
+                    c.min_voter_stake = s;
+                }
+                c
             } else {
                 QaPoolGovernanceConfig::canonical_default()
             }
@@ -300,6 +315,7 @@ pub struct Vm {
     /// QA v2 rules (blocklist prefix match, scam patterns at instruction boundaries, stricter
     /// default canonical pool). `None` = never. See [`crate::ExecutionHistory::qa_v2_from`].
     qa_v2_from: Option<u64>,
+    qa_v2_min_voter_stake: Option<u128>,
     /// Pool membership / quorum / voter-reward knobs (execution-time public votes).
     qa_pool_config: QaPoolGovernanceConfig,
     /// Chain id for v2 validator registration proofs (security review #14); `None` = v1 only.
@@ -594,6 +610,16 @@ impl Vm {
         self.qa_v2_from
     }
 
+    /// QA v2 default-pool reviewer stake override (whole BOING; see
+    /// [`crate::ExecutionHistory::qa_v2_min_voter_stake`]).
+    pub fn set_qa_v2_min_voter_stake(&mut self, stake: Option<u128>) {
+        self.qa_v2_min_voter_stake = stake;
+    }
+
+    pub fn qa_v2_min_voter_stake(&self) -> Option<u128> {
+        self.qa_v2_min_voter_stake
+    }
+
     pub fn qa_v2_active(&self, height: u64) -> bool {
         matches!(self.qa_v2_from, Some(f) if height >= f)
     }
@@ -629,7 +655,11 @@ impl Vm {
     /// A copy of this VM (same activation heights) running the committed on-chain QA policy in
     /// `state` instead of the node-local one. Used for block execution from `qa_canonical_from`.
     pub fn with_canonical_qa(&self, state: &StateStore, height: u64) -> Vm {
-        let (registry, pool) = canonical_qa_policy_at(state, self.qa_v2_active(height));
+        let (registry, pool) = canonical_qa_policy_for_network(
+            state,
+            self.qa_v2_active(height),
+            self.qa_v2_min_voter_stake,
+        );
         let mut vm = self.clone();
         vm.set_qa_policies(registry, pool);
         vm
@@ -707,6 +737,7 @@ impl Vm {
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_v2_from: None,
+            qa_v2_min_voter_stake: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
             registration_v2_from: 0,
@@ -740,6 +771,7 @@ impl Vm {
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_v2_from: None,
+            qa_v2_min_voter_stake: None,
             qa_pool_config: QaPoolGovernanceConfig::development_default(),
             registration_chain_id: None,
             registration_v2_from: 0,
@@ -776,6 +808,7 @@ impl Vm {
             call_gas_limit: GAS_PER_CONTRACT_CALL,
             qa_canonical_from: None,
             qa_v2_from: None,
+            qa_v2_min_voter_stake: None,
             qa_pool_config,
             registration_chain_id: None,
             registration_v2_from: 0,

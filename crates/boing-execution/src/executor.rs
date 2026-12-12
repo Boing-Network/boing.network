@@ -81,6 +81,7 @@ impl BlockExecutor {
             self.vm.set_vm_jump_strict_from(h.vm_jump_strict_from);
             self.vm.set_qa_canonical_from(h.qa_canonical_from);
             self.vm.set_qa_v2_from(h.qa_v2_from);
+            self.vm.set_qa_v2_min_voter_stake(h.qa_v2_min_voter_stake);
             self.vm.set_vesting_from(h.vesting_from);
             self.vm.set_multisig_from(h.multisig_from);
             self.vm.set_call_gas_limit(
@@ -96,6 +97,7 @@ impl BlockExecutor {
             self.vm.set_vm_jump_strict_from(0);
             self.vm.set_qa_canonical_from(None);
             self.vm.set_qa_v2_from(None);
+            self.vm.set_qa_v2_min_voter_stake(None);
             self.vm.set_vesting_from(Some(0));
             self.vm.set_multisig_from(None);
         }

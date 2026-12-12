@@ -593,6 +593,8 @@ fn offline_validator_is_reported_from_timeout_certificates() {
     // Nobody else was reported.
     for v in validators.iter().filter(|v| **v != offender) {
         assert_eq!(net.nodes[live[0]].state.get(v).unwrap().stake, STAKE);
+    }
+}
 
 /// 2026-12 testnet upgrade: a chain already on consensus v2 crosses the `blobs_root` header height
 /// (with the Blake3 opcode switching on at the same block). Blocks below it omit the field, blocks

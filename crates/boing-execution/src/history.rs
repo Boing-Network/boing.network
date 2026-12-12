@@ -100,6 +100,11 @@ pub struct ExecutionHistory {
     /// starts with a blocklisted contract, scam patterns match only at instruction boundaries, and
     /// the default canonical QA pool needs validator-sized stake and 3 votes. `None` = never.
     pub qa_v2_from: Option<u64>,
+    /// Bonded stake (whole BOING) needed to vote in the QA v2 default canonical pool on this
+    /// network. `None` = [`boing_qa::CANONICAL_V2_MIN_VOTER_STAKE`] (the 10,000 BOING stake-set
+    /// validator minimum). The public testnet uses its 100 BOING open-validator bond, since the
+    /// faucet can't fund 10,000 and nobody there could review otherwise.
+    pub qa_v2_min_voter_stake: Option<u128>,
     /// Staking reward pool (monthly payouts from the genesis staking reserve by validator uptime,
     /// `boing_tokenomics::reward_pool`). `None` = the block hook never runs.
     pub reward_pool: Option<boing_tokenomics::RewardPoolRule>,
