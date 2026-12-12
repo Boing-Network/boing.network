@@ -20,6 +20,8 @@ export interface NodeInfo {
   lastExit: string | null;
   /** Public node id (0x + 64 hex) of the stored validator key, if one exists. */
   nodeId: string | null;
+  /** libp2p peer id (12D3KooW…) from the data dir's p2p_identity.key; null until the node first starts. */
+  peerId: string | null;
   /** The data dir already holds chain data (an earlier sync or a snapshot). */
   hasChainData: boolean;
   /** A snapshot is being downloaded or unpacked. */

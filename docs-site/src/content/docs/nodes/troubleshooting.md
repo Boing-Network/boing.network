@@ -84,6 +84,10 @@ Your node can't keep `<data-dir>/p2p_identity.key`. Make sure `--data-dir` point
 directory (a mounted volume in Docker). A corrupt key file stops startup on purpose; move it aside to get a new
 peer id.
 
+To find your peer id, look for `peer_id=` in the node log (`P2P: listening on … peer_id=PeerId("12D3KooW…")`).
+The Boing Hub shows it next to **Your node** on the validator dashboard, with a copy button, once the node has
+started once.
+
 ## Browser apps can't reach my RPC
 
 Browsers need CORS headers from your node. Add your app's origin with `BOING_RPC_CORS_EXTRA_ORIGINS`, or call the
