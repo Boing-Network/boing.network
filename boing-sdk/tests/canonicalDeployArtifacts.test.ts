@@ -1,3 +1,4 @@
+import { boingTokenBytecodeHex, boingTokenDeployBytecodeHex } from '../src/boingToken.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX } from '../src/defaultReferenceFungibleTemplateBytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from '../src/defaultNativeDexV2BytecodeHex.js';
 import { describe, expect, it } from 'vitest';
@@ -91,14 +92,28 @@ describe('canonicalDeployArtifacts', () => {
     expect(REFERENCE_NFT_COLLECTION_TEMPLATE_VERSION).toBe('3');
   });
 
-  it('buildReferenceFungibleDeployMetaTx matches resolve + buildContractDeployMetaTx', () => {
+  it('buildReferenceFungibleDeployMetaTx wraps the pinned runtime in the admin-at-deploy init', () => {
     const a = buildReferenceFungibleDeployMetaTx({ assetName: 'T', assetSymbol: 't' });
     const b = buildContractDeployMetaTx({
-      bytecodeHex: resolveReferenceFungibleTemplateBytecodeHex(),
+      bytecodeHex: boingTokenDeployBytecodeHex({ version: 4 }),
       assetName: 'T',
       assetSymbol: 't',
     });
     expect(a).toEqual(b);
+    expect(a.bytecode.startsWith('0xfd')).toBe(true);
+    expect(resolveReferenceFungibleTemplateBytecodeHex()).toBe(boingTokenBytecodeHex(4));
+  });
+
+  it('buildReferenceFungibleDeployMetaTx can mint the supply inside the deploy (audit 2026-12-13, M1)', () => {
+    const me = `0x${'ab'.repeat(32)}`;
+    const a = buildReferenceFungibleDeployMetaTx({ assetName: 'T', assetSymbol: 't', initialSupply: 1000n, mintToHex: me });
+    expect(a.bytecode).toBe(boingTokenDeployBytecodeHex({ version: 4, initialSupply: 1000n, mintToHex: me }));
+    // A custom override is deployed as given and cannot carry a supply.
+    const raw = buildReferenceFungibleDeployMetaTx({ assetName: 'T', assetSymbol: 't', bytecodeHexOverride: '0x00' });
+    expect(raw.bytecode).toBe('0x00');
+    expect(() =>
+      buildReferenceFungibleDeployMetaTx({ assetName: 'T', assetSymbol: 't', bytecodeHexOverride: '0x00', initialSupply: 1n, mintToHex: me }),
+    ).toThrow(/initialSupply/);
   });
 
   it('buildReferenceFungibleDeployMetaTx commits nativeTokenSecurity to description_hash', () => {

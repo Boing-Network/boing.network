@@ -293,9 +293,9 @@ pub use reference_token_v2::{
     SELECTOR_APPROVE, SELECTOR_TRANSFER_FROM,
 };
 pub use reference_token_v2::{
-    ref_fungible_v5_allowance_key, ref_fungible_v5_balance_key,
-    reference_fungible_template_v5_bytecode, REF_FUNGIBLE_V5_ALLOWANCE_TAG,
-    REF_FUNGIBLE_V5_BALANCE_TAG,
+    ref_fungible_v5_allowance_key, ref_fungible_v5_balance_key, reference_fungible_deploy_bytecode,
+    reference_fungible_template_v5_bytecode, REF_FUNGIBLE_DEPLOY_INIT_PREFIX_LEN,
+    REF_FUNGIBLE_V5_ALLOWANCE_TAG, REF_FUNGIBLE_V5_BALANCE_TAG,
 };
 pub use reference_token_v3::{
     ref_fungible_allowance_key_v3, reference_fungible_template_v3_bytecode,

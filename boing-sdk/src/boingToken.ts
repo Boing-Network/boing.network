@@ -5,9 +5,15 @@
  * vectors): Boing VM template bytecode, bincode `SignedTransaction`, Ed25519, nonce-derived token
  * address, access list = Rust `Transaction::suggested_parallel_access_list()`.
  *
- * See `docs/BOING-REFERENCE-TOKEN.md`. The template allows exactly one `mint_first` (fixed supply);
- * the first caller becomes admin. New deploys use template **v4** (v2 layout; every rejected call fails
- * the transaction instead of reporting success with nothing moved).
+ * See `docs/BOING-REFERENCE-TOKEN.md`. The template allows exactly one `mint_first` (fixed supply).
+ * New deploys use template **v4** (v2 layout; every rejected call fails the transaction instead of
+ * reporting success with nothing moved), or **v5** once Blake3 is active.
+ *
+ * Deploys of v2, v4 and v5 wrap the runtime in a `0xFD` init that makes the **deployer the admin inside
+ * the deploy transaction** and, with an initial supply, mints it in that same transaction (audit
+ * 2026-12-13, M1). v2/v4 runtimes make the first caller admin, and v5 has no admin without the init,
+ * so a deploy followed by a separate `mint_first` could be front-run by anyone calling the
+ * predictable token address first.
  */
 
 import type { BoingClient } from './client.js';
@@ -166,6 +172,155 @@ export function decodeBoingTokenBalanceWord(wordHex: string): bigint {
   return v;
 }
 
+// Boing VM opcodes used by the deploy init (crates/boing-execution/src/bytecode.rs).
+const OP_PUSH32 = 0x7f;
+const OP_MLOAD = 0x51;
+const OP_MSTORE = 0x52;
+const OP_SSTORE = 0x55;
+const OP_JUMP = 0x56;
+const OP_JUMPI = 0x57;
+const OP_ISZERO = 0x15;
+const OP_XOR = 0x18;
+const OP_BLAKE3 = 0x20;
+const OP_CALLER = 0x33;
+const OP_RETURN = 0xf3;
+/** Init scratch (same words as the Rust template: M_TO, M_AMT, M_HASH). */
+const INIT_M_TO = 544n;
+const INIT_M_AMT = 576n;
+const INIT_M_HASH = 1024n;
+/** Admin slot `0x…f0` and mint-once slot `0x…f1` (v1/v2/v4/v5). */
+const REFERENCE_FUNGIBLE_ADMIN_SLOT = (() => {
+  const w = new Uint8Array(32);
+  w[31] = 0xf0;
+  return w;
+})();
+const REFERENCE_FUNGIBLE_MINT_ONCE_SLOT = (() => {
+  const w = new Uint8Array(32);
+  w[31] = 0xf1;
+  return w;
+})();
+const FUNGIBLE_V5_BALANCE_TAG_WORD = (() => {
+  const w = new Uint8Array(32);
+  w.set(new TextEncoder().encode('BOING_REF_FUNGIBLE_BAL_V5'));
+  return w;
+})();
+/** `PUSH32 mint_to ‖ PUSH32 amount`: bytes of the init before its fixed tail (`REF_FUNGIBLE_DEPLOY_INIT_PREFIX_LEN`). */
+export const BOING_TOKEN_DEPLOY_INIT_PREFIX_LEN = 66;
+
+function wordOf(n: bigint): Uint8Array {
+  const w = new Uint8Array(32);
+  let v = n;
+  for (let i = 31; i >= 0 && v > 0n; i--) {
+    w[i] = Number(v & 0xffn);
+    v >>= 8n;
+  }
+  return w;
+}
+
+export interface BoingTokenDeployBytecodeInput {
+  version?: BoingTokenVersion;
+  /** Initial supply minted inside the deploy (default 0: admin only, mint later with `mint_first`). */
+  initialSupply?: bigint;
+  /** Recipient of the initial supply (required when `initialSupply > 0`). */
+  mintToHex?: string | null;
+}
+
+/**
+ * Deploy payload, byte-identical to Rust `reference_fungible_deploy_bytecode` (CLI `boing token deploy`).
+ *
+ * v2, v4 and v5: `0xFD ‖ PUSH32 mint_to ‖ PUSH32 amount ‖ tail`. The init (CALLER = deployer) stores
+ * admin = deployer, and with `amount > 0` credits `balance[mint_to]` and marks `mint_first` as used;
+ * then it returns the unchanged runtime ({@link boingTokenBytecodeHex}). Nobody else can become admin or
+ * mint, whatever they send after the deploy. Retired v1/v3 return the raw runtime (forensics only).
+ */
+export function boingTokenDeployBytecodeHex(input: BoingTokenDeployBytecodeInput = {}): `0x${string}` {
+  const version = input.version ?? BOING_TOKEN_DEFAULT_VERSION;
+  const runtimeHex = boingTokenBytecodeHex(version);
+  if (version !== 2 && version !== 4 && version !== 5) return runtimeHex;
+  const amount = input.initialSupply ?? 0n;
+  checkU128(amount, 'initialSupply');
+  let to: Uint8Array = new Uint8Array(32);
+  if (amount > 0n) {
+    if (!input.mintToHex) throw new Error('mintToHex is required with an initial supply');
+    to = hexToAccountId(validateHex32(input.mintToHex));
+    if (to.every((b) => b === 0)) throw new Error('mintToHex must not be the zero account');
+  }
+  const runtime = hexToBytes(runtimeHex);
+  const hashed = version === 5;
+  const c: number[] = [];
+  const push = (w: Uint8Array) => {
+    c.push(OP_PUSH32, ...w);
+  };
+  const pushU = (n: bigint) => push(wordOf(n));
+  const mstore = (off: bigint) => {
+    pushU(off);
+    c.push(OP_MSTORE);
+  };
+  const mload = (off: bigint) => {
+    pushU(off);
+    c.push(OP_MLOAD);
+  };
+  const fixups: { at: number; label: 'fail' | 'copy' }[] = [];
+  const jumpTo = (label: 'fail' | 'copy', op: number) => {
+    fixups.push({ at: c.length, label });
+    pushU(0n);
+    c.push(op);
+  };
+  push(to);
+  push(wordOf(amount));
+  mstore(INIT_M_AMT);
+  mstore(INIT_M_TO);
+  c.push(OP_CALLER);
+  push(REFERENCE_FUNGIBLE_ADMIN_SLOT);
+  c.push(OP_SSTORE);
+  mload(INIT_M_AMT);
+  c.push(OP_ISZERO);
+  jumpTo('copy', OP_JUMPI);
+  mload(INIT_M_TO);
+  c.push(OP_ISZERO);
+  jumpTo('fail', OP_JUMPI);
+  mload(INIT_M_AMT);
+  mload(INIT_M_TO);
+  if (hashed) {
+    // emit_hashed_key(tag, 1, M_HASH): mem[M_HASH+32] = holder; mem[M_HASH] = tag; BLAKE3(64 bytes)
+    mstore(INIT_M_HASH + 32n);
+    push(FUNGIBLE_V5_BALANCE_TAG_WORD);
+    mstore(INIT_M_HASH);
+    pushU(64n);
+    pushU(INIT_M_HASH);
+    c.push(OP_BLAKE3);
+  } else {
+    push(REFERENCE_FUNGIBLE_BALANCE_XOR);
+    c.push(OP_XOR);
+  }
+  c.push(OP_SSTORE);
+  pushU(1n);
+  push(REFERENCE_FUNGIBLE_MINT_ONCE_SLOT);
+  c.push(OP_SSTORE);
+  jumpTo('copy', OP_JUMP);
+  const failAt = c.length;
+  pushU((1n << 64n) - 1n);
+  c.push(OP_JUMP);
+  const copyAt = c.length;
+  const padded = new Uint8Array(Math.ceil(runtime.length / 32) * 32);
+  padded.set(runtime);
+  for (let i = 0; i < padded.length; i += 32) {
+    push(padded.subarray(i, i + 32));
+    mstore(BigInt(i));
+  }
+  pushU(BigInt(runtime.length));
+  pushU(0n);
+  c.push(OP_RETURN);
+  for (const f of fixups) {
+    const dest = wordOf(BigInt(f.label === 'fail' ? failAt : copyAt));
+    for (let i = 0; i < 32; i++) c[f.at + 1 + i] = dest[i]!;
+  }
+  const out = new Uint8Array(c.length + 1);
+  out[0] = 0xfd;
+  out.set(c, 1);
+  return bytesToHex(out) as `0x${string}`;
+}
+
 function utf8Len(s: string): number {
   return new TextEncoder().encode(s).length;
 }
@@ -190,18 +345,32 @@ export interface BuildBoingTokenDeployInput {
   name?: string | null;
   symbol?: string | null;
   version?: BoingTokenVersion;
+  /** Minted inside the deploy (v2/v4/v5). Default 0: admin = deployer only. */
+  initialSupply?: bigint;
+  /** Supply recipient (default: sender). */
+  mintToHex?: string;
 }
 
-/** Unsigned `ContractDeployWithPurposeAndMetadata` (purpose `token`) for the reference template. */
+/**
+ * Unsigned `ContractDeployWithPurposeAndMetadata` (purpose `token`) for the reference template, with the
+ * admin fixed to the sender inside the deploy ({@link boingTokenDeployBytecodeHex}).
+ */
 export function buildBoingTokenDeployTransaction(input: BuildBoingTokenDeployInput): TransactionInput {
   validateBoingTokenMetadata(input.name, input.symbol);
   const sender = hexToAccountId(validateHex32(input.senderHex));
+  const bytecode = hexToBytes(
+    boingTokenDeployBytecodeHex({
+      version: input.version ?? BOING_TOKEN_DEFAULT_VERSION,
+      initialSupply: input.initialSupply ?? 0n,
+      mintToHex: input.mintToHex ?? input.senderHex,
+    }),
+  );
   return {
     nonce: input.nonce,
     sender,
     payload: {
       kind: 'contractDeployWithPurposeAndMetadata',
-      bytecode: hexToBytes(boingTokenBytecodeHex(input.version ?? BOING_TOKEN_DEFAULT_VERSION)),
+      bytecode,
       purposeCategory: BOING_TOKEN_PURPOSE,
       descriptionHash: null,
       assetName: input.name ?? null,
@@ -293,7 +462,10 @@ async function resolveNonce(client: BoingClient | null, senderHex: string, nonce
 export interface DeployBoingTokenInput extends BoingTokenSendOptions {
   name?: string | null;
   symbol?: string | null;
-  /** If > 0, a `mint_first` follows the deploy (nonce + 1). */
+  /**
+   * If > 0, minted inside the deploy transaction (v2/v4/v5), so there is no window in which another
+   * account could call the token first. Retired v1/v3 (`allowRetired`) still send a `mint_first` at nonce + 1.
+   */
   initialSupply?: bigint;
   /** Mint recipient (default: deployer). */
   mintToHex?: string;
@@ -311,10 +483,11 @@ export interface DeployBoingTokenResult {
   /** Nonce-derived token address. */
   tokenHex: string;
   deployTx: BoingTokenSignedTx;
+  /** Always `null` for v2/v4/v5 (the supply is minted inside `deployTx`); retired v1/v3 only. */
   mintTx: BoingTokenSignedTx | null;
 }
 
-/** `boing token deploy`: deploy the reference template, optionally minting the fixed supply. */
+/** `boing token deploy`: deploy the reference template (admin = deployer), optionally minting the fixed supply in the same transaction. */
 export async function deployBoingToken(
   client: BoingClient | null,
   secretKey32: Ed25519SecretKey32,
@@ -328,15 +501,26 @@ export async function deployBoingToken(
   const nonce = await resolveNonce(client, deployerHex, input.nonce);
   const tokenHex = predictNonceDerivedContractAddress(deployerHex, nonce);
   const dryRun = !!input.dryRun;
+  const version = input.version ?? BOING_TOKEN_DEFAULT_VERSION;
+  const supply = input.initialSupply ?? 0n;
+  checkU128(supply, 'initialSupply');
+  const mintAtDeploy = version === 2 || version === 4 || version === 5;
   const deployTx = await signAndMaybeSubmit(
     client,
-    buildBoingTokenDeployTransaction({ nonce, senderHex: deployerHex, name: input.name, symbol: input.symbol, version: input.version }),
+    buildBoingTokenDeployTransaction({
+      nonce,
+      senderHex: deployerHex,
+      name: input.name,
+      symbol: input.symbol,
+      version,
+      initialSupply: mintAtDeploy ? supply : 0n,
+      mintToHex: input.mintToHex ?? deployerHex,
+    }),
     secretKey32,
     dryRun,
   );
   let mintTx: BoingTokenSignedTx | null = null;
-  const supply = input.initialSupply ?? 0n;
-  if (supply > 0n) {
+  if (!mintAtDeploy && supply > 0n) {
     mintTx = await signAndMaybeSubmit(
       client,
       buildBoingTokenMintTransaction({
@@ -353,7 +537,7 @@ export async function deployBoingToken(
   return { deployerHex, tokenHex, deployTx, mintTx };
 }
 
-/** `boing token mint`: one-time `mint_first` (admin only). `toHex` defaults to the signer. */
+/** `boing token mint`: one-time `mint_first` (admin = deployer only). `toHex` defaults to the signer. */
 export async function mintBoingToken(
   client: BoingClient | null,
   secretKey32: Ed25519SecretKey32,

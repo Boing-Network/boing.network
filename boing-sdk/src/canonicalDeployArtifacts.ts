@@ -13,6 +13,7 @@ import {
   type NativeTokenSecurityFeaturesInput,
 } from './nativeTokenSecurity.js';
 import { buildReferenceFungibleSecuredDeployBytecodeHexFromNativeTokenSecurity } from './referenceFungibleSecuredDeployBytecode.js';
+import { boingTokenBytecodeHex, boingTokenDeployBytecodeHex, type BoingTokenVersion } from './boingToken.js';
 
 /** Logical id for the fungible template line item (docs + telemetry). */
 export const REFERENCE_FUNGIBLE_TEMPLATE_ARTIFACT_ID = 'boing.reference_fungible.v0' as const;
@@ -217,10 +218,26 @@ export type BuildReferenceFungibleDeployMetaTxInput = {
    * (Blake3 over canonical JSON — see {@link descriptionHashHexFromNativeTokenSecurity}).
    */
   nativeTokenSecurity?: NativeTokenSecurityFeaturesInput;
-  /** Override pinned template (advanced); default uses {@link resolveReferenceFungibleTemplateBytecodeHex}. */
+  /** Override pinned template (advanced, deployed as given); default uses {@link resolveReferenceFungibleTemplateBytecodeHex}. */
   bytecodeHexOverride?: string;
   extraEnvKeys?: readonly string[];
+  /**
+   * Fixed supply minted to `mintToHex` inside the deploy (reference v2/v4/v5 only). Without it the
+   * deployer is still made admin inside the deploy and mints later with `mint_first`.
+   */
+  initialSupply?: bigint;
+  /** Recipient of `initialSupply` (required with it; usually the deployer's account). */
+  mintToHex?: string;
 };
+
+/** Reference fungible version whose runtime is exactly `hex`, if it is v2, v4 or v5. */
+function referenceFungibleVersionOfRuntime(hex: string): BoingTokenVersion | null {
+  const h = ensure0xHex(hex).toLowerCase();
+  for (const v of [4, 5, 2] as const) {
+    if (boingTokenBytecodeHex(v) === h) return v;
+  }
+  return null;
+}
 
 /**
  * **One call** for wizard-style **Deploy token** on Boing: resolve pinned fungible bytecode + build **`contract_deploy_meta`**.
@@ -229,9 +246,22 @@ export type BuildReferenceFungibleDeployMetaTxInput = {
 export function buildReferenceFungibleDeployMetaTx(
   input: BuildReferenceFungibleDeployMetaTxInput,
 ): ContractDeployMetaTxObject {
-  const bytecodeHex = input.bytecodeHexOverride?.trim()
+  let bytecodeHex = input.bytecodeHexOverride?.trim()
     ? ensure0xHex(input.bytecodeHexOverride)
     : resolveReferenceFungibleTemplateBytecodeHex({ extraEnvKeys: input.extraEnvKeys });
+  // A bare v2/v4/v5 runtime would make whoever calls the new token first its admin (v2/v4), or leave it
+  // with no admin (v5). Wrap it in the init that makes the deployer admin inside the deploy (audit
+  // 2026-12-13, M1). Other bytecode (custom overrides, env pins of other templates) is deployed as given.
+  const version = input.bytecodeHexOverride?.trim() ? null : referenceFungibleVersionOfRuntime(bytecodeHex);
+  if (version != null) {
+    bytecodeHex = boingTokenDeployBytecodeHex({
+      version,
+      initialSupply: input.initialSupply ?? 0n,
+      mintToHex: input.mintToHex ?? null,
+    });
+  } else if ((input.initialSupply ?? 0n) > 0n) {
+    throw new Error('initialSupply needs the pinned reference fungible template (no bytecodeHexOverride)');
+  }
   const explicitDh = input.descriptionHashHex?.trim();
   const securityDh =
     !explicitDh && input.nativeTokenSecurity

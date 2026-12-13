@@ -36,6 +36,8 @@ Every per-account slot is `BLAKE3(pad32(tag) ‖ account …)`, with one tag per
 | Interface registry v2 | v1 (new CREATE2 address) | `interface_registry_v2_claimer_storage_key`, `interface_registry_v2_field_storage_key` | `BOING_IFACE_CLAIMER_V2`, `BOING_IFACE_FIELD_V2` (+ field byte) |
 | Builder attestation registry v2 | v1 (new CREATE2 address) | `builder_attestation_v2_claimer_storage_key` | `BOING_ATT_CLAIMER_V2` |
 
+Fungible v5 also drops the lazy admin of v1–v4 (audit 2026-12-13, M1): the deploy's `0xFD` init sets admin = deployer and can mint the supply in the same transaction (`reference_fungible_deploy_bytecode`, SDK `boingTokenDeployBytecodeHex`). See [BOING-REFERENCE-TOKEN.md](BOING-REFERENCE-TOKEN.md#deploy-init-admin-and-supply-inside-the-deploy-v2-v4-v5).
+
 All of them use the Blake3 opcode `0x20`, so they can be deployed only from the Blake3 activation height (public testnet **260,000**; mainnet not set yet). Deploy QA rejects them before that height.
 
 ## Rollout

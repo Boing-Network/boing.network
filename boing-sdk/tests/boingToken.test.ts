@@ -16,6 +16,8 @@ import {
   getBoingTokenAllowance,
   boingTokenAllowanceStorageKeyV3Hex,
   BOING_TOKEN_DEFAULT_VERSION,
+  BOING_TOKEN_DEPLOY_INIT_PREFIX_LEN,
+  boingTokenDeployBytecodeHex,
 } from '../src/boingToken.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX } from '../src/defaultReferenceFungibleTemplateV2BytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from '../src/defaultNativeDexV2BytecodeHex.js';
@@ -183,5 +185,60 @@ describe('self-transfer guard (v1 balance-doubling bug)', () => {
     expect(isReferenceSelfTransferCalldata(V.bob, cd)).toBe(false);
     expect(isReferenceSelfTransferCalldata(V.deployer, `0x${Buffer.from(cd).toString('hex')}`)).toBe(true);
     expect(isReferenceSelfTransferCalldata(V.deployer, encodeReferenceMintFirstCalldata(V.deployer, 5n))).toBe(false);
+  });
+});
+/** Admin-at-deploy init vectors from the Rust template (`reference_fungible_deploy_bytecode`). */
+const H = JSON.parse(readFileSync(new URL('./fixtures/hashed-storage-key-vectors.json', import.meta.url), 'utf8'));
+
+describe('token deploy fixes the admin inside the deploy (audit 2026-12-13, M1)', () => {
+  const D = H.fungibleDeploy;
+  const amount = BigInt(D.amount);
+
+  it('deploy payload matches Rust for v2, v4 and v5', () => {
+    expect(boingTokenDeployBytecodeHex({ version: 2, initialSupply: amount, mintToHex: H.ownerHex })).toBe(D.v2DeployBytecodeHex);
+    expect(boingTokenDeployBytecodeHex({ version: 4, initialSupply: amount, mintToHex: H.ownerHex })).toBe(D.v4DeployBytecodeHex);
+    expect(boingTokenDeployBytecodeHex({ version: 5, initialSupply: amount, mintToHex: H.ownerHex })).toBe(D.v5DeployBytecodeHex);
+    expect(boingTokenDeployBytecodeHex({ version: 5 })).toBe(D.v5AdminOnlyDeployBytecodeHex);
+    // Without a supply the recipient is ignored (admin only), like the CLI.
+    expect(boingTokenDeployBytecodeHex({ version: 5, mintToHex: H.ownerHex })).toBe(D.v5AdminOnlyDeployBytecodeHex);
+  });
+
+  it('layout: 0xFD, PUSH32 to, PUSH32 amount, value-independent tail; the runtime is embedded', () => {
+    const a = boingTokenDeployBytecodeHex({ version: 5, initialSupply: 1n, mintToHex: H.ownerHex });
+    const b = boingTokenDeployBytecodeHex({ version: 5, initialSupply: (1n << 128n) - 1n, mintToHex: H.spenderHex });
+    expect(a.slice(0, 6)).toBe('0xfd7f');
+    const tail = (h: string) => h.slice(4 + 2 * BOING_TOKEN_DEPLOY_INIT_PREFIX_LEN);
+    expect(tail(a)).toBe(tail(b));
+    // Every 32-byte runtime chunk is pushed in order.
+    expect(a.includes(boingTokenBytecodeHex(5).slice(2, 66))).toBe(true);
+  });
+
+  it('refuses a supply without a recipient, to the zero account, or above u128', () => {
+    expect(() => boingTokenDeployBytecodeHex({ version: 5, initialSupply: 1n })).toThrow(/mintToHex/);
+    expect(() => boingTokenDeployBytecodeHex({ version: 4, initialSupply: 1n, mintToHex: `0x${'00'.repeat(32)}` })).toThrow(/zero/);
+    expect(() => boingTokenDeployBytecodeHex({ version: 4, initialSupply: 1n << 128n, mintToHex: H.ownerHex })).toThrow(/u128/);
+  });
+
+  it('deployBoingToken sends one transaction that mints the supply; no separate mint_first', async () => {
+    const submitTransaction = vi.fn(async () => ({}));
+    const getAccount = vi.fn(async () => ({ nonce: 0, balance: '0', stake: '0' }));
+    const client = { submitTransaction, getAccount } as unknown as BoingClient;
+    const r = await deployBoingToken(client, SEED, { symbol: 'ONE', initialSupply: 500n, version: 5 });
+    expect(r.mintTx).toBeNull();
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    const tx = buildBoingTokenDeployTransaction({ nonce: 0n, senderHex: r.deployerHex, symbol: 'ONE', version: 5, initialSupply: 500n });
+    if (tx.payload.kind !== 'contractDeployWithPurposeAndMetadata') throw new Error('kind');
+    expect(Buffer.from(tx.payload.bytecode).toString('hex')).toBe(
+      boingTokenDeployBytecodeHex({ version: 5, initialSupply: 500n, mintToHex: r.deployerHex }).slice(2),
+    );
+    expect(r.deployTx.signedHex).toBe(
+      (await deployBoingToken(null, SEED, { nonce: 0n, symbol: 'ONE', initialSupply: 500n, version: 5, dryRun: true })).deployTx.signedHex,
+    );
+  });
+
+  it('default v4 deploy without supply still carries the admin init', () => {
+    const tx = buildBoingTokenDeployTransaction({ nonce: 0n, senderHex: V.deployer, symbol: 'X' });
+    if (tx.payload.kind !== 'contractDeployWithPurposeAndMetadata') throw new Error('kind');
+    expect(tx.payload.bytecode[0]).toBe(0xfd);
   });
 });

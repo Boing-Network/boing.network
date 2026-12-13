@@ -82,6 +82,16 @@ impl TokenVersion {
         Ok(())
     }
 
+    /// Deploy payload: for v2, v4 and v5 the runtime wrapped in the `0xFD` init that sets
+    /// admin = deployer inside the deploy and, with `amount > 0`, mints the fixed supply to `mint_to`
+    /// in the same transaction (audit 2026-12-13, M1: a separate `mint_first` could be front-run by
+    /// anyone who calls the predictable token address first). Retired v1/v3 (never deployable, kept
+    /// for forensics) return the raw runtime.
+    pub fn deploy_bytecode(self, mint_to: &AccountId, amount: u128) -> Vec<u8> {
+        boing_execution::reference_fungible_deploy_bytecode(self.0, mint_to, amount)
+            .unwrap_or_else(|| self.bytecode())
+    }
+
     pub fn allowance_key(self, owner: &AccountId, spender: &AccountId) -> [u8; 32] {
         match self.0 {
             3 => ref_fungible_allowance_key_v3(owner, spender),
@@ -204,7 +214,8 @@ pub fn build_deploy_tx(
     build_deploy_tx_versioned(key, nonce, name, symbol, TokenVersion::DEFAULT)
 }
 
-/// Deploy tx for the chosen template version.
+/// Deploy tx for the chosen template version with no supply yet: the deploy init makes the
+/// deployer admin, and only the deployer can `mint_first` later.
 pub fn build_deploy_tx_versioned(
     key: &SigningKey,
     nonce: u64,
@@ -212,11 +223,24 @@ pub fn build_deploy_tx_versioned(
     symbol: Option<String>,
     version: TokenVersion,
 ) -> SignedTransaction {
+    build_deploy_tx_with_supply(key, nonce, name, symbol, version, None)
+}
+
+/// Deploy tx that also mints `(to, amount)` inside the deploy (admin = deployer, mint-once spent).
+pub fn build_deploy_tx_with_supply(
+    key: &SigningKey,
+    nonce: u64,
+    name: Option<String>,
+    symbol: Option<String>,
+    version: TokenVersion,
+    mint: Option<(AccountId, u128)>,
+) -> SignedTransaction {
+    let (to, amount) = mint.unwrap_or((AccountId([0; 32]), 0));
     let tx = with_access_list(Transaction {
         nonce,
         sender: account_of(key),
         payload: TransactionPayload::ContractDeployWithPurposeAndMetadata {
-            bytecode: version.bytecode(),
+            bytecode: version.deploy_bytecode(&to, amount),
             purpose_category: TOKEN_PURPOSE.to_string(),
             description_hash: None,
             asset_name: name,
@@ -404,28 +428,33 @@ pub async fn deploy(
     );
     println!("  deployer {}", hex_account(&me));
     println!("  token    {}", hex_account(&token));
+    let mint = match initial_supply.filter(|s| *s > 0) {
+        Some(supply) => {
+            let to = match mint_to {
+                Some(s) => parse_account(&s)?,
+                None => me,
+            };
+            println!(
+                "  supply   {supply} to {} (minted inside the deploy)",
+                hex_account(&to)
+            );
+            Some((to, supply))
+        }
+        None => None,
+    };
     submit(
         rpc_url,
-        &build_deploy_tx_versioned(&key, n, name, symbol, version),
+        &build_deploy_tx_with_supply(&key, n, name, symbol, version, mint),
         dry_run,
     )
     .await?;
-    if let Some(supply) = initial_supply.filter(|s| *s > 0) {
-        let to = match mint_to {
-            Some(s) => parse_account(&s)?,
-            None => me,
-        };
-        println!("Minting fixed supply {supply} to {}", hex_account(&to));
-        submit(
-            rpc_url,
-            &build_mint_tx(&key, n + 1, token, to, supply),
-            dry_run,
-        )
-        .await?;
+    if mint.is_some() {
+        println!("Note: the whole fixed supply exists from the deploy on; no further mint_first is possible.");
+    } else {
+        println!(
+            "Note: you are the admin from the deploy on. Mint the fixed supply once with `boing token mint`."
+        );
     }
-    println!(
-        "Note: the template allows exactly one mint_first (fixed supply), admin = first caller."
-    );
     Ok(())
 }
 
@@ -567,11 +596,65 @@ pub fn print_bytecode(version: TokenVersion) {
     println!("0x{}", hex::encode(version.bytecode()));
 }
 
+/// Test helper: apply a token deploy like the VM does. A `0xFD` payload runs its init as the
+/// deployer against the new address (Blake3 active) and installs the returned runtime.
+#[cfg(test)]
+pub(crate) fn install_deploy(
+    state: &mut boing_state::StateStore,
+    stx: &SignedTransaction,
+) -> Result<AccountId, String> {
+    use boing_execution::{Interpreter, VmExecutionContext};
+    let id = nonce_derived_contract_address(&stx.tx.sender, stx.tx.nonce);
+    let bytecode = match &stx.tx.payload {
+        TransactionPayload::ContractDeployWithPurpose { bytecode, .. }
+        | TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } => {
+            bytecode.clone()
+        }
+        p => return Err(format!("not a deploy: {p:?}")),
+    };
+    state.insert(boing_primitives::Account {
+        id,
+        state: Default::default(),
+    });
+    if bytecode.first() != Some(&boing_primitives::CONTRACT_DEPLOY_INIT_CODE_MARKER) {
+        state.set_contract_code(id, bytecode);
+        return Ok(id);
+    }
+    let cp = state.checkpoint();
+    let mut it = Interpreter::new(bytecode[1..].to_vec(), 5_000_000);
+    let ctx = VmExecutionContext {
+        block_height: 260_000,
+        block_timestamp: 1,
+        native_value: true,
+        vm_hardening: true,
+        blake3_opcode: true,
+        jump_strict: true,
+        qa_canonical: false,
+    };
+    match it.run_with_qa(
+        stx.tx.sender,
+        id,
+        &[],
+        state,
+        &boing_qa::RuleRegistry::new(),
+        ctx,
+    ) {
+        Ok(_) => {
+            let rt = it.return_data.ok_or("init returned no runtime")?;
+            state.set_contract_code(id, rt);
+            Ok(id)
+        }
+        Err(e) => {
+            state.revert(cp);
+            Err(format!("{e:?}"))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use boing_execution::Interpreter;
-    use boing_primitives::Account;
     use boing_state::StateStore;
 
     /// Dry runs must never touch the network: point at a live listener and assert nothing connects.
@@ -652,7 +735,15 @@ mod tests {
                 create2_salt,
                 ..
             } => {
-                assert_eq!(bytecode, &reference_fungible_template_v4_bytecode());
+                // v4 runtime behind the admin-setting deploy init (no supply).
+                assert_eq!(
+                    bytecode,
+                    &TokenVersion(4).deploy_bytecode(&AccountId([0; 32]), 0)
+                );
+                assert_eq!(
+                    bytecode[0],
+                    boing_primitives::CONTRACT_DEPLOY_INIT_CODE_MARKER
+                );
                 assert_eq!(purpose_category, "token");
                 assert_eq!(asset_symbol.as_deref(), Some("BTST"));
                 assert!(create2_salt.is_none());
@@ -687,17 +778,8 @@ mod tests {
         let me = account_of(&k);
         let mut st = StateStore::new();
         let stx = build_deploy_tx_versioned(&k, 0, None, Some("V2".into()), TokenVersion(2));
-        let token = nonce_derived_contract_address(&me, 0);
-        st.insert(Account {
-            id: token,
-            state: Default::default(),
-        });
-        let TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } =
-            &stx.tx.payload
-        else {
-            panic!("deploy");
-        };
-        st.set_contract_code(token, bytecode.clone());
+        let token = install_deploy(&mut st, &stx).unwrap();
+        assert_eq!(token, nonce_derived_contract_address(&me, 0));
         run(&mut st, &build_mint_tx(&k, 1, token, me, 500));
         run(&mut st, &build_approve_tx(&k, 2, token, sp, 70));
         let allw = |s: &StateStore| {
@@ -730,17 +812,8 @@ mod tests {
         let me = account_of(&k);
         let mut st = StateStore::new();
         let stx = build_deploy_tx(&k, 0, None, Some("V4".into()));
-        let token = nonce_derived_contract_address(&me, 0);
-        st.insert(Account {
-            id: token,
-            state: Default::default(),
-        });
-        let TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } =
-            &stx.tx.payload
-        else {
-            panic!("deploy");
-        };
-        st.set_contract_code(token, bytecode.clone());
+        let token = install_deploy(&mut st, &stx).unwrap();
+        assert_eq!(token, nonce_derived_contract_address(&me, 0));
         run(&mut st, &build_mint_tx(&k, 1, token, me, 100));
         run(&mut st, &build_transfer_tx(&k, 2, token, bob, 40));
         assert_eq!(bal(&st, &token, &me), 60);
@@ -804,18 +877,10 @@ mod tests {
         let token = nonce_derived_contract_address(&me, 0);
 
         let mut state = StateStore::new();
-        state.insert(Account {
-            id: token,
-            state: Default::default(),
-        });
         // v2 semantics on purpose: rejected calls are silent no-ops (v4 faults; see v4 test).
         let deploy =
             build_deploy_tx_versioned(&deployer, 0, None, Some("TKN".into()), TokenVersion(2));
-        if let TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } =
-            &deploy.tx.payload
-        {
-            state.set_contract_code(token, bytecode.clone());
-        }
+        assert_eq!(install_deploy(&mut state, &deploy).unwrap(), token);
 
         run(
             &mut state,
@@ -896,5 +961,123 @@ mod tests {
             "v5".parse::<TokenVersion>().unwrap().bytecode(),
             reference_fungible_template_v5_bytecode()
         );
+    }
+
+    /// Audit 2026-12-13 (M1): `token deploy --initial-supply` used to send the deploy and a separate
+    /// `mint_first`, and v2/v4/v5 made the first caller admin, so anyone who called the predictable
+    /// token address between the two took the supply. The deploy now sets the admin and mints in one
+    /// transaction, for every deployable version.
+    #[test]
+    fn audit_deploy_with_supply_mints_inside_the_deploy() {
+        let k = key(5);
+        let me = account_of(&k);
+        let (bob, carol) = (key(6), AccountId([0xca; 32]));
+        for v in [2u8, 4, 5] {
+            let mut st = StateStore::new();
+            let stx = build_deploy_tx_with_supply(
+                &k,
+                0,
+                None,
+                Some("SUP".into()),
+                TokenVersion(v),
+                Some((carol, 9_000)),
+            );
+            let TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } =
+                &stx.tx.payload
+            else {
+                panic!("deploy");
+            };
+            assert_eq!(
+                bytecode,
+                &boing_execution::reference_fungible_deploy_bytecode(v, &carol, 9_000).unwrap()
+            );
+            let token = install_deploy(&mut st, &stx).unwrap();
+            let code = st.get_contract_code(&token).unwrap().clone();
+            assert_eq!(code, TokenVersion(v).bytecode(), "v{v}: runtime installed");
+            let key_of = |h: &AccountId| balance_storage_key_for_code(&code, h);
+            let bal_of = |st: &StateStore, h: &AccountId| {
+                decode_balance_word(&hex::encode(st.get_contract_storage(&token, &key_of(h))))
+                    .unwrap()
+            };
+            assert_eq!(bal_of(&st, &carol), 9_000, "v{v}");
+            assert_eq!(
+                st.get_contract_storage(&token, &boing_execution::ref_fungible_admin_key()),
+                me.0,
+                "v{v}: admin = deployer"
+            );
+            // A would-be front-runner can neither take the admin nor mint.
+            let _ = try_run_b3(&mut st, &build_approve_tx(&bob, 0, token, carol, 0));
+            let _ = try_run_b3(&mut st, &build_mint_tx(&bob, 1, token, account_of(&bob), 1));
+            assert_eq!(bal_of(&st, &account_of(&bob)), 0, "v{v}");
+            assert_eq!(
+                st.get_contract_storage(&token, &boing_execution::ref_fungible_admin_key()),
+                me.0,
+                "v{v}"
+            );
+        }
+    }
+
+    /// Without a supply the deploy still fixes the admin: a front-running call after it does not
+    /// take the mint, and the deployer mints later.
+    #[test]
+    fn audit_deploy_without_supply_fixes_the_admin() {
+        let k = key(8);
+        let me = account_of(&k);
+        let bob = key(9);
+        for v in [2u8, 4, 5] {
+            let mut st = StateStore::new();
+            let token = install_deploy(
+                &mut st,
+                &build_deploy_tx_versioned(&k, 0, None, None, TokenVersion(v)),
+            )
+            .unwrap();
+            let _ = try_run_b3(&mut st, &build_approve_tx(&bob, 0, token, me, 0));
+            let _ = try_run_b3(
+                &mut st,
+                &build_mint_tx(&bob, 1, token, account_of(&bob), 50),
+            );
+            assert_eq!(
+                st.get_contract_storage(&token, &boing_execution::ref_fungible_admin_key()),
+                me.0,
+                "v{v}"
+            );
+            try_run_b3(&mut st, &build_mint_tx(&k, 1, token, me, 50)).unwrap();
+            let code = st.get_contract_code(&token).unwrap().clone();
+            let w = st.get_contract_storage(&token, &balance_storage_key_for_code(&code, &me));
+            assert_eq!(decode_balance_word(&hex::encode(w)).unwrap(), 50, "v{v}");
+        }
+    }
+
+    /// Strict call with the Blake3 opcode active (v5 needs it).
+    fn try_run_b3(state: &mut StateStore, stx: &SignedTransaction) -> Result<(), String> {
+        use boing_execution::VmExecutionContext;
+        let TransactionPayload::ContractCall { contract, calldata } = &stx.tx.payload else {
+            panic!("expected call");
+        };
+        let cp = state.checkpoint();
+        let code = state.get_contract_code(contract).expect("code").clone();
+        let mut it = Interpreter::new(code, 5_000_000);
+        let ctx = VmExecutionContext {
+            block_height: 260_000,
+            block_timestamp: 1,
+            native_value: true,
+            vm_hardening: true,
+            blake3_opcode: true,
+            jump_strict: true,
+            qa_canonical: false,
+        };
+        it.run_with_qa(
+            stx.tx.sender,
+            *contract,
+            calldata,
+            state,
+            &boing_qa::RuleRegistry::new(),
+            ctx,
+        )
+        .map(|_| ())
+        .map_err(|e| {
+            state.revert(cp);
+            format!("{e:?}")
+        })
     }
 }

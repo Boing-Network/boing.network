@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Token deploys set the admin inside the deploy (audit 2026-12-13, M1).** v2/v4 tokens made the first caller admin, so `deployBoingToken` (deploy, then `mint_first` at nonce + 1) could be front-run by anyone calling the predictable token address first, who then minted the supply. `deployBoingToken`, `buildBoingTokenDeployTransaction` and `buildReferenceFungibleDeployMetaTx` now wrap v2/v4/v5 in a `0xFD` init that makes the deployer admin and, with `initialSupply`, mints it in the same transaction; `mintTx` is `null`. New: `boingTokenDeployBytecodeHex`, `BOING_TOKEN_DEPLOY_INIT_PREFIX_LEN`. Byte-identical to `boing token deploy` and Rust `reference_fungible_deploy_bytecode`.
+- **Fungible v5 bytecode changed: no lazy admin.** The v5 runtime no longer makes the first caller admin; only the deploy init sets it. v5 was not deployable yet (Blake3 activates at 260,000), so no live token is affected.
 - **Token template v3 is retired for new deploys** — `assertBoingTokenDeployable(3)` throws. v3 keeps XOR balance keys, so the allowance forgery (GHSA-rc7f-6m44-f4j9) works on it once Blake3 is live; deploy v5 instead.
 
 - **Native vesting builder** — `buildVestingCreateTransaction`, `vestingEscrowAccountHex()` and `VESTING_ESCROW_DOMAIN` (default access list: sender + escrow).

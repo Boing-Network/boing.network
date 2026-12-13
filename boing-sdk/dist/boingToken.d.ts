@@ -5,9 +5,15 @@
  * vectors): Boing VM template bytecode, bincode `SignedTransaction`, Ed25519, nonce-derived token
  * address, access list = Rust `Transaction::suggested_parallel_access_list()`.
  *
- * See `docs/BOING-REFERENCE-TOKEN.md`. The template allows exactly one `mint_first` (fixed supply);
- * the first caller becomes admin. New deploys use template **v4** (v2 layout; every rejected call fails
- * the transaction instead of reporting success with nothing moved).
+ * See `docs/BOING-REFERENCE-TOKEN.md`. The template allows exactly one `mint_first` (fixed supply).
+ * New deploys use template **v4** (v2 layout; every rejected call fails the transaction instead of
+ * reporting success with nothing moved), or **v5** once Blake3 is active.
+ *
+ * Deploys of v2, v4 and v5 wrap the runtime in a `0xFD` init that makes the **deployer the admin inside
+ * the deploy transaction** and, with an initial supply, mints it in that same transaction (audit
+ * 2026-12-13, M1). v2/v4 runtimes make the first caller admin, and v5 has no admin without the init,
+ * so a deploy followed by a separate `mint_first` could be front-run by anyone calling the
+ * predictable token address first.
  */
 import type { BoingClient } from './client.js';
 import type { TransactionInput } from './bincode.js';
@@ -56,6 +62,24 @@ export declare function boingTokenBalanceStorageKeyHex(holderHex: string): strin
 export declare function boingTokenBalanceStorageKeyForVersionHex(holderHex: string, version?: BoingTokenVersion): string;
 /** Decode a 32-byte big-endian storage word to a balance (throws if it exceeds u128). */
 export declare function decodeBoingTokenBalanceWord(wordHex: string): bigint;
+/** `PUSH32 mint_to ‖ PUSH32 amount`: bytes of the init before its fixed tail (`REF_FUNGIBLE_DEPLOY_INIT_PREFIX_LEN`). */
+export declare const BOING_TOKEN_DEPLOY_INIT_PREFIX_LEN = 66;
+export interface BoingTokenDeployBytecodeInput {
+    version?: BoingTokenVersion;
+    /** Initial supply minted inside the deploy (default 0: admin only, mint later with `mint_first`). */
+    initialSupply?: bigint;
+    /** Recipient of the initial supply (required when `initialSupply > 0`). */
+    mintToHex?: string | null;
+}
+/**
+ * Deploy payload, byte-identical to Rust `reference_fungible_deploy_bytecode` (CLI `boing token deploy`).
+ *
+ * v2, v4 and v5: `0xFD ‖ PUSH32 mint_to ‖ PUSH32 amount ‖ tail`. The init (CALLER = deployer) stores
+ * admin = deployer, and with `amount > 0` credits `balance[mint_to]` and marks `mint_first` as used;
+ * then it returns the unchanged runtime ({@link boingTokenBytecodeHex}). Nobody else can become admin or
+ * mint, whatever they send after the deploy. Retired v1/v3 return the raw runtime (forensics only).
+ */
+export declare function boingTokenDeployBytecodeHex(input?: BoingTokenDeployBytecodeInput): `0x${string}`;
 /** Same checks as CLI `validate_metadata`. */
 export declare function validateBoingTokenMetadata(name?: string | null, symbol?: string | null): void;
 export interface BuildBoingTokenDeployInput {
@@ -64,8 +88,15 @@ export interface BuildBoingTokenDeployInput {
     name?: string | null;
     symbol?: string | null;
     version?: BoingTokenVersion;
+    /** Minted inside the deploy (v2/v4/v5). Default 0: admin = deployer only. */
+    initialSupply?: bigint;
+    /** Supply recipient (default: sender). */
+    mintToHex?: string;
 }
-/** Unsigned `ContractDeployWithPurposeAndMetadata` (purpose `token`) for the reference template. */
+/**
+ * Unsigned `ContractDeployWithPurposeAndMetadata` (purpose `token`) for the reference template, with the
+ * admin fixed to the sender inside the deploy ({@link boingTokenDeployBytecodeHex}).
+ */
 export declare function buildBoingTokenDeployTransaction(input: BuildBoingTokenDeployInput): TransactionInput;
 export interface BuildBoingTokenCallInput {
     nonce: bigint;
@@ -95,7 +126,10 @@ export interface BoingTokenSendOptions {
 export interface DeployBoingTokenInput extends BoingTokenSendOptions {
     name?: string | null;
     symbol?: string | null;
-    /** If > 0, a `mint_first` follows the deploy (nonce + 1). */
+    /**
+     * If > 0, minted inside the deploy transaction (v2/v4/v5), so there is no window in which another
+     * account could call the token first. Retired v1/v3 (`allowRetired`) still send a `mint_first` at nonce + 1.
+     */
     initialSupply?: bigint;
     /** Mint recipient (default: deployer). */
     mintToHex?: string;
@@ -112,11 +146,12 @@ export interface DeployBoingTokenResult {
     /** Nonce-derived token address. */
     tokenHex: string;
     deployTx: BoingTokenSignedTx;
+    /** Always `null` for v2/v4/v5 (the supply is minted inside `deployTx`); retired v1/v3 only. */
     mintTx: BoingTokenSignedTx | null;
 }
-/** `boing token deploy`: deploy the reference template, optionally minting the fixed supply. */
+/** `boing token deploy`: deploy the reference template (admin = deployer), optionally minting the fixed supply in the same transaction. */
 export declare function deployBoingToken(client: BoingClient | null, secretKey32: Ed25519SecretKey32, input?: DeployBoingTokenInput): Promise<DeployBoingTokenResult>;
-/** `boing token mint`: one-time `mint_first` (admin only). `toHex` defaults to the signer. */
+/** `boing token mint`: one-time `mint_first` (admin = deployer only). `toHex` defaults to the signer. */
 export declare function mintBoingToken(client: BoingClient | null, secretKey32: Ed25519SecretKey32, input: {
     tokenHex: string;
     toHex?: string;

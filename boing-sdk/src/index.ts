@@ -234,6 +234,8 @@ export {
   BOING_TOKEN_MAX_SYMBOL_BYTES,
   REFERENCE_FUNGIBLE_BALANCE_XOR,
   boingTokenBytecodeHex,
+  boingTokenDeployBytecodeHex,
+  BOING_TOKEN_DEPLOY_INIT_PREFIX_LEN,
   boingTokenBalanceStorageKeyHex,
   decodeBoingTokenBalanceWord,
   validateBoingTokenMetadata,
@@ -257,6 +259,7 @@ export {
   getBoingTokenAllowance,
 } from './boingToken.js';
 export type {
+  BoingTokenDeployBytecodeInput,
   BuildBoingTokenDeployInput,
   BuildBoingTokenCallInput,
   BoingTokenSignedTx,
