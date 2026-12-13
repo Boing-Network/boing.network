@@ -2784,6 +2784,15 @@ impl BoingNode {
         if let Some(pool) = &spec.qa_pool_config_json {
             state.qa_policy_mut().pool_config_json = Some(pool.clone());
         }
+        for v in &spec.vesting {
+            boing_execution::insert_genesis_vesting_schedule(
+                &mut state,
+                v.creator,
+                v.beneficiary,
+                v.amount,
+                v.terms,
+            );
+        }
         self.state = state;
         if let Some(p) = &self.persistence {
             if changed {

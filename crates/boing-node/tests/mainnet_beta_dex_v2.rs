@@ -44,6 +44,9 @@ fn finalized(validator: AccountId, treasury: AccountId) -> mainnet_genesis::Main
         };
         a["account"] = serde_json::Value::String(hex::encode(id.0));
     }
+    for b in v["bounty_awards"].as_array_mut().unwrap() {
+        b["recipient"] = serde_json::Value::String(hex::encode([0xB0u8; 32]));
+    }
     mainnet_genesis::parse_mainnet_genesis(&v.to_string()).unwrap()
 }
 

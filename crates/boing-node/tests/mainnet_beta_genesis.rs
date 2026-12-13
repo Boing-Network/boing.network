@@ -16,6 +16,14 @@ use boing_primitives::{
 use ed25519_dalek::SigningKey;
 
 const MAINNET: u64 = network_preset::BOING_MAINNET_CHAIN_ID;
+/// Bug bounty reporter key in the test genesis.
+fn reporter_key() -> SigningKey {
+    SigningKey::from_bytes(&[0x33; 32])
+}
+
+fn reporter() -> AccountId {
+    AccountId(reporter_key().verifying_key().to_bytes())
+}
 
 /// Committed genesis file with the ceremony placeholders filled: validator = `validator_key`,
 /// treasury = `treasury_key`, the rest distinct throwaway ids.
@@ -37,6 +45,9 @@ fn finalized(validator: AccountId, treasury: AccountId) -> mainnet_genesis::Main
             AccountId([0x40 + i as u8; 32])
         };
         a["account"] = serde_json::Value::String(hex::encode(id.0));
+    }
+    for b in v["bounty_awards"].as_array_mut().unwrap() {
+        b["recipient"] = serde_json::Value::String(hex::encode(reporter().0));
     }
     mainnet_genesis::parse_mainnet_genesis(&v.to_string()).unwrap()
 }
@@ -93,19 +104,70 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
         node.state.get(&treasury).unwrap().balance,
         190_000_000 * BASE_UNITS_PER_BOING
     );
+    let escrow = boing_primitives::vesting_escrow_account();
     let total: u128 = g
         .allocations
         .iter()
         .map(|a| node.state.get(&a.account).unwrap().balance)
-        .sum();
+        .sum::<u128>()
+        + node.state.get(&reporter()).unwrap().balance
+        + node.state.get(&escrow).unwrap().balance;
     assert_eq!(
         total,
         boing_tokenomics::INITIAL_SUPPLY * BASE_UNITS_PER_BOING
     );
+
     assert!(
         node.state.get(&validator).is_none(),
         "validator holds no genesis allocation"
     );
+
+    // Bug bounty awards are paid at height 0: Medium / Low in full, the High award as schedule #1.
+    assert_eq!(
+        node.state.get(&reporter()).unwrap().balance,
+        103_000 * BASE_UNITS_PER_BOING
+    );
+    let bounty = g
+        .allocations
+        .iter()
+        .find(|a| a.label == mainnet_genesis::BUG_BOUNTY_LABEL)
+        .unwrap();
+    assert_eq!(
+        node.state.get(&bounty.account).unwrap().balance,
+        29_822_000 * BASE_UNITS_PER_BOING
+    );
+    assert_eq!(boing_execution::vesting_schedule_count(&node.state), 1);
+    let s = boing_execution::read_vesting_schedule(&node.state, 1).expect("schedule 1");
+    assert_eq!(s.beneficiary, reporter());
+    assert_eq!(s.creator, bounty.account);
+    assert_eq!(s.amount, 75_000 * BASE_UNITS_PER_BOING);
+    assert_eq!(s.claimed, 0);
+    assert_eq!(s.terms.period_count, 36);
+    assert_eq!(
+        node.state.get(&escrow).unwrap().balance,
+        75_000 * BASE_UNITS_PER_BOING
+    );
+
+    // The reporter can claim the High award's unlocked steps on chain (the first unlocked on the
+    // award date, which is already past).
+    let tx = Transaction {
+        nonce: 0,
+        sender: reporter(),
+        payload: TransactionPayload::VestingClaim { schedule_id: 1 },
+        access_list: AccessList::default(),
+    };
+    let tx = Transaction {
+        access_list: tx.suggested_parallel_access_list(),
+        ..tx
+    };
+    let signed = SignedTransaction::new_for_chain(tx, &reporter_key(), MAINNET);
+    let id = signed.tx.id();
+    node.submit_transaction(signed).expect("claim admitted");
+    node.produce_block_if_ready().expect("block");
+    let r = node.receipts.get(&id).cloned().expect("claim receipt");
+    assert!(r.success, "{r:?}");
+    let s = boing_execution::read_vesting_schedule(&node.state, 1).unwrap();
+    assert!(s.claimed >= 75_000 * BASE_UNITS_PER_BOING / 36, "{s:?}");
 
     // The beta QA registry is committed at genesis.
     let (reg, _) = boing_execution::canonical_qa_policy(&node.state);

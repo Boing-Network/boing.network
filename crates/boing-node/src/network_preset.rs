@@ -114,6 +114,20 @@ pub struct GenesisSpec {
     /// ([`boing_qa::QaPoolGovernanceConfig::canonical_default`], public review). Mainnet beta: review
     /// off, so an Unsure deploy is rejected instead of being approved by any two funded accounts.
     pub qa_pool_config_json: Option<Vec<u8>>,
+    /// Native vesting schedules created at height 0 (mainnet beta: High / Critical bug bounty
+    /// awards owed before launch). Ids are assigned in order from 1; each amount is held by the
+    /// keyless vesting escrow, exactly as if `creator` had sent a `VestingCreate`.
+    pub vesting: Vec<GenesisVestingSchedule>,
+}
+
+/// One vesting schedule written into genesis state (see [`GenesisSpec::vesting`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GenesisVestingSchedule {
+    pub creator: AccountId,
+    pub beneficiary: AccountId,
+    /// Base units.
+    pub amount: u128,
+    pub terms: boing_primitives::VestingTerms,
 }
 
 /// Everything a node needs to follow a known network from genesis.
@@ -363,6 +377,7 @@ pub fn boing_testnet_genesis() -> GenesisSpec {
         ],
         qa_registry_json: None,
         qa_pool_config_json: None,
+        vesting: Vec::new(),
     }
 }
 
