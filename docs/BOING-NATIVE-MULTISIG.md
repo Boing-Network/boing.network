@@ -1,6 +1,6 @@
 # Native multisig
 
-**Status:** implemented, **off on every network** (mainnet beta included) until a release sets an activation height after its own review. Rehearse on a private chain with `BOING_MULTISIG_ACTIVATION_HEIGHT=0`.
+**Status:** implemented. **Public testnet: on from block 260,000** (pinned in the testnet-v0.1.35 preset). Off on every other network, mainnet beta included, until a release sets an activation height after its own review. Rehearse on a private chain with `BOING_MULTISIG_ACTIVATION_HEIGHT=0`.
 
 ## Why
 
