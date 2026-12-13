@@ -1061,6 +1061,8 @@ Simulate a transaction without applying it.
 
 From testnet-v0.1.18 the simulation runs with the rules of the **next** block (height tip + 1), so a value call can be previewed at the block before the native-value activation height (1150). A `ContractCallWithValue` simulation moves the value from the sender to the contract in the snapshot (the sender must hold `value` plus the fee).
 
+The snapshot also pins the node's current consensus validator set, as block production does, so txs whose rules depend on it (`BridgeClaimFromBase`, `ReportLiveness`) simulate the way they will execute.
+
 For **unsigned** calldata-only simulation, use **`boing_simulateContractCall`** above.
 
 ---
