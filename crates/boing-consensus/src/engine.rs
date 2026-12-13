@@ -161,6 +161,20 @@ impl ConsensusEngine {
         None
     }
 
+    /// Whether `who` is an eligible proposer for `round` at **some** pacemaker view (from view 0),
+    /// independent of this node's current view. For blocks that are already committed (catch-up
+    /// sync): the importer does not know the view the block was decided in, and its own view may
+    /// have advanced after a local proposal timeout (audit 2026-12-13).
+    pub fn may_propose_in_some_view(&self, round: u64, who: &AccountId) -> bool {
+        if !self.validators.contains(who) {
+            return false;
+        }
+        let bound = (self.validators.len().max(1) as u64)
+            .saturating_mul(2)
+            .max(8);
+        (0..bound).any(|v| self.may_propose_at(round, v, who))
+    }
+
     /// The single anchor allowed to propose at `round` when the scheduled leader does not.
     pub fn fallback_anchor(&self, round: u64) -> Option<AccountId> {
         self.fallback_anchor_at(round, self.view)

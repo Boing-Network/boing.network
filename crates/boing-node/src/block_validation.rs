@@ -254,6 +254,43 @@ pub fn import_block(
     )
 }
 
+/// Catch-up import of an already-committed block: like [`import_block`], but the proposer may be
+/// the eligible proposer of any pacemaker view, not only of this node's current view. A node whose
+/// view advanced after a local proposal timeout otherwise refused every catch-up block an open
+/// validator proposed at view 0 (and a view-1 block committed by the network was refused by every
+/// node at view 0), and nothing reset the view, so it stayed stuck (audit 2026-12-13).
+pub fn import_block_catchup(
+    block: &Block,
+    our_latest_hash: Hash,
+    our_height: u64,
+    parent_state: &StateStore,
+    consensus: &ConsensusEngine,
+    executor: &BlockExecutor,
+    parent_timestamp: u64,
+) -> Result<(StateStore, Vec<ExecutionReceipt>), BlockValidationError> {
+    if !chains_to(block, our_latest_hash, our_height) {
+        return Err(BlockValidationError::DoesNotChain);
+    }
+    let validator_set = consensus.validators();
+    if validator_set.is_empty() {
+        return Err(BlockValidationError::NoValidators);
+    }
+    let expected_leader =
+        if consensus.may_propose_in_some_view(block.header.height, &block.header.proposer) {
+            block.header.proposer
+        } else {
+            consensus.leader(block.header.height)
+        };
+    validate_and_execute_block(
+        block,
+        parent_state,
+        validator_set,
+        expected_leader,
+        executor,
+        parent_timestamp,
+    )
+}
+
 /// Consensus v2 import: like [`import_block`], but leadership is not checked here. Under v2 the
 /// signed proposal (checked by the consensus engine against the `(height, view)` leader) or the
 /// commit certificate (sync) is the authority, and a re-proposed locked block keeps the proposer of
