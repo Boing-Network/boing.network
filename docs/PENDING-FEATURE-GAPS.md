@@ -40,11 +40,8 @@ Exposure today is low: the pinned set is the block's validator set (testnet: our
 
 ## Base bridge: operator steps
 
-From [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md); all need your keys and accounts:
+From [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md); all need your keys and accounts. Commands: boing.finance `docs/bridge-deploy-runbook.md`.
 
-1. Deploy `BoingBridgeVault` to Base Sepolia (`boing.finance/contracts/bridge`).
-2. Register each validator's secp256k1 attestor address and stake weight on the vault.
-3. Run `scripts/bridge/attest-relayer.mjs` with each validator's Ed25519 + ECDSA keys.
-4. Then pin a testnet bridge height in the preset (like the 260,000 upgrade) instead of setting `BOING_BRIDGE_ACTIVATION_HEIGHT` by hand on each node.
-
-Note that claims need signed stake ≥ ⌈2W/3⌉ of all bonded stake, and testnet's anchor bonds 0, so the attestor set must hold real stake for claims to work.
+1. Deploy `BoingBridgeVault` + bBOING to Base Sepolia and register the attestor (`boing.finance/scripts/bridge/deploy-base-sepolia.sh`).
+2. Run the relayer (`boing.finance/scripts/bridge/attest-relayer.mjs`) next to the validator with the attestor key and the validator's Ed25519 key.
+3. Ship a node release with the claim quorum change (claims need ⌈2n/3⌉ of the consensus validators, so the zero-bond anchor can sign them), then pin a testnet bridge height in the preset (like the 260,000 upgrade) instead of setting `BOING_BRIDGE_ACTIVATION_HEIGHT` by hand on each node.

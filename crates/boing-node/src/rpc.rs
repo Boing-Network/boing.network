@@ -5508,8 +5508,15 @@ async fn dispatch_jsonrpc_request(
                                 .get_block_by_height(h)
                                 .map(|b| b.header.timestamp)
                                 .unwrap_or(0);
+                            let mut snapshot = n.state.snapshot();
+                            // Pin the consensus set like block production does, so txs whose
+                            // rules depend on it (BridgeClaimFromBase, ReportLiveness) simulate
+                            // the way they will execute.
+                            snapshot.set_slash_appeal_resolvers(Some(
+                                n.consensus.validators().to_vec(),
+                            ));
                             (
-                                n.state.snapshot(),
+                                snapshot,
                                 n.admission_vm(),
                                 // The tx would land in the next block: simulate at its height (fee
                                 // denomination and height-gated rules, e.g. native value, match).

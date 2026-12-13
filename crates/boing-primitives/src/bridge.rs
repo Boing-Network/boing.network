@@ -5,8 +5,9 @@
 //! - [`BRIDGE_CLAIM_FROM_BASE_TX_INDEX`] = 42 — claim unlock after Base burn attestation
 //!
 //! Activation: `BOING_BRIDGE_ACTIVATION_HEIGHT` unset / `never` / `off` → never admitted.
-//! Stake quorum: ⌈2W/3⌉ of bonded stake among consensus validators (same integer compare as
-//! Phase 17 slash-appeal resolve).
+//! Claim quorum: ⌈2n/3⌉ of the consensus validator set pinned for the block, one vote each
+//! (execution passes weight 1 per validator to [`BridgeAttestationEvidence::verify_stake_quorum`];
+//! same integer compare as Phase 17 slash-appeal resolve).
 
 use ed25519_dalek::{Signature as Ed25519Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};

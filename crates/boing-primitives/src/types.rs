@@ -897,9 +897,11 @@ pub enum TransactionPayload {
         dest_recipient: [u8; 20],
     },
     /// Claim native BOING after a Base `burnToBoing` (index **42**).
-    /// Requires stake-weighted ≥ ⌈2W/3⌉ Ed25519 attestations from the consensus set.
+    /// Requires Ed25519 attestations from ≥ ⌈2n/3⌉ of the consensus validator set pinned for the
+    /// block (one vote per validator; bonded stake does not count).
     BridgeClaimFromBase {
-        /// Gross amount burned on Base (before Base-side fee); net credited = attested net.
+        /// Amount unlocked from escrow and credited to `recipient`: the Base burn's `netAmount`
+        /// (the vault already took its fee on the burn).
         amount: u128,
         source_chain_id: u64,
         burn_id: [u8; 32],

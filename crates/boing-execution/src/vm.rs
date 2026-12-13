@@ -2899,18 +2899,16 @@ impl Vm {
             ));
         }
 
-        // Electorate weight W = sum of all bonded stake; attesters contribute their bonded stake.
-        let total = state.compute_native_aggregates().total_stake;
-        let mut electorate = Vec::with_capacity(evidence.attestations.len());
-        for a in &evidence.attestations {
-            let w = state.get(&a.attester).map(|s| s.stake).unwrap_or(0);
-            electorate.push((a.attester, w));
-        }
-        // Pad with a synthetic remainder bucket so quorum is vs global stake, not only signers.
-        let signed_preview: u128 = electorate.iter().map(|(_, w)| *w).sum();
-        if total > signed_preview {
-            electorate.push((AccountId([0xff; 32]), total - signed_preview));
-        }
+        // Security review 2026-12 (bridge readiness): the electorate is the consensus validator
+        // set pinned for this block, one vote each, with the same ⌈2n/3⌉ quorum that commits
+        // blocks. It used to be "≥ 2/3 of all bonded stake, any account": `Bond` is open to anyone,
+        // so a non-validator who bonded 2/3 of the stake (300 BOING on testnet at review time)
+        // could sign claims alone and drain the escrow, while a zero-bond anchor validator could
+        // never reach quorum. Mirrors the ReportLiveness binding (M1) above.
+        let validators = state.slash_appeal_resolvers().ok_or_else(|| {
+            VmError::MediaBlob("BridgeClaimFromBase needs the block's validator set".into())
+        })?;
+        let electorate: Vec<(AccountId, u128)> = validators.iter().map(|v| (*v, 1u128)).collect();
         evidence
             .verify_stake_quorum(&electorate)
             .map_err(|e| VmError::MediaBlob(format!("bridge claim quorum failed: {e}")))?;
@@ -7732,6 +7730,8 @@ mod bridge_tests {
                 },
             });
         }
+        // The block producer / validator pins the consensus set before executing a block.
+        st.set_slash_appeal_resolvers(Some(vec![v]));
         st.insert(Account {
             id: bridge_escrow_account(),
             state: AccountState {
@@ -7858,5 +7858,83 @@ mod bridge_tests {
             .execute_with_context(&claim(0, 6914, BASE_MAINNET_CHAIN_ID), &mut main_st, ctx(5))
             .unwrap();
         assert_eq!(main_st.get(&RECIPIENT).unwrap().balance, 500);
+    }
+
+    /// A claim for `amount` 500 signed by each of `keys`.
+    fn claim_signed_by(nonce: u64, keys: &[&ed25519_dalek::SigningKey]) -> Transaction {
+        let mut tx = claim(nonce, 6913, BASE_SEPOLIA_CHAIN_ID);
+        if let TransactionPayload::BridgeClaimFromBase { evidence, .. } = &mut tx.payload {
+            evidence.attestations = keys
+                .iter()
+                .map(|k| BridgeAttestation::sign(&evidence.digest, k))
+                .collect();
+        }
+        tx
+    }
+
+    #[test]
+    fn claim_quorum_is_the_validator_set_not_bonded_stake() {
+        // A non-validator who bonded far more than 2/3 of all stake can't sign claims.
+        let whale = ed25519_dalek::SigningKey::from_bytes(&[0x77; 32]);
+        let mut st = setup(1_000);
+        st.insert(Account {
+            id: AccountId(whale.verifying_key().to_bytes()),
+            state: AccountState {
+                stake: 1_000_000,
+                ..Default::default()
+            },
+        });
+        let testnet = vm(Some(6913));
+        assert!(testnet
+            .execute_with_context(&claim_signed_by(0, &[&whale]), &mut st, ctx(5))
+            .is_err());
+        assert!(st.get(&RECIPIENT).is_none());
+
+        // A zero-bond anchor validator (testnet today) can: it is the whole consensus set.
+        let mut st = setup(1_000);
+        let v = AccountId(validator().verifying_key().to_bytes());
+        st.get_mut(&v).unwrap().stake = 0;
+        testnet
+            .execute_with_context(&claim(0, 6913, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .unwrap();
+        assert_eq!(st.get(&RECIPIENT).unwrap().balance, 500);
+    }
+
+    #[test]
+    fn claim_needs_two_thirds_of_validators() {
+        let k2 = ed25519_dalek::SigningKey::from_bytes(&[0x52; 32]);
+        let k3 = ed25519_dalek::SigningKey::from_bytes(&[0x53; 32]);
+        let v1 = validator();
+        let set = vec![
+            AccountId(v1.verifying_key().to_bytes()),
+            AccountId(k2.verifying_key().to_bytes()),
+            AccountId(k3.verifying_key().to_bytes()),
+        ];
+        let testnet = vm(Some(6913));
+
+        let mut st = setup(1_000);
+        st.set_slash_appeal_resolvers(Some(set.clone()));
+        assert!(testnet
+            .execute_with_context(&claim_signed_by(0, &[&v1]), &mut st, ctx(5))
+            .is_err());
+        assert!(
+            testnet
+                .execute_with_context(&claim_signed_by(0, &[&v1, &v1]), &mut st, ctx(5))
+                .is_err(),
+            "duplicate attester"
+        );
+        testnet
+            .execute_with_context(&claim_signed_by(0, &[&k2, &k3]), &mut st, ctx(5))
+            .unwrap();
+        assert_eq!(st.get(&RECIPIENT).unwrap().balance, 500);
+    }
+
+    #[test]
+    fn claim_without_a_pinned_validator_set_is_rejected() {
+        let mut st = setup(1_000);
+        st.set_slash_appeal_resolvers(None);
+        assert!(vm(Some(6913))
+            .execute_with_context(&claim(0, 6913, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .is_err());
     }
 }
