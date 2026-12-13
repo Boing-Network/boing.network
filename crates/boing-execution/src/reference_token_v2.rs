@@ -787,4 +787,47 @@ mod tests {
             .run(ADMIN, tok, &encode_mint_first_calldata(&ADMIN, 1), &mut st)
             .is_err());
     }
+    /// Audit 2026-12-13: v5 keeps v1's lazy admin, so when the deploy and `mint_first` are separate
+    /// transactions (SDK `deployBoingToken`, `boing token deploy` + `boing token mint`) the first
+    /// successful call by anyone makes that caller admin. A harmless-looking `approve(x, 0)` from a
+    /// front-runner wins the whole supply.
+    #[test]
+    fn audit_v5_lazy_admin_front_run() {
+        let one = w_u64(1).to_vec();
+        let (mut st, tok) = v5();
+        // Attacker (BOB) lands the first call after the deploy.
+        assert_eq!(
+            call_b3(&mut st, tok, BOB, encode_approve_calldata(&SPENDER, 0)),
+            Ok(one.clone())
+        );
+        assert_eq!(
+            st.get_contract_storage(&tok, &crate::reference_token::ref_fungible_admin_key()),
+            BOB.0
+        );
+        // Deployer's mint now faults; the attacker mints the supply to itself.
+        assert!(call_b3(
+            &mut st,
+            tok,
+            ADMIN,
+            encode_mint_first_calldata(&ADMIN, 1_000)
+        )
+        .is_err());
+        assert_eq!(
+            call_b3(&mut st, tok, BOB, encode_mint_first_calldata(&BOB, 1_000)),
+            Ok(one)
+        );
+        assert_eq!(v5_bal(&st, &tok, &BOB), 1_000);
+    }
+
+    /// Audit 2026-12-13: `mint_first` accepts a full 256-bit amount, which every TypeScript and CLI
+    /// reader rejects ("balance exceeds u128").
+    #[test]
+    fn audit_v5_mint_above_u128_is_accepted() {
+        let (mut st, tok) = v5();
+        let mut cd = encode_mint_first_calldata(&ADMIN, 1);
+        cd[64] = 1; // amount = 2^248 + 1
+        assert!(call_b3(&mut st, tok, ADMIN, cd).is_ok());
+        let w = st.get_contract_storage(&tok, &ref_fungible_v5_balance_key(&ADMIN));
+        assert_eq!(w[0], 1);
+    }
 }

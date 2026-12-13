@@ -14,7 +14,7 @@ use boing_execution::{
     ref_fungible_allowance_key, ref_fungible_allowance_key_v3,
     reference_fungible_template_bytecode, reference_fungible_template_v2_bytecode,
     reference_fungible_template_v3_bytecode, reference_fungible_template_v4_bytecode,
-    REF_FUNGIBLE_BALANCE_XOR,
+    reference_fungible_template_v5_bytecode, REF_FUNGIBLE_BALANCE_XOR,
 };
 use boing_primitives::{
     nonce_derived_contract_address, AccessList, AccountId, SignedTransaction, Transaction,
@@ -43,8 +43,9 @@ impl std::str::FromStr for TokenVersion {
             "2" => Ok(TokenVersion(2)),
             "3" => Ok(TokenVersion(3)),
             "4" => Ok(TokenVersion(4)),
+            "5" => Ok(TokenVersion(5)),
             _ => Err(format!(
-                "invalid token version `{s}` (expected v1, v2, v3, or v4)"
+                "invalid token version `{s}` (expected v1, v2, v3, v4 or v5)"
             )),
         }
     }
@@ -59,25 +60,33 @@ impl TokenVersion {
             1 => reference_fungible_template_bytecode(),
             3 => reference_fungible_template_v3_bytecode(),
             4 => reference_fungible_template_v4_bytecode(),
+            5 => reference_fungible_template_v5_bytecode(),
             _ => reference_fungible_template_v2_bytecode(),
         }
     }
 
-    /// Refuse known-broken v1 for new deploys (self-transfer credits without debiting).
+    /// Refuse known-broken templates for new deploys: v1 (self-transfer credits without
+    /// debiting) and v3 (XOR balance keys can be aimed at its hashed allowance slots once Blake3 is
+    /// live, GHSA-rc7f-6m44-f4j9; the SDK refuses it too).
     pub fn assert_deployable(self) -> anyhow::Result<()> {
         if self.0 == 1 {
             anyhow::bail!(
-                "token template v1 is retired (known self-transfer mint bug); deploy with --version v4 (default), v2 or v3"
+                "token template v1 is retired (known self-transfer mint bug); deploy with --version v5 (after Blake3 activation) or v4"
+            );
+        }
+        if self.0 == 3 {
+            anyhow::bail!(
+                "token template v3 is retired (XOR balance keys can forge allowances, GHSA-rc7f-6m44-f4j9); deploy with --version v5"
             );
         }
         Ok(())
     }
 
     pub fn allowance_key(self, owner: &AccountId, spender: &AccountId) -> [u8; 32] {
-        if self.0 == 3 {
-            ref_fungible_allowance_key_v3(owner, spender)
-        } else {
-            ref_fungible_allowance_key(owner, spender)
+        match self.0 {
+            3 => ref_fungible_allowance_key_v3(owner, spender),
+            5 => boing_execution::ref_fungible_v5_allowance_key(owner, spender),
+            _ => ref_fungible_allowance_key(owner, spender),
         }
     }
 }
@@ -122,7 +131,36 @@ pub fn hex_account(a: &AccountId) -> String {
     format!("0x{}", hex::encode(a.0))
 }
 
-/// Storage key of `holder`'s balance in the reference fungible template.
+/// Balance slot of `holder` for a token whose installed code is `code`: hashed keys for fungible v5 /
+/// wBOING v2 and secured v3, the secured XOR mask for secured v1 / v2, else the reference fungible
+/// XOR key (v1..v4, wBOING v1).
+pub fn balance_storage_key_for_code(code: &[u8], holder: &AccountId) -> [u8; 32] {
+    use boing_execution::reference_fungible_secured::{
+        ref_sec_v3_balance_key, reference_fungible_secured_runtime_bytecode,
+        reference_fungible_secured_runtime_bytecode_v2,
+        reference_fungible_secured_runtime_bytecode_v3, REF_SECURED_BALANCE_XOR,
+    };
+    if code == reference_fungible_template_v5_bytecode().as_slice()
+        || code == boing_execution::wrapped_boing_v2_bytecode().as_slice()
+    {
+        return boing_execution::ref_fungible_v5_balance_key(holder);
+    }
+    if code == reference_fungible_secured_runtime_bytecode_v3().as_slice() {
+        return ref_sec_v3_balance_key(holder);
+    }
+    if code == reference_fungible_secured_runtime_bytecode().as_slice()
+        || code == reference_fungible_secured_runtime_bytecode_v2().as_slice()
+    {
+        let mut k = [0u8; 32];
+        for (i, b) in k.iter_mut().enumerate() {
+            *b = holder.0[i] ^ REF_SECURED_BALANCE_XOR[i];
+        }
+        return k;
+    }
+    balance_storage_key(holder)
+}
+
+/// Storage key of `holder`'s balance in the reference fungible template (XOR layout, v1..v4).
 pub fn balance_storage_key(holder: &AccountId) -> [u8; 32] {
     let mut k = [0u8; 32];
     for (i, b) in k.iter_mut().enumerate() {
@@ -444,7 +482,23 @@ pub async fn transfer(
 
 pub async fn balance(rpc_url: &str, token: &str, holder: &str) -> anyhow::Result<()> {
     let (token, holder) = (parse_account(token)?, parse_account(holder)?);
-    let key = format!("0x{}", hex::encode(balance_storage_key(&holder)));
+    // The installed code decides the slot layout (hashed-key templates since December 2026).
+    let c = rpc(
+        rpc_url,
+        "boing_getContractCode",
+        json!([hex_account(&token)]),
+    )
+    .await?;
+    let code_hex = c
+        .as_str()
+        .or_else(|| c.get("bytecode").and_then(Value::as_str))
+        .or_else(|| c.get("code").and_then(Value::as_str))
+        .unwrap_or("");
+    let code = hex::decode(code_hex.trim_start_matches("0x")).unwrap_or_default();
+    let key = format!(
+        "0x{}",
+        hex::encode(balance_storage_key_for_code(&code, &holder))
+    );
     let r = rpc(
         rpc_url,
         "boing_getContractStorage",
@@ -608,6 +662,8 @@ mod tests {
         assert!(TokenVersion(1).assert_deployable().is_err());
         assert!(TokenVersion(2).assert_deployable().is_ok());
         assert!(TokenVersion(4).assert_deployable().is_ok());
+        assert!(TokenVersion(3).assert_deployable().is_err());
+        assert!(TokenVersion(5).assert_deployable().is_ok());
         assert!(stx.tx.access_list_covers_parallel_suggestion());
         let hex_tx = encode_signed(&stx).unwrap();
         let back = SignedTransaction::from_bincode(&hex::decode(&hex_tx[2..]).unwrap()).unwrap();
@@ -796,5 +852,49 @@ mod tests {
             &RuleRegistry::new(),
         );
         assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
+    }
+
+    /// Audit 2026-12-13: `boing token balance` follows the installed code, and v5 allowances use the
+    /// hashed key.
+    #[test]
+    fn audit_balance_and_allowance_keys_follow_template() {
+        use boing_execution::reference_fungible_secured::{
+            ref_sec_v3_balance_key, reference_fungible_secured_runtime_bytecode_v2,
+            reference_fungible_secured_runtime_bytecode_v3, REF_SECURED_BALANCE_XOR,
+        };
+        let h = AccountId([0x42; 32]);
+        let s = AccountId([0x43; 32]);
+        assert_eq!(
+            balance_storage_key_for_code(&reference_fungible_template_v5_bytecode(), &h),
+            boing_execution::ref_fungible_v5_balance_key(&h)
+        );
+        assert_eq!(
+            balance_storage_key_for_code(&boing_execution::wrapped_boing_v2_bytecode(), &h),
+            boing_execution::ref_fungible_v5_balance_key(&h)
+        );
+        assert_eq!(
+            balance_storage_key_for_code(&reference_fungible_secured_runtime_bytecode_v3(), &h),
+            ref_sec_v3_balance_key(&h)
+        );
+        let mut sec = [0u8; 32];
+        for i in 0..32 {
+            sec[i] = h.0[i] ^ REF_SECURED_BALANCE_XOR[i];
+        }
+        assert_eq!(
+            balance_storage_key_for_code(&reference_fungible_secured_runtime_bytecode_v2(), &h),
+            sec
+        );
+        assert_eq!(
+            balance_storage_key_for_code(&reference_fungible_template_v4_bytecode(), &h),
+            balance_storage_key(&h)
+        );
+        assert_eq!(
+            TokenVersion(5).allowance_key(&h, &s),
+            boing_execution::ref_fungible_v5_allowance_key(&h, &s)
+        );
+        assert_eq!(
+            "v5".parse::<TokenVersion>().unwrap().bytecode(),
+            reference_fungible_template_v5_bytecode()
+        );
     }
 }
