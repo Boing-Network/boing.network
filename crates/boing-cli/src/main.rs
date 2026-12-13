@@ -221,7 +221,7 @@ enum TokenCommands {
         /// Recipient of the initial supply (default: deployer)
         #[arg(long)]
         mint_to: Option<String>,
-        /// Template version: v4 (default; rejected calls fail the tx), v2, or v3 (v1 retired: self-transfer mint bug)
+        /// Template version: v4 (default; rejected calls fail the tx), v5 (hashed keys; needs the Blake3 opcode) or v2 (v1 and v3 retired)
         #[arg(long, default_value = "v4")]
         version: token::TokenVersion,
         #[command(flatten)]
@@ -267,7 +267,7 @@ enum TokenCommands {
         #[command(flatten)]
         signer: SignerArgs,
     },
-    /// v2+: read allowance[owner][spender] (pass --version v3 for v3 tokens; v2 and v4 share keys)
+    /// v2+: read allowance[owner][spender] (pass --version v3 / v5 for those tokens; v2 and v4 share keys)
     Allowance {
         #[arg(long)]
         token: String,
@@ -275,7 +275,7 @@ enum TokenCommands {
         owner: String,
         #[arg(long)]
         spender: String,
-        /// Token template version; v3 stores allowances under Blake3 keys
+        /// Token template version; v3 and v5 store allowances under Blake3 keys
         #[arg(long, default_value = "v2")]
         version: token::TokenVersion,
     },

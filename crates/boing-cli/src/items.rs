@@ -206,12 +206,40 @@ async fn storage_word(
         .ok_or_else(|| anyhow::anyhow!("unexpected boing_getContractStorage result: {r}"))
 }
 
+/// Balance slot for `holder`'s `item` given the installed code: v2 / soulbound v2 use hashed keys.
+pub fn balance_key_for_code(code: &[u8], holder: &AccountId, item: u64) -> [u8; 32] {
+    use boing_execution::reference_multi_token::{
+        multi_token_v2_balance_storage_key, reference_multi_token_v2_runtime_bytecode,
+        reference_soulbound_items_v2_runtime_bytecode,
+    };
+    if code == reference_multi_token_v2_runtime_bytecode().as_slice()
+        || code == reference_soulbound_items_v2_runtime_bytecode().as_slice()
+    {
+        multi_token_v2_balance_storage_key(holder, item)
+    } else {
+        multi_token_balance_storage_key(holder, item)
+    }
+}
+
 pub async fn balance(rpc_url: &str, contract: &str, holder: &str, item: u64) -> anyhow::Result<()> {
     let (contract, holder) = (parse_account(contract)?, parse_account(holder)?);
+    // v2 runtimes (hashed balance keys, December 2026) are recognised by their installed code.
+    let c = rpc(
+        rpc_url,
+        "boing_getContractCode",
+        json!([hex_account(&contract)]),
+    )
+    .await?;
+    let code_hex = c
+        .as_str()
+        .or_else(|| c.get("bytecode").and_then(Value::as_str))
+        .or_else(|| c.get("code").and_then(Value::as_str))
+        .unwrap_or("");
+    let code = hex::decode(code_hex.trim_start_matches("0x")).unwrap_or_default();
     let w = storage_word(
         rpc_url,
         &contract,
-        multi_token_balance_storage_key(&holder, item),
+        balance_key_for_code(&code, &holder, item),
     )
     .await?;
     println!("{}", decode_balance_word(&w)?);
@@ -289,5 +317,28 @@ mod tests {
         }
         assert!(burn_calldata(account_of(&key), 1, 0).is_err());
         assert_eq!(burn_calldata(account_of(&key), 1, 2).unwrap().len(), 128);
+    }
+
+    /// Audit 2026-12-13: `boing items balance` reads v2 contracts at the hashed key.
+    #[test]
+    fn audit_balance_key_follows_layout() {
+        use boing_execution::reference_multi_token::{
+            multi_token_v2_balance_storage_key, reference_multi_token_v2_runtime_bytecode,
+            reference_soulbound_items_v2_runtime_bytecode,
+        };
+        let h = AccountId([0x42; 32]);
+        for code in [
+            reference_multi_token_v2_runtime_bytecode(),
+            reference_soulbound_items_v2_runtime_bytecode(),
+        ] {
+            assert_eq!(
+                balance_key_for_code(&code, &h, 7),
+                multi_token_v2_balance_storage_key(&h, 7)
+            );
+        }
+        assert_eq!(
+            balance_key_for_code(&reference_multi_token_runtime_bytecode(), &h, 7),
+            multi_token_balance_storage_key(&h, 7)
+        );
     }
 }
