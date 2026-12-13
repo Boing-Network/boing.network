@@ -2908,7 +2908,28 @@ impl Vm {
         let validators = state.slash_appeal_resolvers().ok_or_else(|| {
             VmError::MediaBlob("BridgeClaimFromBase needs the block's validator set".into())
         })?;
-        let electorate: Vec<(AccountId, u128)> = validators.iter().map(|v| (*v, 1u128)).collect();
+        // Independent audit 2026-12-13: in anchor mode only the active anchors count, exactly as
+        // they alone count toward block commits (`ConsensusEngine::v2_membership().counting`).
+        // Open-validator seats are permissionless (a bond each, up to `max_open_validators`), so
+        // counting them would let anyone who bought ⌈2n/3⌉ seats sign claims without the anchors
+        // and drain the escrow, which the commit rule never allows for blocks.
+        let counting: Vec<AccountId> = match state.open_validator_params() {
+            Some(params) => {
+                let active: Vec<AccountId> = params
+                    .anchors_at(height)
+                    .iter()
+                    .filter(|a| validators.contains(a))
+                    .copied()
+                    .collect();
+                if active.is_empty() {
+                    validators.to_vec()
+                } else {
+                    active
+                }
+            }
+            None => validators.to_vec(),
+        };
+        let electorate: Vec<(AccountId, u128)> = counting.iter().map(|v| (*v, 1u128)).collect();
         evidence
             .verify_stake_quorum(&electorate)
             .map_err(|e| VmError::MediaBlob(format!("bridge claim quorum failed: {e}")))?;
@@ -7925,6 +7946,42 @@ mod bridge_tests {
         );
         testnet
             .execute_with_context(&claim_signed_by(0, &[&k2, &k3]), &mut st, ctx(5))
+            .unwrap();
+        assert_eq!(st.get(&RECIPIENT).unwrap().balance, 500);
+    }
+
+    #[test]
+    fn open_validators_cannot_outvote_the_anchor_on_claims() {
+        // Testnet shape: one anchor plus permissionless open-validator seats. Two open validators
+        // are 2 of 3 of the set, but only the anchor decides blocks, so only it may sign claims.
+        let o1 = ed25519_dalek::SigningKey::from_bytes(&[0x61; 32]);
+        let o2 = ed25519_dalek::SigningKey::from_bytes(&[0x62; 32]);
+        let anchor = AccountId(validator().verifying_key().to_bytes());
+        let set = vec![
+            anchor,
+            AccountId(o1.verifying_key().to_bytes()),
+            AccountId(o2.verifying_key().to_bytes()),
+        ];
+        let testnet = vm(Some(6913));
+        let with_anchor_mode = || {
+            let mut st = setup(1_000);
+            st.set_slash_appeal_resolvers(Some(set.clone()));
+            st.set_open_validator_params(Some(boing_state::OpenValidatorParams {
+                anchors: vec![anchor],
+                ..Default::default()
+            }));
+            st
+        };
+
+        let mut st = with_anchor_mode();
+        assert!(testnet
+            .execute_with_context(&claim_signed_by(0, &[&o1, &o2]), &mut st, ctx(5))
+            .is_err());
+        assert!(st.get(&RECIPIENT).is_none());
+
+        let mut st = with_anchor_mode();
+        testnet
+            .execute_with_context(&claim_signed_by(0, &[&validator()]), &mut st, ctx(5))
             .unwrap();
         assert_eq!(st.get(&RECIPIENT).unwrap().balance, 500);
     }
