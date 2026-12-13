@@ -215,7 +215,7 @@ enum TokenCommands {
         name: Option<String>,
         #[arg(long)]
         symbol: Option<String>,
-        /// Fixed supply minted once right after deploy (u128 base units)
+        /// Fixed supply minted inside the deploy transaction (u128 base units); the deployer is admin either way
         #[arg(long)]
         initial_supply: Option<u128>,
         /// Recipient of the initial supply (default: deployer)

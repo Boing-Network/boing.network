@@ -770,7 +770,6 @@ mod tests {
     use super::*;
     use crate::token::{balance_storage_key, build_mint_tx, build_transfer_tx};
     use boing_execution::{decode_add_liquidity_return_lp_minted, Interpreter};
-    use boing_primitives::Account;
     use boing_state::StateStore;
 
     fn key(b: u8) -> SigningKey {
@@ -817,20 +816,7 @@ mod tests {
     }
 
     fn deploy(state: &mut StateStore, stx: &SignedTransaction) -> AccountId {
-        let id = nonce_derived_contract_address(&stx.tx.sender, stx.tx.nonce);
-        state.insert(Account {
-            id,
-            state: Default::default(),
-        });
-        let code = match &stx.tx.payload {
-            TransactionPayload::ContractDeployWithPurpose { bytecode, .. }
-            | TransactionPayload::ContractDeployWithPurposeAndMetadata { bytecode, .. } => {
-                bytecode.clone()
-            }
-            p => panic!("unexpected {p:?}"),
-        };
-        state.set_contract_code(id, code);
-        id
+        crate::token::install_deploy(state, stx).expect("deploy")
     }
 
     #[test]
@@ -1247,6 +1233,14 @@ mod tests {
             "fungibleV5": {
                 "balanceKeyHex": h(&ref_fungible_v5_balance_key(&a)),
                 "allowanceKeyHex": h(&ref_fungible_v5_allowance_key(&a, &b)),
+            },
+            // Admin-at-deploy init (audit 2026-12-13, M1): mint 1,000,000 to `ownerHex`, or admin only.
+            "fungibleDeploy": {
+                "amount": "1000000",
+                "v2DeployBytecodeHex": h(&reference_fungible_deploy_bytecode(2, &a, 1_000_000).unwrap()),
+                "v4DeployBytecodeHex": h(&reference_fungible_deploy_bytecode(4, &a, 1_000_000).unwrap()),
+                "v5DeployBytecodeHex": h(&reference_fungible_deploy_bytecode(5, &a, 1_000_000).unwrap()),
+                "v5AdminOnlyDeployBytecodeHex": h(&reference_fungible_deploy_bytecode(5, &AccountId([0; 32]), 0).unwrap()),
             },
             "securedV3": {
                 "balanceKeyHex": h(&ref_sec_v3_balance_key(&a)),

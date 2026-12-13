@@ -76,6 +76,24 @@ block 260,000). Deploy v5 for every new token once Blake3 is active, and v4 unti
 [HASHED-STORAGE-KEY-TEMPLATES.md](HASHED-STORAGE-KEY-TEMPLATES.md) for the other affected templates and
 the migration plan.
 
+**v5 has no lazy admin** (audit 2026-12-13, M1). v1, v2 and v4 make the first caller admin. Their
+token address is nonce-derived, so when the deploy and `mint_first` were separate transactions, anyone
+who saw the deploy could call the token first (even a harmless `approve(x, 0)`), become admin and mint
+the whole supply. v5 never sets the admin itself: the deploy's `0xFD` init does. A bare v5 runtime has
+no admin, and nobody can ever mint it.
+
+## Deploy init: admin and supply inside the deploy (v2, v4, v5)
+
+`reference_fungible_deploy_bytecode(version, mint_to, amount)` (Rust), `boingTokenDeployBytecodeHex({ version, initialSupply, mintToHex })`
+(SDK) and `boing token deploy` all wrap the runtime in the same init:
+`0xFD ‖ PUSH32 mint_to ‖ PUSH32 amount ‖ tail`. With `CALLER` = the deployer, it stores admin = deployer;
+when `amount > 0` it also writes `balance[mint_to] = amount` (XOR slot for v2/v4, hashed slot for v5) and
+sets the mint-once flag; then it returns the unchanged runtime. With `amount = 0` only the admin is set,
+and the deployer (nobody else) can `mint_first` later. `amount > 0` with `mint_to = 0` fails the deploy.
+The tail does not depend on `mint_to` or `amount` (`REF_FUNGIBLE_DEPLOY_INIT_PREFIX_LEN` = 66 bytes before it).
+boing.finance's launch init writes the same slots. Already-deployed v2/v4 tokens are unaffected; a
+v2/v4 token deployed as a bare runtime by other tooling still has the lazy admin.
+
 ## Reference fungible **v3** (`reference_fungible_template_v3_bytecode`), retired
 
 > **Do not deploy v3.** Its allowance slots are hashed but its balance slots are still `holder ^ MASK`,
@@ -90,7 +108,7 @@ Same selectors and balance layout as **v2**, but allowance slots use
 
 ## Reference fungible **v2** (`reference_fungible_template_v2_bytecode`)
 
-New, versioned template; the v1 bytecode above is unchanged. Same lazy admin, one-time `mint_first`, `transfer` and balance layout (`holder ^ REF_FUNGIBLE_BALANCE_XOR`), plus:
+New, versioned template; the v1 bytecode above is unchanged. Same lazy admin (set it in the deploy: see *Deploy init* above), one-time `mint_first`, `transfer` and balance layout (`holder ^ REF_FUNGIBLE_BALANCE_XOR`), plus:
 
 | Selector | Calldata | Behaviour |
 |---|---|---|
@@ -108,8 +126,8 @@ Allowance slot: `(owner[0..16] ‖ spender[0..16]) ^ REF_FUNGIBLE_ALLOWANCE_XOR`
 
 | Command | What it does |
 |---------|--------------|
-| `boing token deploy --symbol TKN [--name ...] [--initial-supply N] [--mint-to <id>] [--version v4]` | Signs `ContractDeployWithPurposeAndMetadata` (purpose **`token`**) with the reference template (**v4 by default**; `--version v2` or `v3` on request; v1 retired); prints the nonce-derived token address; optionally sends `mint_first` at nonce+1 (fixed supply). |
-| `boing token mint --token <id> --amount N [--to <id>]` | One-time `mint_first` (admin = first caller). |
+| `boing token deploy --symbol TKN [--name ...] [--initial-supply N] [--mint-to <id>] [--version v4]` | Signs `ContractDeployWithPurposeAndMetadata` (purpose **`token`**) with the reference template (**v4 by default**; `--version v2` or `v3` on request; v1 retired); prints the nonce-derived token address. The deploy makes the deployer admin and, with `--initial-supply`, mints it in the same transaction (fixed supply). |
+| `boing token mint --token <id> --amount N [--to <id>]` | One-time `mint_first` by the admin (the deployer, for tokens deployed with `boing token deploy` without a supply). |
 | `boing token transfer --token <id> --to <id> --amount N` | Reference `transfer`. |
 | `boing token balance --token <id> --holder <id>` | Reads `boing_getContractStorage` at `holder ^ REF_FUNGIBLE_BALANCE_XOR` and prints the `u128` balance. |
 | `boing token approve --token <id> --spender <id> --amount N` | v2 / v4 `approve` (overwrites). |
@@ -124,7 +142,7 @@ Signer is a 32-byte Ed25519 seed from `--secret-hex` or `BOING_SECRET_HEX`. `--n
 
 | CLI | SDK |
 |-----|-----|
-| `boing token deploy` | `deployBoingToken(client, secretKey32, { name, symbol, initialSupply, mintToHex, nonce?, dryRun? })` returns `{ deployerHex, tokenHex, deployTx, mintTx }` |
+| `boing token deploy` | `deployBoingToken(client, secretKey32, { name, symbol, initialSupply, mintToHex, nonce?, dryRun? })` returns `{ deployerHex, tokenHex, deployTx, mintTx }` (`mintTx` is `null`: the supply is minted inside `deployTx`) |
 | `boing token mint` | `mintBoingToken(client, secretKey32, { tokenHex, toHex?, amount, nonce?, dryRun? })` |
 | `boing token transfer` | `transferBoingToken(client, secretKey32, { tokenHex, toHex, amount, nonce?, dryRun? })` |
 | `boing token balance` | `getBoingTokenBalance(client, tokenHex, holderHex)` returns `bigint` |
@@ -132,7 +150,7 @@ Signer is a 32-byte Ed25519 seed from `--secret-hex` or `BOING_SECRET_HEX`. `--n
 | `boing token allowance` | `getBoingTokenAllowance(client, tokenHex, ownerHex, spenderHex, version?)` |
 | `boing token bytecode` | `boingTokenBytecodeHex(version = 4)` |
 
-`deployBoingToken` / `buildBoingTokenDeployTransaction` take `version` (default **4**, like the CLI; `2` and `3` on request). The original `token-cli-vectors.json` vectors are v1 (`version: 1`); v2 and v4 deploy vectors, approve vectors and the allowance key come from the CLI's Rust test (`pool-cli-vectors.json`, `v8` block). The wallet deploy helpers (`resolveReferenceFungibleTemplateBytecodeHex`, `buildReferenceFungibleDeployMetaTx`) also default to v4 (`REFERENCE_FUNGIBLE_TEMPLATE_VERSION = '4'`); up to SDK 0.6.0 they returned the retired v1 template.
+`deployBoingToken` / `buildBoingTokenDeployTransaction` take `version` (default **4**, like the CLI; `2` and `5` on request) and use the deploy init above. `buildReferenceFungibleDeployMetaTx` (wallet `contract_deploy_meta`) wraps the pinned runtime in the same init and accepts `initialSupply` / `mintToHex`. The original `token-cli-vectors.json` vectors are v1 (`version: 1`); v2 and v4 deploy vectors, approve vectors and the allowance key come from the CLI's Rust test (`pool-cli-vectors.json`, `v8` block). The wallet deploy helpers (`resolveReferenceFungibleTemplateBytecodeHex`, `buildReferenceFungibleDeployMetaTx`) also default to v4 (`REFERENCE_FUNGIBLE_TEMPLATE_VERSION = '4'`); up to SDK 0.6.0 they returned the retired v1 template.
 
 Lower level: `buildBoingTokenDeployTransaction`, `buildBoingTokenMintTransaction`, `buildBoingTokenTransferTransaction` (unsigned `TransactionInput` for `signTransactionInput` or a wallet signer), `boingTokenBalanceStorageKeyHex`, `decodeBoingTokenBalanceWord`, `validateBoingTokenMetadata`, `BOING_TOKEN_PURPOSE`. Each tx result is `{ txId, signedHex, submitted }`; with `dryRun` nothing is submitted, and `client` may be `null` if `nonce` is given.
 ## Smoke contract

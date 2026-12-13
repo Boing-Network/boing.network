@@ -84,9 +84,16 @@ export type BuildReferenceFungibleDeployMetaTxInput = {
      * (Blake3 over canonical JSON — see {@link descriptionHashHexFromNativeTokenSecurity}).
      */
     nativeTokenSecurity?: NativeTokenSecurityFeaturesInput;
-    /** Override pinned template (advanced); default uses {@link resolveReferenceFungibleTemplateBytecodeHex}. */
+    /** Override pinned template (advanced, deployed as given); default uses {@link resolveReferenceFungibleTemplateBytecodeHex}. */
     bytecodeHexOverride?: string;
     extraEnvKeys?: readonly string[];
+    /**
+     * Fixed supply minted to `mintToHex` inside the deploy (reference v2/v4/v5 only). Without it the
+     * deployer is still made admin inside the deploy and mints later with `mint_first`.
+     */
+    initialSupply?: bigint;
+    /** Recipient of `initialSupply` (required with it; usually the deployer's account). */
+    mintToHex?: string;
 };
 /**
  * **One call** for wizard-style **Deploy token** on Boing: resolve pinned fungible bytecode + build **`contract_deploy_meta`**.
