@@ -27,6 +27,24 @@ use zeroize::Zeroize;
 
 /// Keep in sync with `src/views/testnet/validatorGuide.ts` (NODE_RELEASE, BOOTNODES).
 pub const NODE_RELEASE: &str = "testnet-v0.1.34";
+/// SHA-256 of each `NODE_RELEASE` asset, compiled in so the Hub's own signed update vouches for the
+/// node it installs. The release's `SHA256SUMS` sits next to the zips, so whoever could replace a
+/// zip could replace its checksum too. Update together with `NODE_RELEASE` (from the release's
+/// `SHA256SUMS`, checked against the asset digests GitHub shows).
+const NODE_RELEASE_SHA256: &[(&str, &str)] = &[
+    (
+        "release-linux-x86_64.zip",
+        "dabe6e53b7aa0355286ac9a4c1fa6c834f9da0846758e28ceb794b0515073d52",
+    ),
+    (
+        "release-macos-aarch64.zip",
+        "ca2b3b00472784d45458b2022b3e3fd8905b4ee58fab4ce9e9fc6eeb2321f834",
+    ),
+    (
+        "release-windows-x86_64.zip",
+        "f7b294ee9f7e58a5cbbf09ea3c5bf3802b0b6978d1049fdfdaf9d56884ad3458",
+    ),
+];
 const BOOTNODES: &str =
     "/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA";
 const CHAIN_ID: &str = "6913";
@@ -690,30 +708,19 @@ pub(crate) fn http_client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Expected SHA-256 for `asset` from the release's SHA256SUMS file.
-fn expected_sha256(sums: &str, asset: &str) -> Option<String> {
-    sums.lines().find_map(|line| {
-        let mut parts = line.split_whitespace();
-        let hash = parts.next()?;
-        let name = parts.next()?.trim_start_matches('*');
-        (name == asset).then(|| hash.to_ascii_lowercase())
-    })
+/// Expected SHA-256 for `asset` of `NODE_RELEASE`, from the table compiled into this Hub.
+fn pinned_sha256(asset: &str) -> Option<&'static str> {
+    NODE_RELEASE_SHA256
+        .iter()
+        .find_map(|(name, hash)| (*name == asset).then_some(*hash))
 }
 
 async fn download_and_verify(app: &AppHandle) -> Result<Vec<u8>, String> {
     let (asset, _) = platform_asset().ok_or("No node build is published for this platform.")?;
     let client = http_client()?;
-    let sums = client
-        .get(release_url("SHA256SUMS"))
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("Couldn't fetch the release checksums: {e}"))?
-        .text()
-        .await
-        .map_err(|e| e.to_string())?;
-    let expected =
-        expected_sha256(&sums, asset).ok_or("The release has no checksum for this platform.")?;
+    let expected = pinned_sha256(asset)
+        .ok_or("This Hub has no checksum for this platform's node build.")?
+        .to_string();
 
     let mut resp = client
         .get(release_url(asset))
@@ -1066,17 +1073,22 @@ mod tests {
     }
 
     #[test]
-    fn parses_sha256sums() {
-        let sums = "e9924c2b  release-linux-x86_64.zip\nDBB08FA8 *release-windows-x86_64.zip\n";
-        assert_eq!(
-            expected_sha256(sums, "release-linux-x86_64.zip").as_deref(),
-            Some("e9924c2b")
-        );
-        assert_eq!(
-            expected_sha256(sums, "release-windows-x86_64.zip").as_deref(),
-            Some("dbb08fa8")
-        );
-        assert_eq!(expected_sha256(sums, "release-macos-aarch64.zip"), None);
+    fn every_platform_asset_has_a_pinned_sha256() {
+        for asset in [
+            "release-linux-x86_64.zip",
+            "release-macos-aarch64.zip",
+            "release-windows-x86_64.zip",
+        ] {
+            let h = pinned_sha256(asset).unwrap_or_else(|| panic!("no pinned SHA-256 for {asset}"));
+            assert_eq!(h.len(), 64, "{asset}");
+            assert!(
+                h.bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+                "{asset}"
+            );
+        }
+        assert_eq!(NODE_RELEASE_SHA256.len(), 3);
+        assert_eq!(pinned_sha256("SHA256SUMS"), None);
     }
 
     #[test]
