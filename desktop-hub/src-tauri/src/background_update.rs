@@ -88,7 +88,12 @@ async fn check_and_install(app: &AppHandle) -> Result<(), String> {
     // Stop the node first (autostart stays on, so the new Hub starts it again). On Windows the
     // installer exits the process without the normal exit hook that would otherwise do this.
     node_runner::shutdown(app);
-    update.install(bytes).map_err(|e| e.to_string())?;
+    if let Err(e) = update.install(bytes) {
+        // The Hub keeps running on the old version: bring the node back (autostart is still on)
+        // instead of leaving a validator offline until someone starts it by hand.
+        node_runner::autostart(app);
+        return Err(format!("install failed, node restarted: {e}"));
+    }
     // Windows: the installer has exited the process and restarts the Hub itself.
     app.restart();
 }
