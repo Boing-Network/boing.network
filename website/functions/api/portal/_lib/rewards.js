@@ -213,7 +213,11 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
       if (c) { reasons.push(`cluster:${c.key}:${c.size}`); status = 'held'; group = c.key; }
       const h = cohorts.get(a);
       if (h) { reasons.push(`cluster:${h.key}:${h.size}`); status = 'held'; group = group || h.key; }
-      if (!funding.get(a)) { reasons.push('funding_unknown'); status = 'held'; }
+      // No funding row, or a row without a first funder: the indexer stores first_funder / first_funded_at as
+      // null when it could not read the whole history (credibility-indexer max_history_pages or page budget).
+      // Without them the age, cohort and funder-cluster checks above silently pass, so hold instead.
+      const fr = funding.get(a);
+      if (!fr || !fr.first_funder) { reasons.push('funding_unknown'); status = 'held'; }
       if (Object.values(tiers).includes('gold')) reasons.push('review_gold');
     }
     out.push({ account_id_hex: a, tiers, weight: status === 'ineligible' ? 0 : weight, status, reasons, group });

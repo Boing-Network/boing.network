@@ -177,3 +177,15 @@ test('rules 1.2: verified, aged Discord required; cohorts held; group cap', () =
   assert.equal(wave.reduce((s, a) => s + capped.get(a), 0n), 1000n);
   assert.equal(capped.get(solo), 800n);
 });
+
+test('an account whose funding history was not fully indexed is held, not paid', () => {
+  // credibility-indexer writes first_funder/first_funded_at = null when the history exceeds max_history_pages, so
+  // padding an account with enough transactions used to skip the age, cohort and funder-cluster checks.
+  const X = '0x' + '7'.repeat(64);
+  const entries = [{ account_id_hex: X, track: 'user', tier: 'silver', score: 5 }];
+  const signals = new Map([[X, { tx_sent: 1500, active_days: 12 }]]);
+  const funding = new Map([[X, { account_id_hex: X, first_funder: null, first_funded_at: null, first_funder_is_faucet: 0, pass_through_bps: 0 }]]);
+  const [r] = evaluateEligibility({ entries, signals, funding, registered: new Set([X]), discordOf: linked([X]), asOf: '2026-12-20T00:00:00Z' });
+  assert.equal(r.status, 'held');
+  assert.ok(r.reasons.includes('funding_unknown'), JSON.stringify(r));
+});
