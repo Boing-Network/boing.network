@@ -30,10 +30,12 @@ use boing_primitives::AccountId;
 
 use crate::asm::{w_sel, w_u64, Asm, Label};
 use crate::bytecode::Opcode;
+use crate::hashed_keys::emit_hashed_key;
 use crate::reference_token::{amount_word, REF_FUNGIBLE_BALANCE_XOR, SELECTOR_TRANSFER};
 use crate::reference_token_v2::{
     REF_FUNGIBLE_ALLOWANCE_XOR, SELECTOR_ALLOWANCE, SELECTOR_APPROVE, SELECTOR_TRANSFER_FROM,
 };
+use crate::reference_token_v2::{REF_FUNGIBLE_V5_ALLOWANCE_TAG, REF_FUNGIBLE_V5_BALANCE_TAG};
 
 pub const WBOING_SELECTOR_DEPOSIT: u8 = 0x20;
 pub const WBOING_SELECTOR_WITHDRAW: u8 = 0x21;
@@ -101,9 +103,28 @@ const M_ALW: u64 = 832;
 const M_RET: u64 = 864;
 const M_SUP: u64 = 896;
 const M_LOG: u64 = 928;
+/// Hash preimage scratch (v2): tag ‖ up to two words.
+const M_HASH: u64 = 1024;
 
 /// `mem[dst] = ((owner >> 128) << 128 | spender >> 128) ^ ALLOWANCE_XOR` (token v2 key).
-fn allowance_key_to(a: &mut Asm, owner_mem: Option<u64>, spender_mem: Option<u64>, dst: u64) {
+fn allowance_key_to(
+    a: &mut Asm,
+    hashed: bool,
+    owner_mem: Option<u64>,
+    spender_mem: Option<u64>,
+    dst: u64,
+) {
+    if hashed {
+        for m in [owner_mem, spender_mem] {
+            match m {
+                Some(m) => a.mload(m),
+                None => a.op(Opcode::Caller),
+            };
+        }
+        emit_hashed_key(a, &REF_FUNGIBLE_V5_ALLOWANCE_TAG, 2, M_HASH);
+        a.mstore(dst);
+        return;
+    }
     match owner_mem {
         Some(m) => a.mload(m),
         None => a.op(Opcode::Caller),
@@ -120,11 +141,16 @@ fn allowance_key_to(a: &mut Asm, owner_mem: Option<u64>, spender_mem: Option<u64
 }
 
 /// `mem[dst] = holder ^ BALANCE_XOR`.
-fn balance_key_to(a: &mut Asm, holder_mem: Option<u64>, dst: u64) {
+fn balance_key_to(a: &mut Asm, hashed: bool, holder_mem: Option<u64>, dst: u64) {
     match holder_mem {
         Some(m) => a.mload(m),
         None => a.op(Opcode::Caller),
     };
+    if hashed {
+        emit_hashed_key(a, &REF_FUNGIBLE_V5_BALANCE_TAG, 1, M_HASH);
+        a.mstore(dst);
+        return;
+    }
     a.push(&REF_FUNGIBLE_BALANCE_XOR)
         .op(Opcode::Xor)
         .mstore(dst);
@@ -132,9 +158,9 @@ fn balance_key_to(a: &mut Asm, holder_mem: Option<u64>, dst: u64) {
 
 /// Move `mem[M_AMT]` from `from` to `mem[to_mem]` (precondition `from != to`); jumps to `fail` before
 /// any write when the balance is short or the credit overflows.
-fn move_balance(a: &mut Asm, from_mem: Option<u64>, to_mem: u64, fail: Label) {
-    balance_key_to(a, from_mem, M_KC);
-    balance_key_to(a, Some(to_mem), M_KT);
+fn move_balance(a: &mut Asm, hashed: bool, from_mem: Option<u64>, to_mem: u64, fail: Label) {
+    balance_key_to(a, hashed, from_mem, M_KC);
+    balance_key_to(a, hashed, Some(to_mem), M_KT);
     a.mload(M_KC).op(Opcode::SLoad).mstore(M_OLD);
     a.mload(M_OLD).mload(M_AMT).op(Opcode::Lt).jumpi(fail);
     a.mload(M_KT).op(Opcode::SLoad).mstore(M_BALTO);
@@ -149,9 +175,9 @@ fn move_balance(a: &mut Asm, from_mem: Option<u64>, to_mem: u64, fail: Label) {
 }
 
 /// Burn `mem[M_AMT]` (> 0) from `CALLER`, then pay it natively to `mem[M_TO]`, log, return the amount.
-fn burn_and_pay(a: &mut Asm, fail: Label) {
+fn burn_and_pay(a: &mut Asm, hashed: bool, fail: Label) {
     a.mload(M_AMT).op(Opcode::IsZero).jumpi(fail);
-    balance_key_to(a, None, M_KC);
+    balance_key_to(a, hashed, None, M_KC);
     a.mload(M_KC).op(Opcode::SLoad).mstore(M_OLD);
     a.mload(M_OLD).mload(M_AMT).op(Opcode::Lt).jumpi(fail);
     a.sload_key(&wboing_total_supply_key()).mstore(M_SUP);
@@ -181,6 +207,20 @@ fn burn_and_pay(a: &mut Asm, fail: Label) {
 /// wBOING runtime bytecode (purpose `token`). See the module docs.
 #[must_use]
 pub fn wrapped_boing_bytecode() -> Vec<u8> {
+    wrapped_boing_family(false)
+}
+
+/// wBOING **v2** runtime bytecode (purpose `token`): v1's selectors, calldata and behaviour with
+/// fungible-v5 hashed storage keys ([`crate::ref_fungible_v5_balance_key`],
+/// [`crate::ref_fungible_v5_allowance_key`]). In v1 a `transfer` to a crafted recipient credits any
+/// other slot (a victim's allowance, or the total supply), see GHSA-rc7f-6m44-f4j9. Needs the Blake3
+/// opcode (testnet height 260,000).
+#[must_use]
+pub fn wrapped_boing_v2_bytecode() -> Vec<u8> {
+    wrapped_boing_family(true)
+}
+
+fn wrapped_boing_family(hashed: bool) -> Vec<u8> {
     let mut a = Asm::new();
     let fail = a.label();
     let stop = a.label();
@@ -220,7 +260,7 @@ pub fn wrapped_boing_bytecode() -> Vec<u8> {
     a.mark(deposit);
     a.op(Opcode::CallValue).mstore(M_AMT);
     a.mload(M_AMT).op(Opcode::IsZero).jumpi(fail);
-    balance_key_to(&mut a, None, M_KC);
+    balance_key_to(&mut a, hashed, None, M_KC);
     a.mload(M_KC)
         .op(Opcode::SLoad)
         .mload(M_AMT)
@@ -249,29 +289,29 @@ pub fn wrapped_boing_bytecode() -> Vec<u8> {
     a.mark(withdraw);
     a.mcopy(32, M_AMT);
     a.op(Opcode::Caller).mstore(M_TO);
-    burn_and_pay(&mut a, fail);
+    burn_and_pay(&mut a, hashed, fail);
     a.mark(withdraw_to);
     a.mcopy(32, M_AMT).mcopy(64, M_TO);
     a.mload(M_TO).op(Opcode::IsZero).jumpi(fail);
-    burn_and_pay(&mut a, fail);
+    burn_and_pay(&mut a, hashed, fail);
     a.mark(withdraw_all);
-    balance_key_to(&mut a, None, M_KC);
+    balance_key_to(&mut a, hashed, None, M_KC);
     a.mload(M_KC).op(Opcode::SLoad).mstore(M_AMT);
     a.op(Opcode::Caller).mstore(M_TO);
-    burn_and_pay(&mut a, fail);
+    burn_and_pay(&mut a, hashed, fail);
 
     // transfer(to, amount): token v2 semantics, but a short balance faults.
     a.mark(xfer);
     a.mcopy(32, M_TO).mcopy(64, M_AMT);
     a.mload(M_AMT).op(Opcode::IsZero).jumpi(stop);
     a.mload(M_TO).op(Opcode::Caller).op(Opcode::Eq).jumpi(stop);
-    move_balance(&mut a, None, M_TO, fail);
+    move_balance(&mut a, hashed, None, M_TO, fail);
     a.op(Opcode::Stop);
 
     // approve(spender, amount).
     a.mark(approve);
     a.mcopy(32, M_TO).mcopy(64, M_AMT);
-    allowance_key_to(&mut a, None, Some(M_TO), M_AKEY);
+    allowance_key_to(&mut a, hashed, None, Some(M_TO), M_AKEY);
     a.mload(M_AMT).mload(M_AKEY).op(Opcode::SStore);
     a.push(&w_u64(1)).mstore(M_RET).return_word(M_RET);
 
@@ -280,10 +320,10 @@ pub fn wrapped_boing_bytecode() -> Vec<u8> {
     a.mcopy(32, M_FROM).mcopy(64, M_TO).mcopy(96, M_AMT);
     a.mload(M_AMT).op(Opcode::IsZero).jumpi(stop);
     a.mload(M_FROM).mload(M_TO).op(Opcode::Eq).jumpi(stop);
-    allowance_key_to(&mut a, Some(M_FROM), None, M_AKEY);
+    allowance_key_to(&mut a, hashed, Some(M_FROM), None, M_AKEY);
     a.mload(M_AKEY).op(Opcode::SLoad).mstore(M_ALW);
     a.mload(M_ALW).mload(M_AMT).op(Opcode::Lt).jumpi(stop);
-    move_balance(&mut a, Some(M_FROM), M_TO, stop);
+    move_balance(&mut a, hashed, Some(M_FROM), M_TO, stop);
     a.mload(M_ALW)
         .mload(M_AMT)
         .op(Opcode::Sub)
@@ -294,7 +334,7 @@ pub fn wrapped_boing_bytecode() -> Vec<u8> {
     // allowance(owner, spender).
     a.mark(allowance);
     a.mcopy(32, M_FROM).mcopy(64, M_TO);
-    allowance_key_to(&mut a, Some(M_FROM), Some(M_TO), M_AKEY);
+    allowance_key_to(&mut a, hashed, Some(M_FROM), Some(M_TO), M_AKEY);
     a.mload(M_AKEY)
         .op(Opcode::SLoad)
         .mstore(M_RET)
@@ -306,7 +346,7 @@ pub fn wrapped_boing_bytecode() -> Vec<u8> {
         .mstore(M_RET)
         .return_word(M_RET);
     a.mark(balance_of);
-    balance_key_to(&mut a, Some(32), M_KC);
+    balance_key_to(&mut a, hashed, Some(32), M_KC);
     a.mload(M_KC)
         .op(Opcode::SLoad)
         .mstore(M_RET)

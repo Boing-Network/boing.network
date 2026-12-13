@@ -20,7 +20,9 @@
 use std::io::Write;
 use std::path::Path;
 
-use boing_node::mainnet_genesis::{parse_mainnet_genesis, MAINNET_GENESIS_JSON};
+use boing_node::mainnet_genesis::{
+    parse_mainnet_genesis, parse_mainnet_genesis_allow_pending_awards, MAINNET_GENESIS_JSON,
+};
 use ed25519_dalek::SigningKey;
 
 fn write_secret(path: &Path, hex_secret: &str) -> std::io::Result<()> {
@@ -76,7 +78,13 @@ fn main() -> anyhow::Result<()> {
     }
 
     let json = serde_json::to_string_pretty(&genesis)? + "\n";
-    let parsed = parse_mainnet_genesis(&json).map_err(|e| anyhow::anyhow!(e))?;
+    // Bug bounty recipients are filled in by hand once each reporter gives an account; the node
+    // refuses to start until none is `PENDING:`.
+    let parsed =
+        parse_mainnet_genesis_allow_pending_awards(&json).map_err(|e| anyhow::anyhow!(e))?;
+    if let Err(e) = parse_mainnet_genesis(&json) {
+        eprintln!("note: {e}");
+    }
     std::fs::write(dir.join("genesis.mainnet-6914.json"), &json)?;
     std::fs::write(dir.join("PUBLIC-KEYS.txt"), &public)?;
 

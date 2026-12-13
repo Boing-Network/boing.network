@@ -20,7 +20,9 @@ use boing_primitives::AccountId;
 use boing_tokenomics::{NetworkFeePolicy, INITIAL_SUPPLY};
 use serde::Deserialize;
 
-use crate::network_preset::{GenesisSpec, NetworkPreset, BOING_MAINNET_CHAIN_ID};
+use crate::network_preset::{
+    GenesisSpec, GenesisVestingSchedule, NetworkPreset, BOING_MAINNET_CHAIN_ID,
+};
 
 /// Compiled-in genesis file. Finalized by the key ceremony (accounts filled in) in the release that
 /// launches mainnet.
@@ -45,6 +47,14 @@ pub const MAINNET_GENESIS_FILE_ENV: &str = "BOING_MAINNET_GENESIS_FILE";
 
 /// Prefix marking an account not yet produced by the key ceremony.
 pub const CEREMONY_PLACEHOLDER_PREFIX: &str = "CEREMONY:";
+
+/// Prefix marking a bug bounty award whose recipient has not given an account yet. Blocks launch
+/// like a ceremony placeholder: either fill in the account or move the award back into the
+/// `community_bug_bounty` allocation (and pay it by hand after launch).
+pub const PENDING_RECIPIENT_PREFIX: &str = "PENDING:";
+
+/// Allocation that funds the genesis bug bounty awards (awards are carved out of its 3%).
+pub const BUG_BOUNTY_LABEL: &str = "community_bug_bounty";
 
 /// Env vars that would move a pinned mainnet consensus gate. Refused on chain 6914.
 pub const MAINNET_PINNED_GATE_ENVS: &[&str] = &[
@@ -75,6 +85,33 @@ struct GenesisFile {
     economics: Option<String>,
     validator: String,
     allocations: Vec<GenesisFileAllocation>,
+    /// Bug bounty awards owed before launch, paid at height 0 out of the `community_bug_bounty`
+    /// share (docs/BUG-BOUNTY-AWARDS.md). The ledger rows and this list must match.
+    #[serde(default)]
+    bounty_awards: Vec<GenesisFileBountyAward>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GenesisFileBountyAward {
+    /// Advisory id (e.g. `GHSA-73r8-xw46-r75r`); unique.
+    report: String,
+    /// Recipient account (`0x` + 64 hex), or `PENDING:<who>` until they give one.
+    recipient: String,
+    /// Whole BOING.
+    boing: u64,
+    /// Omitted: paid in full at genesis. Set (High / Critical): locked in a native vesting schedule.
+    #[serde(default)]
+    vesting: Option<GenesisFileVesting>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GenesisFileVesting {
+    /// Award date, `YYYY-MM-DD` (00:00 UTC): the first monthly step unlocks then.
+    first_unlock: String,
+    /// Monthly steps ([`boing_primitives::VESTING_MONTH_SECS`] apart). Policy: 36.
+    steps: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,11 +131,23 @@ pub struct MainnetAllocation {
     pub boing: u64,
 }
 
+/// One bug bounty award paid at genesis.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MainnetBountyAward {
+    pub report: String,
+    pub recipient: AccountId,
+    pub boing: u64,
+    /// `None` = credited in full at height 0; `Some` = native vesting schedule created at height 0.
+    pub vesting: Option<boing_primitives::VestingTerms>,
+}
+
 /// Parsed, validated mainnet genesis.
 #[derive(Clone, Debug)]
 pub struct MainnetGenesis {
     pub validator: AccountId,
     pub allocations: Vec<MainnetAllocation>,
+    /// Bounty awards paid at height 0, funded from the `community_bug_bounty` share.
+    pub bounty_awards: Vec<MainnetBountyAward>,
     /// BLAKE3 of the genesis file bytes, logged at startup and published in the launch runbook so
     /// operators can confirm they run the same genesis.
     pub file_hash: [u8; 32],
@@ -120,8 +169,62 @@ pub const STAKING_RESERVE_LABEL: &str = "staking_reserve";
 /// ([`boing_tokenomics::staking_reward_pool_account`]): no key ceremony, nobody can spend it.
 pub const STAKING_REWARD_POOL_REF: &str = "PROTOCOL:staking_reward_pool";
 
-/// Parse and validate a genesis file. Errors name every unfinished `CEREMONY:` entry.
+/// `YYYY-MM-DD` → unix seconds at 00:00 UTC.
+fn parse_utc_date(label: &str, raw: &str) -> Result<u64, String> {
+    let bad = || format!("{label}: first_unlock must be YYYY-MM-DD, got {raw:?}");
+    let parts: Vec<&str> = raw.trim().split('-').collect();
+    if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
+        return Err(bad());
+    }
+    let y: i64 = parts[0].parse().map_err(|_| bad())?;
+    let m: i64 = parts[1].parse().map_err(|_| bad())?;
+    let d: i64 = parts[2].parse().map_err(|_| bad())?;
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let dim = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    if !(2026..=2100).contains(&y) || !(1..=12).contains(&m) || d < 1 || d > dim[(m - 1) as usize] {
+        return Err(bad());
+    }
+    // Days from civil (H. Hinnant).
+    let yy = if m <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Ok((days * 86_400) as u64)
+}
+
+/// Parse and validate a genesis file. Errors name every unfinished `CEREMONY:` entry and every
+/// bounty award still waiting for a recipient (`PENDING:`).
 pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
+    parse_mainnet_genesis_inner(json, false)
+}
+
+/// Like [`parse_mainnet_genesis`], but a `PENDING:` bounty recipient is not an error; that award is
+/// left out of the result. Only for the key-ceremony tool, which runs before every reporter has
+/// replied; the node always uses [`parse_mainnet_genesis`].
+pub fn parse_mainnet_genesis_allow_pending_awards(json: &str) -> Result<MainnetGenesis, String> {
+    parse_mainnet_genesis_inner(json, true)
+}
+
+fn parse_mainnet_genesis_inner(
+    json: &str,
+    allow_pending_awards: bool,
+) -> Result<MainnetGenesis, String> {
     let f: GenesisFile =
         serde_json::from_str(json).map_err(|e| format!("mainnet genesis JSON: {e}"))?;
     if f.chain_id != BOING_MAINNET_CHAIN_ID {
@@ -139,10 +242,29 @@ pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
             pending.push(a.label.clone());
         }
     }
-    if !pending.is_empty() {
+    let pending_awards: Vec<String> = f
+        .bounty_awards
+        .iter()
+        .filter(|b| b.recipient.trim().starts_with(PENDING_RECIPIENT_PREFIX))
+        .map(|b| b.report.clone())
+        .collect();
+    if !pending.is_empty() || (!pending_awards.is_empty() && !allow_pending_awards) {
+        let mut parts = Vec::new();
+        if !pending.is_empty() {
+            parts.push(format!(
+                "run the key ceremony and fill in {} (docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §2)",
+                pending.join(", ")
+            ));
+        }
+        if !pending_awards.is_empty() && !allow_pending_awards {
+            parts.push(format!(
+                "fill in the bug bounty recipient for {} or move those awards back into {BUG_BOUNTY_LABEL} (docs/BUG-BOUNTY-AWARDS.md)",
+                pending_awards.join(", ")
+            ));
+        }
         return Err(format!(
-            "mainnet genesis is not finalized: run the key ceremony and fill in {} (docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §2)",
-            pending.join(", ")
+            "mainnet genesis is not finalized: {}",
+            parts.join("; ")
         ));
     }
     let validator = parse_account("validator", &f.validator)?;
@@ -203,9 +325,65 @@ pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
             boing: a.boing,
         });
     }
+    let mut bounty_awards: Vec<MainnetBountyAward> = Vec::with_capacity(f.bounty_awards.len());
+    let mut seen_reports: Vec<&str> = Vec::new();
+    for b in &f.bounty_awards {
+        let label = format!("bounty award {}", b.report);
+        if b.report.trim().is_empty() || seen_reports.contains(&b.report.as_str()) {
+            return Err(format!("{label}: report must be set and unique"));
+        }
+        seen_reports.push(&b.report);
+        if b.boing == 0 {
+            return Err(format!("{label}: award must be > 0"));
+        }
+        // Counted against the supply even while pending, so the file balances either way.
+        total += u128::from(b.boing);
+        if b.recipient.trim().starts_with(PENDING_RECIPIENT_PREFIX) {
+            continue; // only reachable with allow_pending_awards
+        }
+        let recipient = parse_account(&label, &b.recipient)?;
+        if recipient.0 == [0u8; 32]
+            || reserved.contains(&recipient)
+            || recipient == validator
+            || allocations.iter().any(|a| a.account == recipient)
+        {
+            return Err(format!(
+                "{label}: recipient must be the reporter's own account (not zero, a protocol account, the validator or a genesis allocation)"
+            ));
+        }
+        let vesting = match &b.vesting {
+            None => None,
+            Some(v) => {
+                let terms = boing_primitives::VestingTerms {
+                    first_unlock_time: parse_utc_date(&label, &v.first_unlock)?,
+                    period_secs: boing_primitives::VESTING_MONTH_SECS,
+                    period_count: v.steps,
+                };
+                boing_primitives::validate_vesting_terms(
+                    &recipient,
+                    u128::from(b.boing) * boing_primitives::BASE_UNITS_PER_BOING,
+                    &terms,
+                    &boing_execution::vesting_reserved_accounts(),
+                )
+                .map_err(|e| format!("{label}: {e}"))?;
+                Some(terms)
+            }
+        };
+        bounty_awards.push(MainnetBountyAward {
+            report: b.report.clone(),
+            recipient,
+            boing: b.boing,
+            vesting,
+        });
+    }
+    if !f.bounty_awards.is_empty() && !allocations.iter().any(|a| a.label == BUG_BOUNTY_LABEL) {
+        return Err(format!(
+            "bounty_awards need a {BUG_BOUNTY_LABEL} allocation to be carved from"
+        ));
+    }
     if total != INITIAL_SUPPLY {
         return Err(format!(
-            "mainnet genesis allocates {total} BOING, expected exactly {INITIAL_SUPPLY}"
+            "mainnet genesis allocates {total} BOING (allocations + bounty awards), expected exactly {INITIAL_SUPPLY}"
         ));
     }
     let mut h = boing_primitives::hasher();
@@ -213,6 +391,7 @@ pub fn parse_mainnet_genesis(json: &str) -> Result<MainnetGenesis, String> {
     Ok(MainnetGenesis {
         validator,
         allocations,
+        bounty_awards,
         file_hash: *h.finalize().as_bytes(),
     })
 }
@@ -278,22 +457,43 @@ pub fn mainnet_history() -> ExecutionHistory {
     }
 }
 
-/// Genesis state: allocations in base units plus the committed beta QA registry.
+/// Genesis state: allocations in base units, bug bounty awards (paid outright or as vesting
+/// schedules created by the `community_bug_bounty` account), and the committed beta QA registry.
 pub fn mainnet_genesis_spec(g: &MainnetGenesis) -> GenesisSpec {
+    let units = |boing: u64| u128::from(boing) * boing_primitives::BASE_UNITS_PER_BOING;
+    let mut allocations: Vec<(AccountId, u128)> = g
+        .allocations
+        .iter()
+        .map(|a| (a.account, units(a.boing)))
+        .collect();
+    let funder = g
+        .allocations
+        .iter()
+        .find(|a| a.label == BUG_BOUNTY_LABEL)
+        .map(|a| a.account);
+    let mut vesting = Vec::new();
+    for b in &g.bounty_awards {
+        match b.vesting {
+            Some(terms) => vesting.push(GenesisVestingSchedule {
+                // parse_mainnet_genesis requires the allocation when there are awards.
+                creator: funder.expect("community_bug_bounty allocation"),
+                beneficiary: b.recipient,
+                amount: units(b.boing),
+                terms,
+            }),
+            // One entry per account: several awards to the same reporter add up.
+            None => match allocations.iter_mut().find(|(id, _)| *id == b.recipient) {
+                Some((_, bal)) => *bal += units(b.boing),
+                None => allocations.push((b.recipient, units(b.boing))),
+            },
+        }
+    }
     GenesisSpec {
         proposer: g.validator,
-        allocations: g
-            .allocations
-            .iter()
-            .map(|a| {
-                (
-                    a.account,
-                    u128::from(a.boing) * boing_primitives::BASE_UNITS_PER_BOING,
-                )
-            })
-            .collect(),
+        allocations,
         qa_registry_json: Some(MAINNET_BETA_QA_REGISTRY_JSON.as_bytes().to_vec()),
         qa_pool_config_json: Some(MAINNET_BETA_QA_POOL_CONFIG_JSON.as_bytes().to_vec()),
+        vesting,
     }
 }
 
@@ -317,6 +517,7 @@ pub fn mainnet_preset(g: &MainnetGenesis) -> NetworkPreset {
         account_tree_v3_from: Some(0),
         blake3_opcode_from: None,
         blobs_root_header_from: None,
+        anchor_rotation: None,
     }
 }
 
@@ -424,6 +625,9 @@ mod tests {
                 a["account"] = serde_json::Value::String(acct(0x10 + i as u8));
             }
         }
+        for b in v["bounty_awards"].as_array_mut().unwrap() {
+            b["recipient"] = serde_json::Value::String(acct(0xB0));
+        }
         v.to_string()
     }
 
@@ -434,6 +638,98 @@ mod tests {
         assert!(
             err.contains("validator") && err.contains("team_partner_vest_m48"),
             "{err}"
+        );
+        assert!(err.contains("GHSA-73r8-xw46-r75r"), "{err}");
+    }
+
+    #[test]
+    fn pending_bounty_recipient_blocks_launch_but_not_the_ceremony_tool() {
+        let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
+        v["bounty_awards"][0]["recipient"] = serde_json::json!("PENDING:jes16jupyter");
+        let json = v.to_string();
+        let err = parse_mainnet_genesis(&json).unwrap_err();
+        assert!(
+            err.contains("bug bounty recipient for GHSA-73r8-xw46-r75r"),
+            "{err}"
+        );
+        let g = parse_mainnet_genesis_allow_pending_awards(&json).unwrap();
+        assert_eq!(g.bounty_awards.len(), 7, "the pending award is left out");
+    }
+
+    #[test]
+    fn bounty_awards_are_paid_at_genesis_from_the_bug_bounty_share() {
+        let g = parse_mainnet_genesis(&finalized_json()).unwrap();
+        let total: u64 = g.bounty_awards.iter().map(|b| b.boing).sum();
+        assert_eq!(total, 178_000, "docs/BUG-BOUNTY-AWARDS.md pending awards");
+        let spec = mainnet_genesis_spec(&g);
+        let reporter = AccountId([0xB0; 32]);
+        let paid: u128 = spec
+            .allocations
+            .iter()
+            .filter(|(id, _)| *id == reporter)
+            .map(|(_, b)| *b)
+            .sum();
+        assert_eq!(
+            spec.allocations
+                .iter()
+                .filter(|(id, _)| *id == reporter)
+                .count(),
+            1,
+            "one entry per recipient"
+        );
+        assert_eq!(paid, 103_000 * boing_primitives::BASE_UNITS_PER_BOING);
+        assert_eq!(spec.vesting.len(), 1, "the High award vests");
+        let s = &spec.vesting[0];
+        assert_eq!(s.beneficiary, reporter);
+        assert_eq!(s.amount, 75_000 * boing_primitives::BASE_UNITS_PER_BOING);
+        assert_eq!(s.terms.period_count, 36);
+        assert_eq!(s.terms.period_secs, boing_primitives::VESTING_MONTH_SECS);
+        assert_eq!(
+            s.terms.first_unlock_time, 1_796_947_200,
+            "2026-12-11 00:00 UTC"
+        );
+        let funder = g
+            .allocations
+            .iter()
+            .find(|a| a.label == BUG_BOUNTY_LABEL)
+            .unwrap();
+        assert_eq!(s.creator, funder.account);
+        let all: u128 = spec.allocations.iter().map(|(_, b)| *b).sum::<u128>()
+            + spec.vesting.iter().map(|v| v.amount).sum::<u128>();
+        assert_eq!(all, INITIAL_SUPPLY * boing_primitives::BASE_UNITS_PER_BOING);
+    }
+
+    #[test]
+    fn rejects_bad_bounty_awards() {
+        let bad = |f: &dyn Fn(&mut serde_json::Value)| {
+            let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
+            f(&mut v);
+            parse_mainnet_genesis(&v.to_string()).unwrap_err()
+        };
+        // Award not carved from the bug bounty share: supply no longer balances.
+        assert!(
+            bad(&|v| v["bounty_awards"][0]["boing"] = serde_json::json!(20001))
+                .contains("expected exactly")
+        );
+        assert!(
+            bad(&|v| v["bounty_awards"][1]["report"] = v["bounty_awards"][0]["report"].clone())
+                .contains("unique")
+        );
+        assert!(
+            bad(&|v| v["bounty_awards"][0]["recipient"] = v["validator"].clone())
+                .contains("recipient must be")
+        );
+        assert!(bad(
+            &|v| v["bounty_awards"][0]["recipient"] = v["allocations"][1]["account"].clone()
+        )
+        .contains("recipient must be"));
+        assert!(bad(
+            &|v| v["bounty_awards"][4]["vesting"]["first_unlock"] = serde_json::json!("2026-02-30")
+        )
+        .contains("YYYY-MM-DD"));
+        assert!(
+            bad(&|v| v["bounty_awards"][4]["vesting"]["steps"] = serde_json::json!(0))
+                .contains("GHSA-rvrw")
         );
     }
 
@@ -448,8 +744,14 @@ mod tests {
             10_000_000,
             "1% operations, carved from the treasury"
         );
+        let awards: u64 = g.bounty_awards.iter().map(|b| b.boing).sum();
         assert_eq!(
-            by("community_quests") + by("community_bug_bounty") + by("community_grants"),
+            by("community_bug_bounty") + awards,
+            30_000_000,
+            "3% bug bounty, genesis awards included"
+        );
+        assert_eq!(
+            by("community_quests") + by("community_bug_bounty") + awards + by("community_grants"),
             150_000_000
         );
         let team: u64 = g
@@ -473,7 +775,8 @@ mod tests {
         let g = parse_mainnet_genesis(&finalized_json()).unwrap();
         let spec = mainnet_genesis_spec(&g);
         assert_eq!(spec.proposer, g.validator);
-        let total: u128 = spec.allocations.iter().map(|(_, b)| *b).sum();
+        let total: u128 = spec.allocations.iter().map(|(_, b)| *b).sum::<u128>()
+            + spec.vesting.iter().map(|v| v.amount).sum::<u128>();
         assert_eq!(
             total,
             INITIAL_SUPPLY * boing_primitives::BASE_UNITS_PER_BOING

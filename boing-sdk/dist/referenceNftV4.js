@@ -18,6 +18,10 @@ import { calldataAccountIdWord, calldataFixedWord32, calldataSelectorLastByte } 
 import { buildContractDeployMetaTx } from './canonicalDeployArtifacts.js';
 import { DEFAULT_REFERENCE_NFT_V4_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_NFT_V4_RUNTIME_BYTECODE_HEX, } from './defaultReferenceNftV4BytecodeHex.js';
 import { referenceNftMetadataStorageKey, referenceNftOwnerStorageKey } from './referenceNft.js';
+import { DEFAULT_REFERENCE_NFT_V5_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX, } from './defaultHashedTemplatesBytecodeHex.js';
+import { referenceNftV5ApprovedStorageKey, referenceNftV5FrozenStorageKey, referenceNftV5MetadataStorageKey, referenceNftV5OperatorStorageKey, referenceNftV5OwnerStorageKey, } from './hashedStorageTemplates.js';
+export const REFERENCE_NFT_V5_ARTIFACT_ID = 'boing.reference_nft_collection.v5';
+export const REFERENCE_NFT_V5_TEMPLATE_VERSION = '5';
 export const SELECTOR_NFT_APPROVE = 0x07;
 export const SELECTOR_NFT_SET_APPROVAL_FOR_ALL = 0x08;
 export const SELECTOR_NFT_GET_APPROVED = 0x09;
@@ -248,13 +252,14 @@ function storageWord(v) {
     return typeof raw === 'string' && /^0x[0-9a-f]{64}$/i.test(raw) ? raw.toLowerCase() : ZERO32;
 }
 /** Read one token's owner, approval, metadata hash and freeze state through `boing_getContractStorage`. */
-export async function fetchReferenceNftV4Token(client, contractHex32, tokenIdHex32) {
+export async function fetchReferenceNftV4Token(client, contractHex32, tokenIdHex32, layout = 4) {
     const tokenId = validateHex32(tokenIdHex32).toLowerCase();
+    const v5 = layout === 5;
     const [owner, approved, meta, frozen, frozenAll] = await Promise.all([
-        client.getContractStorage(contractHex32, referenceNftOwnerStorageKey(tokenId)),
-        client.getContractStorage(contractHex32, referenceNftV4ApprovedStorageKey(tokenId)),
-        client.getContractStorage(contractHex32, referenceNftMetadataStorageKey(tokenId)),
-        client.getContractStorage(contractHex32, referenceNftV4FrozenStorageKey(tokenId)),
+        client.getContractStorage(contractHex32, v5 ? referenceNftV5OwnerStorageKey(tokenId) : referenceNftOwnerStorageKey(tokenId)),
+        client.getContractStorage(contractHex32, v5 ? referenceNftV5ApprovedStorageKey(tokenId) : referenceNftV4ApprovedStorageKey(tokenId)),
+        client.getContractStorage(contractHex32, v5 ? referenceNftV5MetadataStorageKey(tokenId) : referenceNftMetadataStorageKey(tokenId)),
+        client.getContractStorage(contractHex32, v5 ? referenceNftV5FrozenStorageKey(tokenId) : referenceNftV4FrozenStorageKey(tokenId)),
         client.getContractStorage(contractHex32, REF_NFT_V4_FROZEN_ALL_KEY_HEX),
     ]);
     return {
@@ -279,8 +284,11 @@ export async function fetchReferenceNftV4CollectionInfo(client, contractHex32) {
     };
 }
 /** True when `operator` is approved for all of `owner`'s tokens. */
-export async function fetchReferenceNftV4IsApprovedForAll(client, contractHex32, ownerHex32, operatorHex32) {
-    const w = await client.getContractStorage(contractHex32, referenceNftV4OperatorStorageKey(ownerHex32, operatorHex32));
+export async function fetchReferenceNftV4IsApprovedForAll(client, contractHex32, ownerHex32, operatorHex32, layout = 4) {
+    const key = layout === 5
+        ? referenceNftV5OperatorStorageKey(ownerHex32, operatorHex32)
+        : referenceNftV4OperatorStorageKey(ownerHex32, operatorHex32);
+    const w = await client.getContractStorage(contractHex32, key);
     return storageWord(w) !== ZERO32;
 }
 // --- Identity + deploy ---------------------------------------------------------------------------
@@ -301,3 +309,26 @@ export function buildReferenceNftV4DeployMetaTx(input) {
     });
 }
 export { DEFAULT_REFERENCE_NFT_V4_DEPLOY_BYTECODE_HEX, DEFAULT_REFERENCE_NFT_V4_RUNTIME_BYTECODE_HEX };
+/** True when `codeHex` is the pinned v5 runtime (or deploy payload). */
+export function isReferenceNftV5Bytecode(codeHex) {
+    const c = norm(codeHex);
+    return c === norm(DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX) || c === norm(DEFAULT_REFERENCE_NFT_V5_DEPLOY_BYTECODE_HEX);
+}
+/** Storage layout for pinned reference NFT code: `5`, `4`, or `null` for anything else. */
+export function referenceNftV4LayoutOfBytecode(codeHex) {
+    return isReferenceNftV5Bytecode(codeHex) ? 5 : isReferenceNftV4Bytecode(codeHex) ? 4 : null;
+}
+/**
+ * Deploy meta-tx for the v5 collection (v4 behaviour, hashed keys). Needs the Blake3 opcode (public testnet
+ * block 260,000); deploy v4 before that. v4 lets the holder of a token create an unminted token with
+ * `approve` (v1–v3: with `set_metadata_hash`), so prefer v5 as soon as the chain allows.
+ */
+export function buildReferenceNftV5DeployMetaTx(input) {
+    return buildContractDeployMetaTx({
+        bytecodeHex: DEFAULT_REFERENCE_NFT_V5_DEPLOY_BYTECODE_HEX,
+        assetName: input.name,
+        assetSymbol: input.symbol,
+        purposeCategory: 'nft',
+        descriptionHashHex: input.descriptionHashHex,
+    });
+}

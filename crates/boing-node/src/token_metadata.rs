@@ -53,7 +53,13 @@ pub enum TokenStandard {
     ReferenceFungibleV4,
     ReferenceFungibleSecuredV1,
     ReferenceFungibleSecuredV2,
+    /// Hashed storage keys (GHSA-rc7f-6m44-f4j9).
+    ReferenceFungibleV5,
+    /// Hashed storage keys (GHSA-2774-c9f3-w5xh).
+    ReferenceFungibleSecuredV3,
     WrappedBoing,
+    /// wBOING with fungible-v5 hashed storage keys.
+    WrappedBoingV2,
 }
 
 impl TokenStandard {
@@ -64,19 +70,25 @@ impl TokenStandard {
             Self::ReferenceFungibleV4 => "reference-fungible-v4",
             Self::ReferenceFungibleSecuredV1 => "reference-fungible-secured-v1",
             Self::ReferenceFungibleSecuredV2 => "reference-fungible-secured-v2",
+            Self::ReferenceFungibleV5 => "reference-fungible-v5",
+            Self::ReferenceFungibleSecuredV3 => "reference-fungible-secured-v3",
             Self::WrappedBoing => "wrapped-boing",
+            Self::WrappedBoingV2 => "wrapped-boing-v2",
         }
     }
 
     fn mint_once_key(self) -> Option<[u8; 32]> {
         match self {
-            Self::ReferenceFungibleV1 | Self::ReferenceFungibleV2 | Self::ReferenceFungibleV4 => {
-                Some(ref_fungible_mint_once_key())
-            }
-            Self::ReferenceFungibleSecuredV1 | Self::ReferenceFungibleSecuredV2 => {
+            Self::ReferenceFungibleV1
+            | Self::ReferenceFungibleV2
+            | Self::ReferenceFungibleV4
+            | Self::ReferenceFungibleV5 => Some(ref_fungible_mint_once_key()),
+            Self::ReferenceFungibleSecuredV1
+            | Self::ReferenceFungibleSecuredV2
+            | Self::ReferenceFungibleSecuredV3 => {
                 Some(boing_execution::reference_fungible_secured::ref_sec_mint_once_key())
             }
-            Self::WrappedBoing => None,
+            Self::WrappedBoing | Self::WrappedBoingV2 => None,
         }
     }
 }
@@ -108,6 +120,18 @@ fn standard_codes() -> &'static [(TokenStandard, Vec<u8>)] {
             (
                 TokenStandard::WrappedBoing,
                 boing_execution::wrapped_boing_bytecode(),
+            ),
+            (
+                TokenStandard::ReferenceFungibleV5,
+                boing_execution::reference_fungible_template_v5_bytecode(),
+            ),
+            (
+                TokenStandard::ReferenceFungibleSecuredV3,
+                boing_execution::reference_fungible_secured_runtime_bytecode_v3(),
+            ),
+            (
+                TokenStandard::WrappedBoingV2,
+                boing_execution::wrapped_boing_v2_bytecode(),
             ),
         ]
     })
@@ -317,7 +341,7 @@ impl TokenIndex {
         standard: Option<TokenStandard>,
     ) -> (Option<u128>, Option<&'static str>) {
         match standard {
-            Some(TokenStandard::WrappedBoing) => {
+            Some(TokenStandard::WrappedBoing | TokenStandard::WrappedBoingV2) => {
                 let w = state.get_contract_storage(id, &wboing_total_supply_key());
                 let mut b = [0u8; 16];
                 b.copy_from_slice(&w[16..32]);
@@ -867,5 +891,41 @@ mod tests {
         assert_eq!(s.mint_once_key(), Some(ref_fungible_mint_once_key()));
         assert!(crate::native_dex_discovery::whole_unit_token_codes()
             .contains(&boing_execution::reference_fungible_template_v4_bytecode()));
+    }
+
+    /// The hashed-key templates (fungible v5, secured v3, wBOING v2) are recognised with the same
+    /// supply / decimals rules as the versions they replace.
+    #[test]
+    fn hashed_key_templates_are_known_standards() {
+        use crate::native_dex_discovery::resolve_token_decimals;
+        let mut state = StateStore::new();
+        for (b, code, std, dec) in [
+            (
+                0x51u8,
+                boing_execution::reference_fungible_template_v5_bytecode(),
+                TokenStandard::ReferenceFungibleV5,
+                0u8,
+            ),
+            (
+                0x52,
+                boing_execution::reference_fungible_secured_runtime_bytecode_v3(),
+                TokenStandard::ReferenceFungibleSecuredV3,
+                0,
+            ),
+            (
+                0x53,
+                boing_execution::wrapped_boing_v2_bytecode(),
+                TokenStandard::WrappedBoingV2,
+                18,
+            ),
+        ] {
+            let id = AccountId([b; 32]);
+            state.set_contract_code(id, code);
+            assert_eq!(classify_standard(&state, &id), Some(std));
+            assert_eq!(
+                resolve_token_decimals(&state, &Default::default(), &id),
+                (Some(dec), Some("template"))
+            );
+        }
     }
 }

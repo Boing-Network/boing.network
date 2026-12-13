@@ -3697,8 +3697,8 @@ impl Vm {
                 let open = state.open_validators();
                 let wait = QA_REVIEWER_MIN_EPOCHS.saturating_mul(params.epoch_len);
                 let height = exec_ctx.block_height;
-                let set = open.consensus_set(params).unwrap_or_default();
-                let anchor = params.anchors.contains(&voter) && set.contains(&voter);
+                let set = open.consensus_set(params, height).unwrap_or_default();
+                let anchor = params.anchors_at(height).contains(&voter) && set.contains(&voter);
                 let mut in_set = false;
                 let mut seasoned = false;
                 for (node, r) in &open.records {
@@ -5166,6 +5166,50 @@ pub fn read_vesting_schedule(state: &StateStore, id: u64) -> Option<VestingSched
         claimed: u128_from_storage_word(&word(VestingField::Claimed)),
         terms: boing_primitives::VestingTerms::from_storage_word(&word(VestingField::Terms)),
     })
+}
+
+/// Write a vesting schedule into genesis state: the next id, `amount` credited to the keyless
+/// escrow, and the same storage layout as `VestingCreate`. No sender is debited (the amount is part
+/// of the genesis supply). Only for building height-0 state; the caller validates the terms.
+pub fn insert_genesis_vesting_schedule(
+    state: &mut StateStore,
+    creator: AccountId,
+    beneficiary: AccountId,
+    amount: u128,
+    terms: boing_primitives::VestingTerms,
+) -> u64 {
+    use boing_primitives::{
+        u128_to_storage_word, u64_to_storage_word, vesting_field_key, VestingField,
+    };
+    let escrow = boing_primitives::vesting_escrow_account();
+    let id = vesting_schedule_count(state) + 1;
+    boing_tokenomics::credit_account(state, escrow, amount);
+    state.merge_contract_storage(
+        escrow,
+        boing_primitives::vesting_last_id_key(),
+        u64_to_storage_word(id),
+    );
+    state.merge_contract_storage(
+        escrow,
+        vesting_field_key(id, VestingField::Beneficiary),
+        beneficiary.0,
+    );
+    state.merge_contract_storage(
+        escrow,
+        vesting_field_key(id, VestingField::Creator),
+        creator.0,
+    );
+    state.merge_contract_storage(
+        escrow,
+        vesting_field_key(id, VestingField::Amount),
+        u128_to_storage_word(amount),
+    );
+    state.merge_contract_storage(
+        escrow,
+        vesting_field_key(id, VestingField::Terms),
+        terms.to_storage_word(),
+    );
+    id
 }
 
 /// Number of vesting schedules created so far (ids are `1..=count`).

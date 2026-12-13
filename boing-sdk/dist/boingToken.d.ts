@@ -21,14 +21,24 @@ export declare const BOING_TOKEN_MAX_SYMBOL_BYTES = 32;
 /** `REF_FUNGIBLE_BALANCE_XOR`: ASCII `BOING_REFFUNGIBLE_BAL1` zero-padded to 32 bytes. */
 export declare const REFERENCE_FUNGIBLE_BALANCE_XOR: Uint8Array;
 /**
- * Template version: `4` (default: v2 that faults on every rejected call, security review M3), `2`,
- * `3` (Blake3 allowance keys; needs the Blake3 opcode) or `1` (retired: self-transfer mint bug).
- * v4 shares v2's selectors, balance and allowance layout, so reads work the same for both.
- * `bytecode` helpers still accept `1` for forensics; deploy builders refuse it (audit #61 item 24).
+ * Template version:
+ * - `5`: v4 semantics with hashed balance and allowance keys (security review 2026-12, GHSA-rc7f-6m44-f4j9).
+ *   Needs the Blake3 opcode (public testnet block 260,000). Use it as soon as the chain allows.
+ * - `4` (default until Blake3 is active): v2 that faults on every rejected call. Its balance slot is
+ *   `holder ^ MASK`, so a transfer to a crafted recipient can add to someone's allowance. Same for `2`.
+ * - `3`: retired. Blake3 allowance keys but XOR balance keys, so the same forgery works once Blake3 is
+ *   live, and it needs Blake3 anyway. Deploy v5 instead.
+ * - `1`: retired (self-transfer mint bug).
+ * `bytecode` helpers accept every version for forensics; deploy builders refuse 1 and 3.
  */
-export type BoingTokenVersion = 1 | 2 | 3 | 4;
+export type BoingTokenVersion = 1 | 2 | 3 | 4 | 5;
 export declare const BOING_TOKEN_DEFAULT_VERSION: BoingTokenVersion;
-/** Refuse known-broken v1 for new deploys. */
+/**
+ * The version to deploy on a chain: `5` once the Blake3 opcode is active at `currentHeight`, else `4`.
+ * Pass `boing_getNetworkInfo`'s `blake3_opcode_activation_height` (null = not scheduled).
+ */
+export declare function recommendedBoingTokenVersion(blake3ActivationHeight: bigint | number | null | undefined, currentHeight: bigint | number): BoingTokenVersion;
+/** Refuse retired versions (v1 mint bug, v3 balance-key collision) for new deploys. */
 export declare function assertBoingTokenDeployable(version?: BoingTokenVersion): void;
 /** `REF_FUNGIBLE_ALLOWANCE_XOR`: ASCII `BOING_REFFUNGIBLE_ALW2` zero-padded to 32 bytes. */
 export declare const REFERENCE_FUNGIBLE_ALLOWANCE_XOR: Uint8Array;
@@ -42,6 +52,8 @@ export declare function boingTokenAllowanceStorageKeyV3Hex(ownerHex: string, spe
 export declare function boingTokenBytecodeHex(version?: BoingTokenVersion): `0x${string}`;
 /** `boing_getContractStorage` key for `holder`'s balance (`holder ^ REF_FUNGIBLE_BALANCE_XOR`). */
 export declare function boingTokenBalanceStorageKeyHex(holderHex: string): string;
+/** Balance slot for the token's template version (v5 hashes it; v1 to v4 use `holder ^ MASK`). */
+export declare function boingTokenBalanceStorageKeyForVersionHex(holderHex: string, version?: BoingTokenVersion): string;
 /** Decode a 32-byte big-endian storage word to a balance (throws if it exceeds u128). */
 export declare function decodeBoingTokenBalanceWord(wordHex: string): bigint;
 /** Same checks as CLI `validate_metadata`. */
@@ -116,8 +128,8 @@ export declare function transferBoingToken(client: BoingClient | null, secretKey
     toHex: string;
     amount: bigint;
 } & BoingTokenSendOptions): Promise<BoingTokenSignedTx>;
-/** `boing token balance`: read a holder's balance via `boing_getContractStorage`. */
-export declare function getBoingTokenBalance(client: BoingClient, tokenHex: string, holderHex: string): Promise<bigint>;
+/** `boing token balance`: read a holder's balance via `boing_getContractStorage` (pass `5` for v5 tokens). */
+export declare function getBoingTokenBalance(client: BoingClient, tokenHex: string, holderHex: string, version?: BoingTokenVersion): Promise<bigint>;
 /** `boing token approve` (v2): let `spenderHex` pull up to `amount` (overwrites). */
 export declare function approveBoingToken(client: BoingClient | null, secretKey32: Ed25519SecretKey32, input: {
     tokenHex: string;

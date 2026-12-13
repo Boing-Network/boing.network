@@ -15,6 +15,8 @@ import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_BYTECODE_HEX } from './defaultRefer
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX } from './defaultReferenceFungibleTemplateV2BytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V3_BYTECODE_HEX } from './defaultReferenceFungibleTemplateV3BytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX } from './defaultNativeDexV2BytecodeHex.js';
+import { DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V5_BYTECODE_HEX } from './defaultHashedTemplatesBytecodeHex.js';
+import { fungibleV5AllowanceStorageKeyHex, fungibleV5BalanceStorageKeyHex } from './hashedStorageTemplates.js';
 import { blake3 } from '@noble/hashes/blake3';
 import { bytesToHex, hexToAccountId, hexToBytes, validateHex32 } from './hex.js';
 import { encodeReferenceApproveCalldata, encodeReferenceMintFirstCalldata, encodeReferenceTransferCalldata, } from './referenceToken.js';
@@ -33,10 +35,20 @@ export const REFERENCE_FUNGIBLE_BALANCE_XOR = (() => {
     return out;
 })();
 export const BOING_TOKEN_DEFAULT_VERSION = 4;
-/** Refuse known-broken v1 for new deploys. */
+/**
+ * The version to deploy on a chain: `5` once the Blake3 opcode is active at `currentHeight`, else `4`.
+ * Pass `boing_getNetworkInfo`'s `blake3_opcode_activation_height` (null = not scheduled).
+ */
+export function recommendedBoingTokenVersion(blake3ActivationHeight, currentHeight) {
+    return blake3ActivationHeight != null && BigInt(currentHeight) >= BigInt(blake3ActivationHeight) ? 5 : 4;
+}
+/** Refuse retired versions (v1 mint bug, v3 balance-key collision) for new deploys. */
 export function assertBoingTokenDeployable(version = BOING_TOKEN_DEFAULT_VERSION) {
     if (version === 1) {
-        throw new Error('token template v1 is retired (known self-transfer mint bug); deploy with version 4 (default), 2 or 3');
+        throw new Error('token template v1 is retired (known self-transfer mint bug); deploy with version 5 (after Blake3 activation) or 4');
+    }
+    if (version === 3) {
+        throw new Error('token template v3 is retired (XOR balance keys can forge allowances, GHSA-rc7f-6m44-f4j9); deploy with version 5');
     }
 }
 /** `REF_FUNGIBLE_ALLOWANCE_XOR`: ASCII `BOING_REFFUNGIBLE_ALW2` zero-padded to 32 bytes. */
@@ -80,7 +92,9 @@ export function boingTokenBytecodeHex(version = BOING_TOKEN_DEFAULT_VERSION) {
             ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V3_BYTECODE_HEX
             : version === 4
                 ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX
-                : DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX;
+                : version === 5
+                    ? DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V5_BYTECODE_HEX
+                    : DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V2_BYTECODE_HEX;
     const h = src.trim().toLowerCase();
     return (h.startsWith('0x') ? h : `0x${h}`);
 }
@@ -91,6 +105,10 @@ export function boingTokenBalanceStorageKeyHex(holderHex) {
     for (let i = 0; i < 32; i++)
         k[i] = h[i] ^ REFERENCE_FUNGIBLE_BALANCE_XOR[i];
     return bytesToHex(k);
+}
+/** Balance slot for the token's template version (v5 hashes it; v1 to v4 use `holder ^ MASK`). */
+export function boingTokenBalanceStorageKeyForVersionHex(holderHex, version = BOING_TOKEN_DEFAULT_VERSION) {
+    return version === 5 ? fungibleV5BalanceStorageKeyHex(holderHex) : boingTokenBalanceStorageKeyHex(holderHex);
 }
 /** Decode a 32-byte big-endian storage word to a balance (throws if it exceeds u128). */
 export function decodeBoingTokenBalanceWord(wordHex) {
@@ -225,9 +243,9 @@ export async function transferBoingToken(client, secretKey32, input) {
     tx.nonce = await resolveNonce(client, senderHex, input.nonce);
     return signAndMaybeSubmit(client, tx, secretKey32, !!input.dryRun);
 }
-/** `boing token balance`: read a holder's balance via `boing_getContractStorage`. */
-export async function getBoingTokenBalance(client, tokenHex, holderHex) {
-    const word = await client.getContractStorage(validateHex32(tokenHex), boingTokenBalanceStorageKeyHex(holderHex));
+/** `boing token balance`: read a holder's balance via `boing_getContractStorage` (pass `5` for v5 tokens). */
+export async function getBoingTokenBalance(client, tokenHex, holderHex, version = BOING_TOKEN_DEFAULT_VERSION) {
+    const word = await client.getContractStorage(validateHex32(tokenHex), boingTokenBalanceStorageKeyForVersionHex(holderHex, version));
     if (typeof word?.value !== 'string')
         throw new Error('unexpected boing_getContractStorage result');
     return decodeBoingTokenBalanceWord(word.value);
@@ -240,9 +258,11 @@ export async function approveBoingToken(client, secretKey32, input) {
 }
 /** Allowance storage key for the token's template version (v3 uses Blake3 keys). */
 export function boingTokenAllowanceStorageKeyForVersionHex(ownerHex, spenderHex, version = BOING_TOKEN_DEFAULT_VERSION) {
-    return version === 3
-        ? boingTokenAllowanceStorageKeyV3Hex(ownerHex, spenderHex)
-        : boingTokenAllowanceStorageKeyHex(ownerHex, spenderHex);
+    return version === 5
+        ? fungibleV5AllowanceStorageKeyHex(ownerHex, spenderHex)
+        : version === 3
+            ? boingTokenAllowanceStorageKeyV3Hex(ownerHex, spenderHex)
+            : boingTokenAllowanceStorageKeyHex(ownerHex, spenderHex);
 }
 /** `boing token allowance [--version v3]`: read `allowance[owner][spender]` via `boing_getContractStorage`. */
 export async function getBoingTokenAllowance(client, tokenHex, ownerHex, spenderHex, version = BOING_TOKEN_DEFAULT_VERSION) {

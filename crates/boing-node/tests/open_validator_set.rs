@@ -46,6 +46,7 @@ fn params(anchors: Vec<AccountId>, activation_height: u64) -> OpenValidatorParam
         miss_threshold_bps: 1_000,
         min_liveness_samples: 2,
         jail_cooldown: 10,
+        anchor_rotation: None,
     }
 }
 
@@ -895,4 +896,38 @@ fn open_mode_config_mismatch_is_detected_by_state_root() {
     let err = stat.import_network_block_catchup(&b5).unwrap_err();
     assert!(err.to_string().contains("state root"), "{err}");
     let _ = &net.params;
+}
+
+/// Testnet 2026-12: the bootstrap anchor has no signing key, so the anchor set is replaced at a
+/// scheduled height. Member 0 is the old anchor, member 1 the new one (not an anchor before).
+#[test]
+fn anchor_rotation_hands_the_chain_to_the_new_anchor_at_its_height() {
+    const FROM: u64 = 12;
+    let old = idk(&anchor_key(0));
+    let new = idk(&anchor_key(1));
+    let mut p = params(vec![old], 0);
+    p.anchor_rotation = Some(boing_state::AnchorRotation {
+        from_height: FROM,
+        anchors: vec![new],
+    });
+    let mut net = Net::new(2, 0, Some(p));
+    // The engine holds the set for the next block: the old anchor up to FROM - 1 ...
+    net.run_to(FROM - 2);
+    assert_eq!(net.set(), vec![old], "old anchor alone before the rotation");
+    assert_eq!(net.anchor0().consensus.anchors(), &[old]);
+    // ... and the new one as soon as the next block is FROM.
+    net.run_to(FROM - 1);
+    assert_eq!(net.set(), vec![new]);
+    for h in 6..FROM {
+        let b = net.anchor0().chain.get_block_by_height(h).unwrap();
+        assert_eq!(b.header.proposer, old, "height {h}");
+    }
+    net.run_to(FROM + 8);
+    assert_eq!(net.set(), vec![new], "new anchor alone from the rotation");
+    assert_eq!(net.anchor0().consensus.anchors(), &[new]);
+    for h in FROM..=FROM + 8 {
+        let b = net.anchor0().chain.get_block_by_height(h).unwrap();
+        assert_eq!(b.header.proposer, new, "height {h}");
+    }
+    net.assert_all_agree();
 }

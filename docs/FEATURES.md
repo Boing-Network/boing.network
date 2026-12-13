@@ -27,12 +27,12 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | Chain | **6913** / Boing Testnet |
 | Tip (probe) | **174963** |
 | Validators | 1 active anchor (open mode, quorum 1); open registration live (100 BOING bond), 6 registered open validators all jailed at probe |
-| Consensus | `single_round_quorum_commit` at probe; consensus v2 scheduled for block **210,000** in `testnet-v0.1.31` |
+| Consensus | `single_round_quorum_commit` at probe; consensus v2 unscheduled on testnet (the 210,000 switch stalled the chain; see `CONSENSUS-V2-TESTNET-ACTIVATION.md`) |
 | Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since **2026-12-06**; Fly `/ip4/169.155.48.188/tcp/4001` retired **2026-12-04**) |
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.32` (**2026-12-12**; **required** before block **260,000**: up-front VM gas, Blake3 / fungible v3, `blobs_root`) |
+| Latest node tag | `testnet-v0.1.34` (**2026-12-12**; **required** before block **225,000**: anchor rotation; also covers **260,000**) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
@@ -53,8 +53,9 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **crossed** |
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
-| **210,000** | Consensus v2 (locked two-phase BFT, commit certificates) | scheduled (`testnet-v0.1.31`, required) |
-| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`, required) |
+| **225,000** | Anchor rotation: the keyless bootstrap anchor `0x0101…01` is replaced by the keyed anchor `0x55bc…cce4` ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)) | scheduled (`testnet-v0.1.34`, required) |
+| ~~210,000~~ | Consensus v2 (locked two-phase BFT, commit certificates) | unscheduled 2026-12-12 (stalled at 209,999: keyless anchor); legacy consensus continues |
+| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`; run `testnet-v0.1.33` or later) |
 | unset | Native multisig; QA v2 (validator-only reviewers, 10-epoch wait); liveness slashing on v2 (5 missed views: 1% + 1,000-block jail; leaders always propose); governance consensus txs 37–39 (33.34% turnout floor, 3-day voting period, gas per account counted); Base bridge | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
 | never (for now) | BLS committee flip (tx 33 refused by nodes, and in execution from 260,000, until an on-chain BLS key registry exists) | **gated off** |
 
@@ -73,7 +74,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | Native value calls + opcodes `0x31`/`0x34`/`0x47`/`0xf2` | testnet live | H=**1150**; `testnet-v0.1.18`; [NATIVE-VALUE-AND-WBOING.md](NATIVE-VALUE-AND-WBOING.md) | high |
 | wBOING + custody pools | testnet live | with native value era | high |
 | Micro fee market + optional priority tips | testnet live | H=**1188**; [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md) | high |
-| Blake3 VM opcode `0x20` + fungible template v3 | scheduled (testnet **260,000**) | testnet preset pins **260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)); env `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` overrides; PR #157 **2026-10-31** | high |
+| Blake3 VM opcode `0x20` + hashed-key templates (fungible v5 etc.; fungible v3 retired, see [HASHED-STORAGE-KEY-TEMPLATES.md](HASHED-STORAGE-KEY-TEMPLATES.md)) | scheduled (testnet **260,000**) | testnet preset pins **260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)); env `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` overrides; PR #157 **2026-10-31** | high |
 | Pool v11 first-mint √(A·B) | shipped | new CREATE2 only; no height gate; PR #154 | high |
 | Pool v12 (100 bps fee cap), v2 pool factory + factory-only directory, reference fungible v4 (strict) | shipped | PR #202 (merged 2026-11); new templates only; mainnet beta genesis registry allows only v12; security review 2026-11 M2, H4, M3 | high |
 | Reference multi-token v1 (shared item types, ERC-1155-style) | shipped (template; no protocol change) | **2026-11-09**; [BOING-REFERENCE-MULTI-TOKEN.md](BOING-REFERENCE-MULTI-TOKEN.md); SDK 0.5.41 (published 2026-11-09); `boing items` CLI | high |
@@ -200,7 +201,7 @@ Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILIT
 | Boing Bot Discord slash commands (`/passport`, `/leaderboard`, `/network`, `/link`) | live | #263, **2026-12-05** | high |
 | Fresh-node genesis→tip sync presets | shipped | `testnet-v0.1.19` **2026-10-28** (micro 1188, blobs 1200, PHASE7 1306, …) | high |
 | P2P signed-tx gossip + per-IP caps | done | NEXT-STEPS; RUNBOOK | high |
-| Desktop Network Hub | latest tag `desktop-hub/v0.1.33` **2026-12-06** (adds the Validator app: one-click testnet node, dashboard, charts) (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
+| Desktop Network Hub | latest tag `desktop-hub/v0.1.39` **2026-12-12** (runs node `testnet-v0.1.33`; checks for updates every few hours; the Validator app from `v0.1.33` adds one-click testnet node, dashboard, charts) (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
 | DHT / WebRTC / incentivized relays | deferred | BUILD-ROADMAP unchecked | high |
 | Light clients / bridges / cross-chain | deferred | BUILD-ROADMAP | high |
 | Mainnet launch | deferred | BUILD-ROADMAP | high |
@@ -218,6 +219,8 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 | 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
 | 2026-12-07 | `testnet-v0.1.26` | Pipelined catch-up sync (`BOING_SYNC_PIPELINE_MAX`, default 32); `boing_faucetValidatorGrant` RPC; same consensus rules |
 | 2026-12-07 | `testnet-v0.1.27` | Fast multi-threaded startup load with progress lines; one node process per data dir (`LOCK`); refuses to start on inconsistent saved data; same consensus rules |
+| 2026-12-12 | `testnet-v0.1.34` | **Consensus change:** anchor rotation at block **225,000** to the keyed anchor `0x55bc…cce4` (open validator mode: consensus set, leader schedule, anchor-only quorum); `boing_getValidators.open.anchor_rotation` ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)) |
+| 2026-12-12 | `testnet-v0.1.33` | **Consensus change:** consensus v2 unscheduled on testnet (`BOING_TESTNET_CONSENSUS_V2_FROM = None`): the 210,000 switch stalled the chain at 209,999 because the only anchor has no signing key. Startup error for a keyless validator that counts toward v2 quorums ([CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md)) |
 | 2026-12-12 | `testnet-v0.1.32` | **Consensus change:** block **260,000** turns on up-front VM gas reservation, Blake3 opcode `0x20` + fungible template v3, the `blobs_root` header field, and refuses tx 33 in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). Also ships gated (no height yet) gap fixes for multisig, QA v2, liveness slashing v2 and governance consensus txs. Required upgrade |
 | 2026-12-11 | `testnet-v0.1.31` | **Consensus change:** consensus v2 (locked two-phase BFT with commit certificates, anchor-only quorum) activates at block **210,000** (`BOING_TESTNET_CONSENSUS_V2_FROM`); synced blocks need a certificate signed by the anchor. Required upgrade |
 | 2026-12-10 | `testnet-v0.1.30` | Security fixes (GHSA-rvrw-jpg8-jgx7, GHSA-95j2-c2vw-3m83, GHSA-6fpx-vjfx-7h9j, GHSA-5rjf-qg28-h7rf): bounded BFT future-message buffer (validators only, 64 MiB cap), mempool byte limits and access-list cap, historical receipts loaded once per block, gateway oversize-memo key covers all params; same consensus rules, recommended upgrade |
@@ -247,4 +250,4 @@ Full tag list: `git tag --list 'testnet-*' 'boing-sdk/*' 'desktop-hub/*'`.
 ---
 
 *Boing Network — Quality, enforced by the protocol.*
-*Last factual refresh: 2026-11-01.*
+*Last factual refresh: 2026-12-12.*

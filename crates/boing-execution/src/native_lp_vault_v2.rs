@@ -40,6 +40,7 @@ use boing_primitives::AccountId;
 
 use crate::asm::{w_sel, w_u64, Asm, Label};
 use crate::bytecode::Opcode;
+use crate::hashed_keys::{emit_hashed_key, hashed_account_key, tag_word};
 use crate::native_amm::{SELECTOR_ADD_LIQUIDITY, SELECTOR_REMOVE_LIQUIDITY_TO};
 use crate::reference_token::amount_word;
 use crate::reference_token_v2::{SELECTOR_APPROVE, SELECTOR_TRANSFER_FROM};
@@ -162,10 +163,23 @@ const KEY2: u64 = 1376;
 const CB: u64 = 1536;
 const RET: u64 = 1856;
 const LOGB: u64 = 1920;
+/// Hash preimage scratch (v4 share keys).
+const HASH: u64 = 2048;
+
+/// LP vault v4 share-mapping tag.
+pub const LP_VAULT_V4_SHARE_TAG: [u8; 32] = tag_word(b"BOING_LP_VAULT_SHARES_V4");
+
+/// LP vault v4 share slot: `BLAKE3(pad32("BOING_LP_VAULT_SHARES_V4") ‖ holder)`.
+#[must_use]
+pub fn lp_vault_v4_share_key(holder: &AccountId) -> [u8; 32] {
+    hashed_account_key(&LP_VAULT_V4_SHARE_TAG, holder)
+}
 
 struct V {
     a: Asm,
     fail: Label,
+    /// LP vault v4: hashed share keys.
+    hashed: bool,
 }
 
 impl V {
@@ -217,6 +231,11 @@ impl V {
     }
     /// `mem[KEY] = holder ^ XOR` for the holder word on the stack.
     fn share_key(&mut self, dst: u64) {
+        if self.hashed {
+            emit_hashed_key(&mut self.a, &LP_VAULT_V4_SHARE_TAG, 1, HASH);
+            self.a.mstore(dst);
+            return;
+        }
         self.a
             .push(&LP_VAULT_V2_SHARE_XOR)
             .op(Opcode::Xor)
@@ -246,16 +265,19 @@ impl V {
 /// LP vault v2 bytecode (purpose `dapp`).
 #[must_use]
 pub fn native_lp_vault_v2_bytecode() -> Vec<u8> {
-    lp_vault_runtime(true)
+    lp_vault_runtime(true, false)
 }
 
 /// Shared vault runtime. `with_configure = false` drops the `0xC0` configure entry point: LP vault
 /// v3 ([`crate::native_lp_vault_v3`]) writes the pairing from its deploy-time init code instead,
 /// so the runtime has no way to set or change it.
-pub(crate) fn lp_vault_runtime(with_configure: bool) -> Vec<u8> {
+///
+/// `hashed = true` is LP vault v4: share balances at [`lp_vault_v4_share_key`] instead of
+/// `holder ^ LP_VAULT_V2_SHARE_XOR` (GHSA-93wf-cgv7-7rw6).
+pub(crate) fn lp_vault_runtime(with_configure: bool, hashed: bool) -> Vec<u8> {
     let mut a = Asm::new();
     let fail = a.label();
-    let mut v = V { a, fail };
+    let mut v = V { a, fail, hashed };
     let (configure, deposit, withdraw, transfer) =
         (v.a.label(), v.a.label(), v.a.label(), v.a.label());
 

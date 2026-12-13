@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use zeroize::Zeroize;
 
 /// Keep in sync with `src/views/testnet/validatorGuide.ts` (NODE_RELEASE, BOOTNODES).
-pub const NODE_RELEASE: &str = "testnet-v0.1.30";
+pub const NODE_RELEASE: &str = "testnet-v0.1.34";
 const BOOTNODES: &str =
     "/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA";
 const CHAIN_ID: &str = "6913";
@@ -69,6 +69,14 @@ fn release_url(file: &str) -> String {
 #[derive(Default)]
 pub struct NodeState {
     pub(crate) inner: Mutex<Inner>,
+}
+
+impl NodeState {
+    /// The node release is downloading or a snapshot is unpacking; a Hub restart would cut it short.
+    pub(crate) fn busy(&self) -> bool {
+        let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        inner.installing || inner.restoring
+    }
 }
 
 #[derive(Default)]

@@ -311,7 +311,12 @@ pub struct TimeoutCert {
 }
 
 impl TimeoutCert {
-    /// Verify every timeout and its reported lock, and that counted signers reach `quorum`.
+    /// Check that counted signers reach `quorum`, then verify every counted timeout and its
+    /// reported lock. Entries from signers that do not count are ignored, as in
+    /// [`QuorumCert::verify`]: they are never signature-checked and [`TimeoutCert::max_qc`] never
+    /// reads them (GHSA-87m2-hvcj-chg3). All structural checks run before any signature check, and
+    /// each distinct reported lock is verified once, so a padded certificate costs at most one
+    /// check per counting signer plus one quorum check per distinct lock.
     pub fn verify(
         &self,
         quorum: usize,
@@ -329,14 +334,9 @@ impl TimeoutCert {
             if !seen.insert(t.validator) {
                 return Err(ConsensusV2Error::DuplicateSigner);
             }
-            if !counts(&t.validator) {
-                continue;
+            if counts(&t.validator) {
+                counted += 1;
             }
-            t.verify()?;
-            if let Some(q) = &t.high_qc {
-                q.verify(quorum, &counts)?;
-            }
-            counted += 1;
         }
         if counted < quorum {
             return Err(ConsensusV2Error::BelowQuorum {
@@ -344,14 +344,27 @@ impl TimeoutCert {
                 need: quorum,
             });
         }
+        let mut locks_ok: Vec<&QuorumCert> = Vec::new();
+        for t in self.timeouts.iter().filter(|t| counts(&t.validator)) {
+            t.verify()?;
+            if let Some(q) = &t.high_qc {
+                if !locks_ok.contains(&q) {
+                    q.verify(quorum, &counts)?;
+                    locks_ok.push(q);
+                }
+            }
+        }
         Ok(())
     }
 
     /// Highest-view prepare certificate reported in the certificate (ties: any; two certificates
     /// for one `(height, view)` always name the same block when quorums intersect honestly).
-    pub fn max_qc(&self) -> Option<&QuorumCert> {
+    /// Reads counted entries only (pass the same `counts` as to [`TimeoutCert::verify`], which
+    /// checks exactly those entries); a non-counting entry's lock is never trusted.
+    pub fn max_qc(&self, counts: impl Fn(&AccountId) -> bool) -> Option<&QuorumCert> {
         self.timeouts
             .iter()
+            .filter(|t| counts(&t.validator))
             .filter_map(|t| t.high_qc.as_ref())
             .max_by_key(|q| q.view)
     }
@@ -638,7 +651,7 @@ mod tests {
             timeouts: ts[..3].to_vec(),
         };
         tc.verify(3, |a| members.contains(a)).unwrap();
-        assert_eq!(tc.max_qc().unwrap().block_hash, H);
+        assert_eq!(tc.max_qc(|_| true).unwrap().block_hash, H);
         // A timeout whose lock is from a later view than the timeout is malformed.
         let bad = TimeoutV2::sign(1, 3, 0, Some(qc), &ks[0]);
         assert!(bad.verify().is_err());

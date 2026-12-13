@@ -1,6 +1,16 @@
 # Consensus v2 on the public testnet: activation runbook
 
-**Status:** scheduled. Mainnet (6914) and new chains run consensus v2 from genesis. The public testnet (6913) switches at block **210,000** (`BOING_TESTNET_CONSENSUS_V2_FROM` in `crates/boing-node/src/network_preset.rs`), pinned in `testnet-v0.1.31` (2026-12-11). Every testnet node must run that release before the chain reaches 210,000. Reason: on 2026-12-11 a restarting bootnode took an open validator's block at 194,629 through legacy catch-up sync, which carries no proof that the anchor approved it; from v2 a synced block needs a commit certificate signed by the anchor.
+**Status:** unscheduled on testnet (2026-12-12). Mainnet (6914) and new chains run consensus v2 from genesis. `testnet-v0.1.31` and `testnet-v0.1.32` scheduled the public testnet (6913) to switch at block **210,000**, and the chain stalled at **209,999**. `BOING_TESTNET_CONSENSUS_V2_FROM` is `None` again (legacy consensus) until the anchor problem below is fixed.
+
+## Stall at 210,000 (2026-12-12)
+
+The testnet's only anchor is the bootstrap account `0x0101…01` (`BOING_TESTNET_GENESIS_ACCOUNT`), and the hosted validator runs as that account without `BOING_VALIDATOR_KEY`. That account has no private key. Legacy consensus never needed one. Consensus v2 counts only anchor signatures, and every proposal, vote and timeout is signed. From 11:52 UTC the validator built block 210,000 every few seconds, but the engine dropped each one unsigned, so no v2 message was ever sent and no certificate exists anywhere. That made it safe to go back to legacy: no node has a v2 block.
+
+Fix applied: `BOING_CONSENSUS_V2_FROM=off` on the hosted validator, its follower and the bootnode, then a release with v2 unscheduled. A node now logs an error at startup when v2 is scheduled and the local validator counts toward v2 quorums without a signing key.
+
+Before scheduling v2 again: give the anchor a real key and make every node agree on the new anchor set (it is consensus-critical), then pick a new `H` with the steps below.
+
+**Original plan (kept for the reschedule):** the testnet was to switch at a height pinned in a release.
 
 ## What changes at the activation height `H`
 

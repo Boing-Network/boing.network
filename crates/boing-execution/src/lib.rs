@@ -8,6 +8,7 @@ mod bytecode;
 mod executor;
 mod gas;
 mod hash_opcode_scaffold;
+pub mod hashed_keys;
 mod interpreter;
 mod native_amm;
 mod native_amm_v8;
@@ -46,12 +47,14 @@ pub use boing_primitives::{AccessList, Transaction};
 pub use builder_attestation_registry::{
     builder_attestation_claimer_storage_key, builder_attestation_registry_bytecode,
     builder_attestation_registry_count_key, builder_attestation_registry_slot_base_word,
-    builder_attestation_registry_slot_storage_key, encode_builder_attest_attest_calldata,
+    builder_attestation_registry_slot_storage_key, builder_attestation_registry_v2_bytecode,
+    builder_attestation_v2_claimer_storage_key, encode_builder_attest_attest_calldata,
     encode_builder_attest_claim_asset_calldata, encode_builder_attest_count_calldata,
     encode_builder_attest_get_at_calldata, encode_builder_attest_get_claimer_calldata,
     encode_builder_attest_revoke_at_calldata, encode_builder_attest_transfer_claimer_calldata,
-    BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V1, BUILDER_ATTESTATION_REGISTRY_MAX_SLOTS,
-    BUILDER_ATTEST_CLAIMER_XOR, BUILDER_ATTEST_TOPIC_ATTEST, BUILDER_ATTEST_TOPIC_REVOKE,
+    BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V1, BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V2,
+    BUILDER_ATTESTATION_REGISTRY_MAX_SLOTS, BUILDER_ATTEST_CLAIMER_XOR,
+    BUILDER_ATTEST_TOPIC_ATTEST, BUILDER_ATTEST_TOPIC_REVOKE, BUILDER_ATTEST_V2_CLAIMER_TAG,
     SELECTOR_BUILDER_ATTEST_ATTEST, SELECTOR_BUILDER_ATTEST_CLAIM_ASSET,
     SELECTOR_BUILDER_ATTEST_COUNT, SELECTOR_BUILDER_ATTEST_GET_AT,
     SELECTOR_BUILDER_ATTEST_GET_CLAIMER, SELECTOR_BUILDER_ATTEST_REVOKE_AT,
@@ -80,11 +83,15 @@ pub use interface_registry::{
     encode_iface_get_claimer_calldata, encode_iface_get_interface_calldata,
     encode_iface_set_interface_calldata, encode_iface_transfer_claimer_calldata,
     interface_json_hash, interface_registry_bytecode, interface_registry_claimer_storage_key,
-    interface_registry_field_storage_key, interface_registry_uri_words, InterfaceRecord,
+    interface_registry_field_storage_key, interface_registry_uri_words,
+    interface_registry_v2_bytecode, interface_registry_v2_claimer_storage_key,
+    interface_registry_v2_field_storage_key, InterfaceRecord, InterfaceRegistryLayout,
     IFACE_CLAIMER_XOR, IFACE_FIELD_HASH, IFACE_FIELD_PUBLISHER, IFACE_FIELD_URI0,
-    IFACE_FIELD_URI_LEN, IFACE_FIELD_XOR_BASE, IFACE_TOPIC_SET, INTERFACE_REGISTRY_CREATE2_SALT_V1,
-    INTERFACE_REGISTRY_MAX_URI_BYTES, SELECTOR_IFACE_CLAIM_ASSET, SELECTOR_IFACE_GET_CLAIMER,
-    SELECTOR_IFACE_GET_INTERFACE, SELECTOR_IFACE_SET_INTERFACE, SELECTOR_IFACE_TRANSFER_CLAIMER,
+    IFACE_FIELD_URI_LEN, IFACE_FIELD_XOR_BASE, IFACE_TOPIC_SET, IFACE_V2_CLAIMER_TAG,
+    IFACE_V2_FIELD_TAG_BASE, INTERFACE_REGISTRY_CREATE2_SALT_V1,
+    INTERFACE_REGISTRY_CREATE2_SALT_V2, INTERFACE_REGISTRY_MAX_URI_BYTES,
+    SELECTOR_IFACE_CLAIM_ASSET, SELECTOR_IFACE_GET_CLAIMER, SELECTOR_IFACE_GET_INTERFACE,
+    SELECTOR_IFACE_SET_INTERFACE, SELECTOR_IFACE_TRANSFER_CLAIMER,
 };
 pub use interpreter::{Interpreter, StorageAccess, VmExecutionContext, MAX_CALL_DEPTH};
 pub use linked_nft_token_registry::{
@@ -193,30 +200,35 @@ pub use native_dex_v2::{
 pub use native_lp_share_token::{
     encode_lp_share_mint_calldata, encode_lp_share_set_minter_once_calldata,
     encode_lp_share_transfer_calldata, lp_share_minter_key, lp_share_token_bytecode,
-    lp_share_token_bytecode_v2, LP_SHARE_BALANCE_XOR, LP_SHARE_MINTER_KEY,
+    lp_share_token_bytecode_v2, lp_share_token_bytecode_v3, lp_share_v3_balance_key,
+    LP_SHARE_BALANCE_XOR, LP_SHARE_MINTER_KEY, LP_SHARE_V3_BALANCE_TAG,
     NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V1, NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V2,
-    SELECTOR_LP_SHARE_MINT, SELECTOR_LP_SHARE_SET_MINTER_ONCE, SELECTOR_LP_SHARE_TRANSFER,
+    NATIVE_LP_SHARE_TOKEN_CREATE2_SALT_V3, SELECTOR_LP_SHARE_MINT,
+    SELECTOR_LP_SHARE_SET_MINTER_ONCE, SELECTOR_LP_SHARE_TRANSFER,
 };
 pub use native_wrapped_boing::{
     encode_wboing_balance_of_calldata, encode_wboing_deposit_calldata,
     encode_wboing_total_supply_calldata, encode_wboing_withdraw_all_calldata,
     encode_wboing_withdraw_calldata, encode_wboing_withdraw_to_calldata, wboing_total_supply_key,
-    wrapped_boing_bytecode, WBOING_DECIMALS, WBOING_SELECTOR_BALANCE_OF, WBOING_SELECTOR_DECIMALS,
-    WBOING_SELECTOR_DEPOSIT, WBOING_SELECTOR_TOTAL_SUPPLY, WBOING_SELECTOR_WITHDRAW,
-    WBOING_SELECTOR_WITHDRAW_ALL, WBOING_SELECTOR_WITHDRAW_TO, WBOING_TOPIC_DEPOSIT,
-    WBOING_TOPIC_WITHDRAW,
+    wrapped_boing_bytecode, wrapped_boing_v2_bytecode, WBOING_DECIMALS, WBOING_SELECTOR_BALANCE_OF,
+    WBOING_SELECTOR_DECIMALS, WBOING_SELECTOR_DEPOSIT, WBOING_SELECTOR_TOTAL_SUPPLY,
+    WBOING_SELECTOR_WITHDRAW, WBOING_SELECTOR_WITHDRAW_ALL, WBOING_SELECTOR_WITHDRAW_TO,
+    WBOING_TOPIC_DEPOSIT, WBOING_TOPIC_WITHDRAW,
 };
 pub use parallel::ExecutionView;
 pub use reference_fungible_secured::{
-    encode_secured_set_deny_calldata, ref_sec_admin_key, ref_sec_flags_key,
-    reference_fungible_secured_deploy_bytecode, reference_fungible_secured_deploy_bytecode_v2,
+    encode_secured_set_deny_calldata, ref_sec_admin_key, ref_sec_flags_key, ref_sec_v3_balance_key,
+    ref_sec_v3_cooldown_key, ref_sec_v3_deny_key, reference_fungible_secured_deploy_bytecode,
+    reference_fungible_secured_deploy_bytecode_v2, reference_fungible_secured_deploy_bytecode_v3,
     reference_fungible_secured_pinned_default_deploy_bytecode,
     reference_fungible_secured_pinned_default_deploy_bytecode_v2,
+    reference_fungible_secured_pinned_default_deploy_bytecode_v3,
     reference_fungible_secured_runtime_bytecode, reference_fungible_secured_runtime_bytecode_v2,
-    ReferenceFungibleSecuredConfig, FLAG_ANTI_BOT, FLAG_COOLDOWN, FLAG_DENYLIST, FLAG_MAX_TX,
-    FLAG_MAX_WALLET, FLAG_NO_MINT, FLAG_TRANSFER_UNLOCK, REF_SECURED_BALANCE_XOR,
-    REF_SECURED_COOLDOWN_XOR, REF_SECURED_DENY_XOR, SELECTOR_RENOUNCE_ADMIN, SELECTOR_SET_DENY,
-    SELECTOR_SET_PAUSE, SELECTOR_SET_TRANSFER_UNLOCK,
+    reference_fungible_secured_runtime_bytecode_v3, ReferenceFungibleSecuredConfig, FLAG_ANTI_BOT,
+    FLAG_COOLDOWN, FLAG_DENYLIST, FLAG_MAX_TX, FLAG_MAX_WALLET, FLAG_NO_MINT, FLAG_TRANSFER_UNLOCK,
+    REF_SECURED_BALANCE_XOR, REF_SECURED_COOLDOWN_XOR, REF_SECURED_DENY_XOR,
+    REF_SECURED_V3_BALANCE_TAG, REF_SECURED_V3_COOLDOWN_TAG, REF_SECURED_V3_DENY_TAG,
+    SELECTOR_RENOUNCE_ADMIN, SELECTOR_SET_DENY, SELECTOR_SET_PAUSE, SELECTOR_SET_TRANSFER_UNLOCK,
 };
 pub use reference_multi_token::{
     encode_mt_admin_calldata, encode_mt_balance_of_calldata, encode_mt_burn_calldata,
@@ -225,16 +237,18 @@ pub use reference_multi_token::{
     encode_mt_total_supply_calldata, encode_mt_transfer_admin_calldata,
     encode_mt_transfer_batch_calldata, encode_mt_transfer_calldata, multi_token_amount_word,
     multi_token_balance_storage_key, multi_token_item_id_word, multi_token_metadata_storage_key,
-    multi_token_supply_storage_key, ref_multi_token_admin_key,
+    multi_token_supply_storage_key, multi_token_v2_balance_storage_key, ref_multi_token_admin_key,
     reference_multi_token_deploy_bytecode, reference_multi_token_runtime_bytecode,
+    reference_multi_token_v2_deploy_bytecode, reference_multi_token_v2_runtime_bytecode,
     reference_soulbound_items_deploy_bytecode, reference_soulbound_items_runtime_bytecode,
+    reference_soulbound_items_v2_deploy_bytecode, reference_soulbound_items_v2_runtime_bytecode,
     MAX_REFERENCE_MULTI_TOKEN_BATCH, REFERENCE_MULTI_TOKEN_TEMPLATE_VERSION,
     REFERENCE_SOULBOUND_ITEMS_TEMPLATE_VERSION, REF_MT_BALANCE_XOR, REF_MT_METADATA_XOR,
     REF_MT_SUPPLY_XOR, REF_MT_TOPIC_ADMIN, REF_MT_TOPIC_METADATA, REF_MT_TOPIC_TRANSFER,
-    SELECTOR_MT_ADMIN, SELECTOR_MT_BALANCE_OF, SELECTOR_MT_BURN, SELECTOR_MT_ITEM_METADATA,
-    SELECTOR_MT_MINT, SELECTOR_MT_MINT_BATCH, SELECTOR_MT_SET_ITEM_METADATA, SELECTOR_MT_SOULBOUND,
-    SELECTOR_MT_TOTAL_SUPPLY, SELECTOR_MT_TRANSFER, SELECTOR_MT_TRANSFER_ADMIN,
-    SELECTOR_MT_TRANSFER_BATCH,
+    REF_MT_V2_BALANCE_TAG, SELECTOR_MT_ADMIN, SELECTOR_MT_BALANCE_OF, SELECTOR_MT_BURN,
+    SELECTOR_MT_ITEM_METADATA, SELECTOR_MT_MINT, SELECTOR_MT_MINT_BATCH,
+    SELECTOR_MT_SET_ITEM_METADATA, SELECTOR_MT_SOULBOUND, SELECTOR_MT_TOTAL_SUPPLY,
+    SELECTOR_MT_TRANSFER, SELECTOR_MT_TRANSFER_ADMIN, SELECTOR_MT_TRANSFER_BATCH,
 };
 pub use reference_nft::{
     encode_mint_batch_calldata, encode_owner_of_calldata, encode_set_metadata_hash_calldata,
@@ -251,16 +265,21 @@ pub use reference_nft_v4::{
     encode_nft_set_approval_for_all_calldata, encode_nft_total_minted_calldata,
     encode_nft_transfer_admin_calldata, ref_nft_v4_approved_storage_key, ref_nft_v4_frozen_all_key,
     ref_nft_v4_frozen_storage_key, ref_nft_v4_operator_storage_key, ref_nft_v4_total_minted_key,
+    ref_nft_v5_approved_storage_key, ref_nft_v5_frozen_storage_key,
+    ref_nft_v5_metadata_storage_key, ref_nft_v5_operator_storage_key, ref_nft_v5_owner_storage_key,
     reference_nft_v4_deploy_bytecode, reference_nft_v4_init_bytecode,
-    reference_nft_v4_runtime_bytecode, MAX_REFERENCE_NFT_V4_MINT_BATCH,
-    REFERENCE_NFT_V4_TEMPLATE_VERSION, REF_NFT_V4_APPROVED_XOR, REF_NFT_V4_FROZEN_XOR,
-    REF_NFT_V4_IDS_PER_MINT_LOG, REF_NFT_V4_OPERATOR_XOR, REF_NFT_V4_TOPIC_ADMIN,
-    REF_NFT_V4_TOPIC_APPROVAL, REF_NFT_V4_TOPIC_APPROVAL_FOR_ALL, REF_NFT_V4_TOPIC_FREEZE,
-    REF_NFT_V4_TOPIC_METADATA, REF_NFT_V4_TOPIC_MINT_BATCH, REF_NFT_V4_TOPIC_TRANSFER,
-    SELECTOR_NFT_ADMIN, SELECTOR_NFT_APPROVE, SELECTOR_NFT_FREEZE_ALL_METADATA,
-    SELECTOR_NFT_FREEZE_METADATA, SELECTOR_NFT_GET_APPROVED, SELECTOR_NFT_IS_APPROVED_FOR_ALL,
-    SELECTOR_NFT_IS_METADATA_FROZEN, SELECTOR_NFT_METADATA_HASH, SELECTOR_NFT_SET_APPROVAL_FOR_ALL,
-    SELECTOR_NFT_TOTAL_MINTED, SELECTOR_NFT_TRANSFER_ADMIN,
+    reference_nft_v4_runtime_bytecode, reference_nft_v5_deploy_bytecode,
+    reference_nft_v5_runtime_bytecode, MAX_REFERENCE_NFT_V4_MINT_BATCH,
+    REFERENCE_NFT_V4_TEMPLATE_VERSION, REFERENCE_NFT_V5_TEMPLATE_VERSION, REF_NFT_V4_APPROVED_XOR,
+    REF_NFT_V4_FROZEN_XOR, REF_NFT_V4_IDS_PER_MINT_LOG, REF_NFT_V4_OPERATOR_XOR,
+    REF_NFT_V4_TOPIC_ADMIN, REF_NFT_V4_TOPIC_APPROVAL, REF_NFT_V4_TOPIC_APPROVAL_FOR_ALL,
+    REF_NFT_V4_TOPIC_FREEZE, REF_NFT_V4_TOPIC_METADATA, REF_NFT_V4_TOPIC_MINT_BATCH,
+    REF_NFT_V4_TOPIC_TRANSFER, REF_NFT_V5_APPROVED_TAG, REF_NFT_V5_FROZEN_TAG,
+    REF_NFT_V5_METADATA_TAG, REF_NFT_V5_OPERATOR_TAG, REF_NFT_V5_OWNER_TAG, SELECTOR_NFT_ADMIN,
+    SELECTOR_NFT_APPROVE, SELECTOR_NFT_FREEZE_ALL_METADATA, SELECTOR_NFT_FREEZE_METADATA,
+    SELECTOR_NFT_GET_APPROVED, SELECTOR_NFT_IS_APPROVED_FOR_ALL, SELECTOR_NFT_IS_METADATA_FROZEN,
+    SELECTOR_NFT_METADATA_HASH, SELECTOR_NFT_SET_APPROVAL_FOR_ALL, SELECTOR_NFT_TOTAL_MINTED,
+    SELECTOR_NFT_TRANSFER_ADMIN,
 };
 pub use reference_token::{
     encode_mint_first_calldata, encode_transfer_calldata, ref_fungible_admin_key,
@@ -273,19 +292,24 @@ pub use reference_token_v2::{
     reference_fungible_template_v4_bytecode, REF_FUNGIBLE_ALLOWANCE_XOR, SELECTOR_ALLOWANCE,
     SELECTOR_APPROVE, SELECTOR_TRANSFER_FROM,
 };
+pub use reference_token_v2::{
+    ref_fungible_v5_allowance_key, ref_fungible_v5_balance_key,
+    reference_fungible_template_v5_bytecode, REF_FUNGIBLE_V5_ALLOWANCE_TAG,
+    REF_FUNGIBLE_V5_BALANCE_TAG,
+};
 pub use reference_token_v3::{
     ref_fungible_allowance_key_v3, reference_fungible_template_v3_bytecode,
 };
 pub use scheduler::TransactionScheduler;
 pub use vm::{
     apply_due_qa_governance, apply_media_blob_block_housekeeping, canonical_qa_policy,
-    canonical_qa_policy_at, canonical_qa_policy_for_network, max_vm_gas, max_vm_gas_declared,
-    max_vm_gas_with, multisig_reserved_accounts, read_multisig, read_multisig_proposal,
-    read_vesting_schedule, report_liveness_v2_gas, settle_expired_serve_challenges,
-    vesting_reserved_accounts, vesting_schedule_count, LivenessV2Schedule, MultisigAccount,
-    MultisigProposal, TransferState, VestingSchedule, Vm, VmError, VmExecutionResult,
-    GAS_BATCH_BASE, GAS_BATCH_CONTRACT_BUDGET, GAS_PER_BATCH_CONTRACT_CALL_STEP,
-    GAS_PER_BATCH_TRANSFER, GAS_PER_CONTRACT_CALL, GAS_PER_CONTRACT_DEPLOY_INIT,
-    GAS_PER_GOVERNANCE_ACCOUNT_SCANNED, GAS_PER_LIVENESS_SIGNATURE, GAS_PER_TRANSFER,
-    QA_REVIEWER_MIN_EPOCHS,
+    canonical_qa_policy_at, canonical_qa_policy_for_network, insert_genesis_vesting_schedule,
+    max_vm_gas, max_vm_gas_declared, max_vm_gas_with, multisig_reserved_accounts, read_multisig,
+    read_multisig_proposal, read_vesting_schedule, report_liveness_v2_gas,
+    settle_expired_serve_challenges, vesting_reserved_accounts, vesting_schedule_count,
+    LivenessV2Schedule, MultisigAccount, MultisigProposal, TransferState, VestingSchedule, Vm,
+    VmError, VmExecutionResult, GAS_BATCH_BASE, GAS_BATCH_CONTRACT_BUDGET,
+    GAS_PER_BATCH_CONTRACT_CALL_STEP, GAS_PER_BATCH_TRANSFER, GAS_PER_CONTRACT_CALL,
+    GAS_PER_CONTRACT_DEPLOY_INIT, GAS_PER_GOVERNANCE_ACCOUNT_SCANNED, GAS_PER_LIVENESS_SIGNATURE,
+    GAS_PER_TRANSFER, QA_REVIEWER_MIN_EPOCHS,
 };

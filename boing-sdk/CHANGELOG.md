@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Interface registry v2 and builder attestation registry v2** — hashed-key registries (security review 2026-12): `buildInterfaceRegistryV2DeployMetaTx`, `predictInterfaceRegistryV2Create2Address`, `CANONICAL_BOING_TESTNET_INTERFACE_REGISTRY_V2_HEX` (predicted), `interfaceRegistryLayoutOfBytecode`; `fetchInterfaceRecord` and the interface key helpers take a layout (`'v1'` / `'v2'`); `buildBuilderAttestationRegistryV2DeployMetaTx`. Needs the Blake3 opcode.
+- **Reference NFT collection v5** — v4 with hashed per-token and operator keys: `buildReferenceNftV5DeployMetaTx`, `isReferenceNftV5Bytecode`, `referenceNftV4LayoutOfBytecode`, `referenceNftV5{Owner,Metadata,Approved,Frozen,Operator}StorageKey`; `fetchReferenceNftV4Token` and `fetchReferenceNftV4IsApprovedForAll` take a layout (`4` or `5`). In v4 the holder of a token can create an unminted token with `approve` (v1–v3: `set_metadata_hash`). Needs the Blake3 opcode.
+- **Hashed-key templates (security review 2026-12)** — `hashedStorageTemplates.ts`: bytecode for fungible v5, wBOING v2, secured fungible v3, LP share token v3, LP vault v4 and multi-token / soulbound items v2; key helpers (`fungibleV5BalanceStorageKeyHex`, `securedV3*StorageKeyHex`, `lpVaultV4ShareStorageKeyHex`, `multiTokenV2BalanceStorageKeyHex`, …); `buildBoingLpVaultV4DeployTransaction`; `hashedTemplatesDeployable(blake3Height, height)`. Older templates key per-account slots as `account ^ MASK`, so a transfer to a crafted recipient can write any other slot (allowances, admin, pool pointer, minter). All of these need the Blake3 opcode (public testnet 260,000).
+- **Fungible token v5** — `BoingTokenVersion` gains `5`; `recommendedBoingTokenVersion(blake3Height, height)`; `getBoingTokenBalance` and `boingTokenBalanceStorageKeyForVersionHex` take a version.
+
+### Changed
+
+- **Token template v3 is retired for new deploys** — `assertBoingTokenDeployable(3)` throws. v3 keeps XOR balance keys, so the allowance forgery (GHSA-rc7f-6m44-f4j9) works on it once Blake3 is live; deploy v5 instead.
+
 - **Native vesting builder** — `buildVestingCreateTransaction`, `vestingEscrowAccountHex()` and `VESTING_ESCROW_DOMAIN` (default access list: sender + escrow).
 - **Pool factory v2 for a real creator** — `nativeDexPoolFactoryV2BytecodeHexFor(creatorHex)` and an optional `creatorHex` on `predictNativeDexPoolFactoryV2Address`. `NATIVE_DEX_POOL_FACTORY_V2_BYTECODE_HEX` is built for the keyless `PROTOCOL_TREASURY`, which nobody can sign for, so a factory deployed from it can create no pools; deploy the build for the key that will call `create_pool` (mainnet beta: the genesis `treasury` key).
 - **Payout queue batches and vesting** — `BoingPayoutQueue.batch(calls)` (native batch, up to 16 steps) and `vestingCreate({ beneficiaryHex, amount, firstUnlockTime, periodSecs, periodCount })`; `PayoutRequest` gains `kind: 'batch'` and `kind: 'vestingCreate'`. Used by the Quest Rewards payout job (`docs/QUEST-REWARDS.md`).

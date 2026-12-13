@@ -9,9 +9,10 @@ use boing_execution::{
     encode_wboing_balance_of_calldata, encode_wboing_deposit_calldata,
     encode_wboing_total_supply_calldata, encode_wboing_withdraw_all_calldata,
     encode_wboing_withdraw_calldata, encode_wboing_withdraw_to_calldata, failed_tx_fee_amount_in,
+    ref_fungible_allowance_key, ref_fungible_v5_allowance_key, ref_fungible_v5_balance_key,
     reference_fungible_template_v2_bytecode, reserve_a_key, reserve_b_key, total_lp_supply_key,
-    wrapped_boing_bytecode, BlockExecutor, ExecutionHistory, Vm, VmError, VmExecutionContext,
-    REF_FUNGIBLE_BALANCE_XOR,
+    wrapped_boing_bytecode, wrapped_boing_v2_bytecode, BlockExecutor, ExecutionHistory, Vm,
+    VmError, VmExecutionContext, REF_FUNGIBLE_BALANCE_XOR,
 };
 use boing_primitives::{
     nonce_derived_contract_address, AccessList, Account, AccountId, AccountState, BatchCall,
@@ -510,21 +511,30 @@ struct W {
     st: StateStore,
     nonces: std::collections::HashMap<AccountId, u64>,
     w: AccountId,
+    /// wBOING v2 (hashed fungible-v5 slots).
+    v2: bool,
 }
 
 impl W {
     fn new(holders: &[AccountId]) -> Self {
+        Self::with_code(holders, false)
+    }
+    fn with_code(holders: &[AccountId], v2: bool) -> Self {
         let deployer = acct(0xd0);
         let mut ids: Vec<(AccountId, u128)> = holders.iter().map(|h| (*h, 1_000_000 * B)).collect();
         ids.push((deployer, 1_000 * B));
-        let vm = Vm::new();
+        let mut vm = Vm::new();
+        if v2 {
+            vm.set_blake3_from(Some(1));
+        }
+        let code = if v2 {
+            wrapped_boing_v2_bytecode()
+        } else {
+            wrapped_boing_bytecode()
+        };
         let mut st = funded(&ids);
         vm.execute_with_context(
-            &tx(
-                deployer,
-                0,
-                deploy_payload(wrapped_boing_bytecode(), "token"),
-            ),
+            &tx(deployer, 0, deploy_payload(code, "token")),
             &mut st,
             ctx(1),
         )
@@ -536,6 +546,7 @@ impl W {
             st,
             nonces,
             w: nonce_derived_contract_address(&deployer, 0),
+            v2,
         }
     }
     fn exec(&mut self, who: AccountId, p: TransactionPayload) -> Result<Vec<u8>, VmError> {
@@ -558,6 +569,9 @@ impl W {
         for i in 0..32 {
             k[i] = who.0[i] ^ REF_FUNGIBLE_BALANCE_XOR[i];
         }
+        if self.v2 {
+            k = ref_fungible_v5_balance_key(who);
+        }
         let w = self.st.get_contract_storage(&self.w, &k);
         u128::from_be_bytes(w[16..].try_into().unwrap())
     }
@@ -574,8 +588,65 @@ impl W {
 
 #[test]
 fn wboing_wraps_and_unwraps_one_to_one() {
+    wraps_and_unwraps(false);
+}
+
+#[test]
+fn wboing_v2_wraps_and_unwraps_one_to_one() {
+    wraps_and_unwraps(true);
+}
+
+/// GHSA-rc7f-6m44-f4j9 on wBOING: in v1 a transfer to `allowance_key ^ BALANCE_XOR` forges a
+/// victim's allowance; in v2 the same transfers credit plain balances and `transfer_from` fails.
+#[test]
+fn wboing_allowance_forgery_v1_vs_v2() {
+    for v2 in [false, true] {
+        let (victim, attacker) = (acct(0xa1), acct(0xe0));
+        let mut w = W::with_code(&[victim, attacker], v2);
+        let wb = w.w;
+        w.exec(
+            victim,
+            call_value(wb, encode_wboing_deposit_calldata(), 10 * B),
+        )
+        .unwrap();
+        w.exec(
+            attacker,
+            call_value(wb, encode_wboing_deposit_calldata(), B),
+        )
+        .unwrap();
+        let keys = [
+            ref_fungible_allowance_key(&victim, &attacker),
+            ref_fungible_v5_allowance_key(&victim, &attacker),
+        ];
+        for k in keys {
+            let mut fake = [0u8; 32];
+            for i in 0..32 {
+                fake[i] = k[i] ^ REF_FUNGIBLE_BALANCE_XOR[i];
+            }
+            let _ = w.exec(
+                attacker,
+                call(wb, encode_transfer_calldata(&AccountId(fake), B / 2)),
+            );
+        }
+        let r = w
+            .exec(
+                attacker,
+                call(wb, encode_transfer_from_calldata(&victim, &attacker, B / 2)),
+            )
+            .unwrap();
+        if v2 {
+            assert!(r.is_empty(), "v2: no allowance, nothing moves");
+            assert_eq!(w.tok(&victim), 10 * B);
+        } else {
+            assert_eq!(word_u128(&r), 1, "v1 is vulnerable (pinned)");
+            assert_eq!(w.tok(&victim), 10 * B - B / 2);
+        }
+    }
+}
+
+fn wraps_and_unwraps(v2: bool) {
     let (alice, bob, carol) = (acct(0xa1), acct(0xb0), acct(0xc0));
-    let mut w = W::new(&[alice, bob, carol]);
+    let mut w = W::with_code(&[alice, bob, carol], v2);
     let wb = w.w;
     let a0 = bal(&w.st, &alice);
     let r = w

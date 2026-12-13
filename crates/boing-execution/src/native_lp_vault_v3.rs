@@ -55,15 +55,29 @@ pub const LP_VAULT_V3_INIT_PREFIX_LEN: usize = 3 * 33;
 /// v3 runtime: v2 without the `0xC0` configure entry point.
 #[must_use]
 pub fn native_lp_vault_v3_runtime_bytecode() -> Vec<u8> {
-    lp_vault_runtime(false)
+    lp_vault_runtime(false, false)
 }
+
+/// LP vault **v4** runtime: v3 (deploy-time pairing, no configure) with **hashed share keys**
+/// ([`crate::native_lp_vault_v2::lp_vault_v4_share_key`]). In v2/v3 a share slot is
+/// `holder ^ LP_VAULT_V2_SHARE_XOR`, so `transfer_shares` to a crafted recipient rewrites the pool
+/// pointer (GHSA-93wf-cgv7-7rw6). Selectors, calldata, configuration slots and logs are v3's. Needs
+/// the Blake3 opcode (testnet height 260,000).
+#[must_use]
+pub fn native_lp_vault_v4_runtime_bytecode() -> Vec<u8> {
+    lp_vault_runtime(false, true)
+}
+
+/// CREATE2 salt for [`native_lp_vault_v4_deploy_bytecode`].
+pub const NATIVE_LP_VAULT_V4_CREATE2_SALT: [u8; 32] =
+    *b"BOING_LP_VAULT_V4\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
 
 // Init scratch memory: config words below the runtime image, which is written last from offset 0.
 const M_POOL: u64 = 0;
 const M_TA: u64 = 32;
 const M_TB: u64 = 64;
 
-fn init_body(pool: &AccountId, token_a: &AccountId, token_b: &AccountId) -> Vec<u8> {
+fn init_body(pool: &AccountId, token_a: &AccountId, token_b: &AccountId, v4: bool) -> Vec<u8> {
     let mut a = Asm::new();
     let fail = a.label();
     a.push(&pool.0).push(&token_a.0).push(&token_b.0);
@@ -84,7 +98,11 @@ fn init_body(pool: &AccountId, token_a: &AccountId, token_b: &AccountId) -> Vec<
         .push_u(M_POOL)
         .op(Opcode::Log2);
     // Copy the runtime image to memory[0..] and return it.
-    let mut rt = native_lp_vault_v3_runtime_bytecode();
+    let mut rt = if v4 {
+        native_lp_vault_v4_runtime_bytecode()
+    } else {
+        native_lp_vault_v3_runtime_bytecode()
+    };
     let len = rt.len() as u64;
     rt.resize(rt.len().div_ceil(32) * 32, 0);
     for (i, ch) in rt.chunks_exact(32).enumerate() {
@@ -103,7 +121,42 @@ fn init_body(pool: &AccountId, token_a: &AccountId, token_b: &AccountId) -> Vec<
 pub fn native_lp_vault_v3_init_tail() -> Vec<u8> {
     let one = AccountId([1; 32]);
     let two = AccountId([2; 32]);
-    init_body(&one, &one, &two)[LP_VAULT_V3_INIT_PREFIX_LEN..].to_vec()
+    init_body(&one, &one, &two, false)[LP_VAULT_V3_INIT_PREFIX_LEN..].to_vec()
+}
+
+/// v4 twin of [`native_lp_vault_v3_init_tail`] (same prefix layout).
+#[must_use]
+pub fn native_lp_vault_v4_init_tail() -> Vec<u8> {
+    let one = AccountId([1; 32]);
+    let two = AccountId([2; 32]);
+    init_body(&one, &one, &two, true)[LP_VAULT_V3_INIT_PREFIX_LEN..].to_vec()
+}
+
+/// v4 deploy payload (`0xFD ‖ init`), same layout as v3. Deploy with purpose `dapp`.
+#[must_use]
+pub fn native_lp_vault_v4_deploy_bytecode(
+    pool: &AccountId,
+    token_a: &AccountId,
+    token_b: &AccountId,
+) -> Vec<u8> {
+    let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
+    out.extend(init_body(pool, token_a, token_b, true));
+    out
+}
+
+/// Address of a v4 vault deployed by `deployer` with [`NATIVE_LP_VAULT_V4_CREATE2_SALT`].
+#[must_use]
+pub fn native_lp_vault_v4_create2_address(
+    deployer: &AccountId,
+    pool: &AccountId,
+    token_a: &AccountId,
+    token_b: &AccountId,
+) -> AccountId {
+    create2_contract_address(
+        deployer,
+        &NATIVE_LP_VAULT_V4_CREATE2_SALT,
+        &native_lp_vault_v4_deploy_bytecode(pool, token_a, token_b),
+    )
 }
 
 /// Full deploy payload (`0xFD ‖ init`) for a vault paired with `pool` / `token_a` / `token_b`.
@@ -115,7 +168,7 @@ pub fn native_lp_vault_v3_deploy_bytecode(
     token_b: &AccountId,
 ) -> Vec<u8> {
     let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
-    out.extend(init_body(pool, token_a, token_b));
+    out.extend(init_body(pool, token_a, token_b, false));
     out
 }
 
@@ -179,7 +232,7 @@ mod tests {
             block_timestamp: 0,
             native_value: false,
             vm_hardening: true,
-            blake3_opcode: false,
+            blake3_opcode: true,
             jump_strict: true,
             qa_canonical: false,
         }
@@ -466,5 +519,167 @@ mod tests {
         assert_eq!(out.logs[0].topics[0], LP_VAULT_V3_TOPIC_CREATED);
         assert_eq!(out.logs[0].topics[1], ALICE.0);
         assert_eq!(out.logs[0].data, [POOL.0, TA.0, TB.0].concat());
+    }
+
+    // ---- v4 (hashed share keys) ----
+    use crate::native_lp_vault_v2::lp_vault_v4_share_key;
+
+    fn v4_vault_with_bob_shares(pool_code: Vec<u8>) -> (StateStore, AccountId, u128) {
+        let mut st = env(pool_code);
+        let vault = AccountId([0xd4; 32]);
+        assert!(deploy_init(
+            &mut st,
+            ALICE,
+            vault,
+            &native_lp_vault_v4_deploy_bytecode(&POOL, &TA, &TB)
+        ));
+        assert_eq!(
+            st.get_contract_code(&vault).unwrap(),
+            &native_lp_vault_v4_runtime_bytecode()
+        );
+        ok(&mut st, BOB, TA, &encode_approve_calldata(&vault, 10_000));
+        ok(&mut st, BOB, TB, &encode_approve_calldata(&vault, 20_000));
+        let r = ok(
+            &mut st,
+            BOB,
+            vault,
+            &encode_lp_vault_v2_deposit_calldata(10_000, 20_000, 1, 0),
+        );
+        (st, vault, tail(&r.try_into().unwrap()))
+    }
+
+    #[test]
+    fn v4_deposit_withdraw_and_transfer_on_hashed_slots() {
+        for pool_code in [
+            constant_product_pool_bytecode_v8(),
+            constant_product_pool_bytecode_v10(),
+            constant_product_pool_bytecode_v12(),
+        ] {
+            let (mut st, vault, shares) = v4_vault_with_bob_shares(pool_code);
+            assert!(shares > 0);
+            let sh = |st: &StateStore, who: AccountId| {
+                tail(&st.get_contract_storage(&vault, &lp_vault_v4_share_key(&who)))
+            };
+            assert_eq!(sh(&st, BOB), shares);
+            assert_eq!(
+                st.get_contract_storage(&vault, &lp_vault_v2_share_key(&BOB)),
+                [0u8; 32]
+            );
+            ok(
+                &mut st,
+                BOB,
+                vault,
+                &encode_lp_vault_v2_transfer_shares_calldata(&ALICE, 1),
+            );
+            assert_eq!(sh(&st, ALICE), 1);
+            ok(
+                &mut st,
+                BOB,
+                vault,
+                &encode_lp_vault_v2_withdraw_calldata(shares - 1, 1, 1, 0),
+            );
+            assert_eq!(sh(&st, BOB), 0);
+            assert!(bal(&st, TA, BOB) > 90_000 && bal(&st, TB, BOB) > 80_000);
+        }
+    }
+
+    /// GHSA-93wf-cgv7-7rw6: on v3 a one-share transfer to `pool_key ^ SHARE_XOR` rewrites the pool
+    /// pointer; on v4 the configuration slots cannot be reached and withdrawals still pay out.
+    #[test]
+    fn v4_share_transfers_cannot_touch_configuration() {
+        use crate::native_lp_vault_v2::LP_VAULT_V2_SHARE_XOR;
+        let cfg = [
+            lp_vault_v2_configured_key(),
+            lp_vault_v2_pool_key(),
+            lp_vault_v2_token_a_key(),
+            lp_vault_v2_token_b_key(),
+            lp_vault_v2_total_shares_key(),
+            lp_vault_v2_lock_key(),
+        ];
+        let aliases = |k: &[u8; 32]| {
+            let mut x = [0u8; 32];
+            for i in 0..32 {
+                x[i] = k[i] ^ LP_VAULT_V2_SHARE_XOR[i];
+            }
+            [AccountId(x), AccountId(*k)]
+        };
+
+        // v3 is vulnerable (pinned).
+        let mut st = env(constant_product_pool_bytecode_v10());
+        let v3 = AccountId([0xd3; 32]);
+        assert!(deploy_init(
+            &mut st,
+            ALICE,
+            v3,
+            &native_lp_vault_v3_deploy_bytecode(&POOL, &TA, &TB)
+        ));
+        ok(&mut st, BOB, TA, &encode_approve_calldata(&v3, 10_000));
+        ok(&mut st, BOB, TB, &encode_approve_calldata(&v3, 20_000));
+        ok(
+            &mut st,
+            BOB,
+            v3,
+            &encode_lp_vault_v2_deposit_calldata(10_000, 20_000, 1, 0),
+        );
+        ok(
+            &mut st,
+            BOB,
+            v3,
+            &encode_lp_vault_v2_transfer_shares_calldata(&aliases(&lp_vault_v2_pool_key())[0], 1),
+        );
+        assert_ne!(
+            st.get_contract_storage(&v3, &lp_vault_v2_pool_key()),
+            POOL.0
+        );
+
+        let (mut st, vault, shares) =
+            v4_vault_with_bob_shares(constant_product_pool_bytecode_v10());
+        let before: Vec<_> = cfg
+            .iter()
+            .map(|k| st.get_contract_storage(&vault, k))
+            .collect();
+        for k in &cfg[..4] {
+            for r in aliases(k) {
+                let _ = call(
+                    &mut st,
+                    BOB,
+                    vault,
+                    &encode_lp_vault_v2_transfer_shares_calldata(&r, 1),
+                );
+            }
+        }
+        let moved = 8u128;
+        let after: Vec<_> = cfg
+            .iter()
+            .map(|k| st.get_contract_storage(&vault, k))
+            .collect();
+        assert_eq!(before[..4], after[..4], "pairing untouched");
+        assert_eq!(before[4], after[4], "total shares untouched");
+        let a0 = bal(&st, TA, BOB);
+        ok(
+            &mut st,
+            BOB,
+            vault,
+            &encode_lp_vault_v2_withdraw_calldata(shares - moved, 1, 1, 0),
+        );
+        assert!(bal(&st, TA, BOB) > a0, "withdraw still pays out");
+    }
+
+    #[test]
+    fn v4_passes_qa_and_tail_is_pairing_independent() {
+        use boing_qa::{check_contract_deploy_full, QaResult};
+        let payload = native_lp_vault_v4_deploy_bytecode(&POOL, &TA, &TB);
+        let r = check_contract_deploy_full(
+            &payload,
+            Some("dapp"),
+            None,
+            &RuleRegistry::new().with_blake3_opcodes(true),
+        );
+        assert!(matches!(r, QaResult::Allow), "{r:?}");
+        assert!(payload.ends_with(&native_lp_vault_v4_init_tail()));
+        assert_ne!(
+            native_lp_vault_v4_create2_address(&ALICE, &POOL, &TA, &TB),
+            native_lp_vault_v3_create2_address(&ALICE, &POOL, &TA, &TB)
+        );
     }
 }

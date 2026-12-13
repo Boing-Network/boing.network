@@ -264,10 +264,14 @@ const S_RET: u64 = 2336;
 const S_LOG: u64 = 2368;
 /// Account debited by `burn` (soulbound variant).
 const S_FROM: u64 = 2432;
+/// v2 hash preimage (tag ‖ account ‖ item word).
+const S_HASH: u64 = 2560;
 
 struct Asm {
     c: Vec<u8>,
     faults: Vec<usize>,
+    /// v2: hashed balance keys.
+    hashed: bool,
 }
 
 impl Asm {
@@ -345,6 +349,17 @@ impl Asm {
     }
     /// Account word on the stack → balance key for `mem[S_ITEM]` on the stack.
     fn balance_key_tail(&mut self) {
+        if self.hashed {
+            // BLAKE3(tag ‖ account ‖ item_word): the full account, no shared namespace.
+            self.mstore(S_HASH + 32);
+            self.copy(S_ITEM, S_HASH + 64);
+            self.push(&REF_MT_V2_BALANCE_TAG);
+            self.mstore(S_HASH);
+            self.push_u64(96);
+            self.push_u64(S_HASH);
+            self.op(Opcode::Blake3);
+            return;
+        }
         self.push_u64(64);
         self.op(Opcode::Shr);
         self.push_u64(64);
@@ -542,7 +557,7 @@ fn emit_batch(a: &mut Asm, is_mint: bool) {
 /// transaction (batches are all-or-nothing). Unknown selectors fault too.
 #[must_use]
 pub fn reference_multi_token_runtime_bytecode() -> Vec<u8> {
-    build_runtime(false)
+    build_runtime(false, false)
 }
 
 /// Runtime of the **soulbound items** variant: same storage layout, selectors, logs and admin model as
@@ -551,13 +566,57 @@ pub fn reference_multi_token_runtime_bytecode() -> Vec<u8> {
 /// game revokes an item) and `soulbound()` → `1`. Purpose category `nft`.
 #[must_use]
 pub fn reference_soulbound_items_runtime_bytecode() -> Vec<u8> {
-    build_runtime(true)
+    build_runtime(true, false)
 }
 
-fn build_runtime(soulbound: bool) -> Vec<u8> {
+/// v2 balance-mapping tag.
+pub const REF_MT_V2_BALANCE_TAG: [u8; 32] = tag32(b"BOING_REFMT_BAL_V2");
+
+/// Multi-token **v2** balance slot: `BLAKE3(pad32("BOING_REFMT_BAL_V2") ‖ account ‖ item_id_word)`.
+#[must_use]
+pub fn multi_token_v2_balance_storage_key(account: &AccountId, item_id: u64) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&REF_MT_V2_BALANCE_TAG, &[&account.0, &word_u64(item_id)])
+}
+
+/// Multi-token **v2** runtime: v1's selectors, calldata, logs and supply / metadata / admin slots,
+/// with balances at [`multi_token_v2_balance_storage_key`]. In v1 a balance slot is
+/// `(account[..24] ‖ item) ^ REF_MT_BALANCE_XOR`, so a transfer to a crafted recipient adds to an
+/// item's total supply or metadata word (same class as GHSA-rc7f-6m44-f4j9). Needs the Blake3 opcode
+/// (testnet height 260,000).
+#[must_use]
+pub fn reference_multi_token_v2_runtime_bytecode() -> Vec<u8> {
+    build_runtime(false, true)
+}
+
+/// Soulbound items **v2** runtime (v1 soulbound with v2 balance keys).
+#[must_use]
+pub fn reference_soulbound_items_v2_runtime_bytecode() -> Vec<u8> {
+    build_runtime(true, true)
+}
+
+/// Multi-token v2 deploy payload: **`0xFD` || init** (admin = deployer).
+#[must_use]
+pub fn reference_multi_token_v2_deploy_bytecode() -> Vec<u8> {
+    let rt = reference_multi_token_v2_runtime_bytecode();
+    let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
+    out.extend(reference_multi_token_init_bytecode(&rt));
+    out
+}
+
+/// Soulbound items v2 deploy payload: **`0xFD` || init** (admin = deployer).
+#[must_use]
+pub fn reference_soulbound_items_v2_deploy_bytecode() -> Vec<u8> {
+    let rt = reference_soulbound_items_v2_runtime_bytecode();
+    let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
+    out.extend(reference_multi_token_init_bytecode(&rt));
+    out
+}
+
+fn build_runtime(soulbound: bool, hashed: bool) -> Vec<u8> {
     let mut a = Asm {
         c: Vec::new(),
         faults: Vec::new(),
+        hashed,
     };
     // Selector = low byte of word 0.
     a.mload(0);
@@ -742,6 +801,7 @@ pub fn reference_multi_token_init_bytecode(runtime: &[u8]) -> Vec<u8> {
     let mut a = Asm {
         c: Vec::new(),
         faults: Vec::new(),
+        hashed: false,
     };
     a.op(Opcode::Caller);
     a.push(&ref_multi_token_admin_key());
@@ -795,18 +855,70 @@ mod tests {
     const BOB: AccountId = AccountId([0xb2; 32]);
     const MT: AccountId = AccountId([0x3c; 32]);
 
+    thread_local! {
+        /// Run the shared behaviour tests against the v2 (hashed balance keys) runtime.
+        static V2: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    fn v2() -> bool {
+        V2.with(std::cell::Cell::get)
+    }
+
+    fn with_v2(t: fn()) {
+        V2.with(|c| c.set(true));
+        t();
+        V2.with(|c| c.set(false));
+    }
+
+    fn run_ctx(
+        it: &mut Interpreter,
+        who: AccountId,
+        cd: &[u8],
+        st: &mut StateStore,
+    ) -> Result<u64, VmError> {
+        let ctx = crate::interpreter::VmExecutionContext {
+            block_height: 260_000,
+            block_timestamp: 1,
+            native_value: true,
+            vm_hardening: false,
+            blake3_opcode: true,
+            jump_strict: true,
+            qa_canonical: false,
+        };
+        it.run_with_qa(who, MT, cd, st, &boing_qa::RuleRegistry::new(), ctx)
+    }
+
+    fn balance_slot(who: &AccountId, item: u64) -> [u8; 32] {
+        if v2() {
+            multi_token_v2_balance_storage_key(who, item)
+        } else {
+            multi_token_balance_storage_key(who, item)
+        }
+    }
+
     fn deploy() -> StateStore {
         let mut st = StateStore::new();
         st.insert(Account {
             id: MT,
             state: Default::default(),
         });
-        let deploy = reference_multi_token_deploy_bytecode();
+        let deploy = if v2() {
+            reference_multi_token_v2_deploy_bytecode()
+        } else {
+            reference_multi_token_deploy_bytecode()
+        };
         assert_eq!(deploy[0], CONTRACT_DEPLOY_INIT_CODE_MARKER);
         let mut it = Interpreter::new(deploy[1..].to_vec(), GAS_PER_CONTRACT_CALL);
-        it.run(ADMIN, MT, &[], &mut st).unwrap();
+        run_ctx(&mut it, ADMIN, &[], &mut st).unwrap();
         let rt = it.return_data.expect("init returns runtime");
-        assert_eq!(rt, reference_multi_token_runtime_bytecode());
+        assert_eq!(
+            rt,
+            if v2() {
+                reference_multi_token_v2_runtime_bytecode()
+            } else {
+                reference_multi_token_runtime_bytecode()
+            }
+        );
         st.set_contract_code(MT, rt);
         st
     }
@@ -816,7 +928,7 @@ mod tests {
         let cp = st.checkpoint();
         let code = st.get_contract_code(&MT).unwrap().clone();
         let mut it = Interpreter::new(code, GAS_PER_CONTRACT_CALL);
-        match it.run(who, MT, cd, st) {
+        match run_ctx(&mut it, who, cd, st) {
             Ok(_) => Ok(it),
             Err(e) => {
                 st.revert(cp);
@@ -841,8 +953,7 @@ mod tests {
     fn bal(st: &mut StateStore, who: &AccountId, item: u64) -> u128 {
         let it = call(st, BOB, &encode_mt_balance_of_calldata(who, item)).unwrap();
         let via_call = u128_of(it.return_data.as_deref().unwrap());
-        let via_slot =
-            u128_of(&st.get_contract_storage(&MT, &multi_token_balance_storage_key(who, item)));
+        let via_slot = u128_of(&st.get_contract_storage(&MT, &balance_slot(who, item)));
         assert_eq!(
             via_call, via_slot,
             "balance_of must equal the documented slot"
@@ -1226,12 +1337,23 @@ mod tests {
             id: MT,
             state: Default::default(),
         });
-        let deploy = reference_soulbound_items_deploy_bytecode();
+        let deploy = if v2() {
+            reference_soulbound_items_v2_deploy_bytecode()
+        } else {
+            reference_soulbound_items_deploy_bytecode()
+        };
         assert_eq!(deploy[0], CONTRACT_DEPLOY_INIT_CODE_MARKER);
         let mut it = Interpreter::new(deploy[1..].to_vec(), GAS_PER_CONTRACT_CALL);
-        it.run(ADMIN, MT, &[], &mut st).unwrap();
+        run_ctx(&mut it, ADMIN, &[], &mut st).unwrap();
         let rt = it.return_data.expect("init returns runtime");
-        assert_eq!(rt, reference_soulbound_items_runtime_bytecode());
+        assert_eq!(
+            rt,
+            if v2() {
+                reference_soulbound_items_v2_runtime_bytecode()
+            } else {
+                reference_soulbound_items_runtime_bytecode()
+            }
+        );
         st.set_contract_code(MT, rt);
         st
     }
@@ -1327,6 +1449,87 @@ mod tests {
         ] {
             let r = check_contract_deploy_full(&code, Some("nft"), None, &registry);
             assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "got {r:?}");
+        }
+    }
+
+    // ---- v2 (hashed balance keys): the behaviour tests above, on the v2 runtimes ----
+
+    #[test]
+    fn v2_runs_the_shared_behaviour_tests() {
+        for t in [
+            init_sets_deployer_admin as fn(),
+            mint_then_transfer_moves_shared_item_balances,
+            insufficient_balance_faults_and_leaves_state,
+            unauthorized_mint_metadata_and_admin_transfer_fault,
+            invalid_arguments_fault,
+            item_metadata_is_type_level,
+            mint_batch_and_transfer_batch,
+            transfer_admin_hands_over_mint_rights,
+            soulbound_items_cannot_be_transferred,
+            soulbound_burn_by_holder_or_admin_only,
+            soulbound_flag_identifies_the_variant,
+        ] {
+            with_v2(t);
+        }
+    }
+
+    /// v1: a transfer to `(supply_key ^ BAL_XOR)[..24]` adds to an item's total supply (pinned).
+    /// v2: balances are hashed over the whole account, so supply, metadata and admin are unreachable.
+    #[test]
+    fn v2_crafted_recipients_cannot_touch_supply_metadata_or_admin() {
+        let item = 7u64;
+        let targets = [
+            xor32(&word_u64(item), &REF_MT_SUPPLY_XOR),
+            xor32(&word_u64(item), &REF_MT_METADATA_XOR),
+            ref_multi_token_admin_key(),
+        ];
+        for use_v2 in [false, true] {
+            V2.with(|c| c.set(use_v2));
+            let mut st = deploy();
+            call(&mut st, ADMIN, &encode_mt_mint_calldata(&ALICE, item, 100)).unwrap();
+            let meta = [0x11u8; 32];
+            call(
+                &mut st,
+                ADMIN,
+                &encode_mt_set_item_metadata_calldata(item, &meta),
+            )
+            .unwrap();
+            for k in targets {
+                let alias = xor32(&k, &REF_MT_BALANCE_XOR);
+                for r in [alias, k] {
+                    let _ = call(
+                        &mut st,
+                        ALICE,
+                        &encode_mt_transfer_calldata(&AccountId(r), item, 1),
+                    );
+                }
+            }
+            let s = supply(&mut st, item);
+            if use_v2 {
+                assert_eq!(s, 100);
+                assert_eq!(st.get_contract_storage(&MT, &targets[1]), meta);
+                assert_eq!(st.get_contract_storage(&MT, &targets[2]), ADMIN.0);
+            } else {
+                assert_ne!(s, 100, "v1 is affected (pinned)");
+            }
+        }
+        V2.with(|c| c.set(false));
+    }
+
+    #[test]
+    fn v2_deploy_bytecode_passes_protocol_qa() {
+        use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
+        for code in [
+            reference_multi_token_v2_deploy_bytecode(),
+            reference_soulbound_items_v2_deploy_bytecode(),
+        ] {
+            let r = check_contract_deploy_full(
+                &code,
+                Some("nft"),
+                None,
+                &RuleRegistry::new().with_blake3_opcodes(true),
+            );
+            assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "{r:?}");
         }
     }
 }

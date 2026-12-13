@@ -135,6 +135,12 @@ Verify after deploy (`attestations_count` → zero word): use the **Verify (publ
 3. `attest` (note_hash optional zeros).
 4. UIs scan `get_attestation_at` / logs; show latest active per builder.
 
+## Registry v2 (hashed claimer keys)
+
+In v1 an asset's claimer slot is `asset ^ CLAIMER_MASK`, and `claim_asset` is first-caller. Claiming a crafted asset writes the caller into any empty slot, and `transfer_asset_claimer` then sets that slot to any value. A revoked (zeroed) record can therefore be refilled with a forged attestation that names any builder. On an empty registry, the count can also be pushed past the cap (security review 2026-12).
+
+**v2** keeps v1's selectors, calldata, records and logs, and moves claimer slots to `BLAKE3(pad32("BOING_ATT_CLAIMER_V2") ‖ asset)`. CREATE2 salt `BOING_BUILDER_ATTEST_REG_V2`. It needs the Blake3 opcode (block 260,000). SDK: `buildBuilderAttestationRegistryV2DeployMetaTx`. Until v2 is live, cross-check v1 records against `BOING_BLDR_ATTEST_REG1` attest logs.
+
 ## Related
 
 - Companions authority: [BOING-LINKED-NFT-TOKEN.md](BOING-LINKED-NFT-TOKEN.md)

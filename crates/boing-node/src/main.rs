@@ -448,11 +448,31 @@ async fn run(args: Args) -> anyhow::Result<()> {
     if open_set.is_some() && leader_election_is_vrf(args.leader_election.as_deref()) {
         anyhow::bail!("open validator-set mode requires round_robin leader election");
     }
+    let anchor_rotation = boing_node::network_preset::resolve_anchor_rotation(
+        boing_node::network_preset::preset_from_env().as_ref(),
+        std::env::var("BOING_ANCHOR_ROTATION").ok().as_deref(),
+    )
+    .map_err(|e| anyhow::anyhow!("anchor rotation: {e}"))?;
     let open_params = open_set.as_ref().map(|c| {
         let mut p = c.params.clone();
         p.anchors = validators.clone();
+        p.anchor_rotation = anchor_rotation.clone();
         (p, Duration::from_millis(c.fallback_timeout_ms))
     });
+    if let Some(r) = open_params
+        .as_ref()
+        .and_then(|(p, _)| p.anchor_rotation.as_ref())
+    {
+        tracing::info!(
+            "Anchor rotation: from height {} the anchors are {:?} (local {})",
+            r.from_height,
+            r.anchors
+                .iter()
+                .map(|a| hex::encode(a.0))
+                .collect::<Vec<_>>(),
+            hex::encode(local_validator.0)
+        );
+    }
     if let Some((p, t)) = &open_params {
         tracing::info!(
             "Open validator set: activation_height={} anchors={} bond={} epoch_len={} max_open={} window={} threshold_bps={} jail_cooldown={} fallback={:?}",
@@ -1261,6 +1281,20 @@ fn apply_consensus_v2(n: &mut node::BoingNode) -> anyhow::Result<()> {
     let chain_id = boing_node::network_preset::effective_chain_id(history.as_ref()).unwrap_or(0);
     match from {
         Some(h) => {
+            // Consensus v2 signs every proposal, vote and timeout. A validator whose signatures
+            // count toward v2 quorums but that has no key can never sign one, so the chain stalls
+            // at `h` (testnet, 2026-12-12: keyless anchor 0x0101…01 at 210,000).
+            if n.validator_signing_key.is_none() {
+                let me = n.producer.proposer();
+                if n.consensus.v2_membership().counting_set().contains(&me) {
+                    tracing::error!(
+                        "consensus v2 starts at height {h}, but this validator ({}) counts toward v2 \
+                         quorums and has no signing key (--validator-key / BOING_VALIDATOR_KEY): it \
+                         cannot sign proposals, votes or timeouts, so the chain will stall at {h}",
+                        hex::encode(me.0)
+                    );
+                }
+            }
             n.enable_consensus_v2(h, chain_id);
             tracing::info!(
                 "Consensus v2 (locked two-phase BFT, commit certificates) from height {h}, chain id {chain_id}"

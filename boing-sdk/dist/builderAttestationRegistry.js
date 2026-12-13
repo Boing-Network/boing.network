@@ -6,6 +6,7 @@
  * **Public testnet** registry AccountId: {@link CANONICAL_BOING_TESTNET_BUILDER_ATTESTATION_REGISTRY_HEX}
  * on `https://testnet-rpc.boing.network/` (CREATE2 salt `BOING_BUILDER_ATTEST_REG_V1`, selectors `0xE0`–`0xE6`).
  */
+import { DEFAULT_BUILDER_ATTESTATION_REGISTRY_V2_BYTECODE_HEX } from './defaultHashedTemplatesBytecodeHex.js';
 import { mergeAccessListWithSimulation } from './accessList.js';
 import { buildContractDeployMetaTx, ensure0xHex, } from './canonicalDeployArtifacts.js';
 import { DEFAULT_BUILDER_ATTESTATION_REGISTRY_BYTECODE_HEX } from './defaultBuilderAttestationRegistryBytecodeHex.js';
@@ -167,6 +168,26 @@ export function resolveBuilderAttestationRegistryBytecodeHex(opts) {
     if (opts?.explicitHex?.trim())
         return ensure0xHex(opts.explicitHex);
     return ensure0xHex(DEFAULT_BUILDER_ATTESTATION_REGISTRY_BYTECODE_HEX);
+}
+/** `BOING_BUILDER_ATTEST_REG_V2` as a 32-byte salt. */
+export const BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V2_HEX = (() => {
+    const b = new Uint8Array(32);
+    b.set(new TextEncoder().encode('BOING_BUILDER_ATTEST_REG_V2'));
+    return ensure0xHex(Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''));
+})();
+export { DEFAULT_BUILDER_ATTESTATION_REGISTRY_V2_BYTECODE_HEX };
+/**
+ * Deploy meta-tx for builder attestation registry **v2** (same calldata, records and logs as v1; claimer slots
+ * are hashed). In v1 anyone can refill a revoked record with a forged attestation through a crafted
+ * `claim_asset` + `transfer_asset_claimer` (security review 2026-12). Needs the Blake3 opcode (testnet block
+ * 260,000).
+ */
+export function buildBuilderAttestationRegistryV2DeployMetaTx(input) {
+    return buildBuilderAttestationRegistryDeployMetaTx({
+        ...input,
+        bytecodeHexOverride: DEFAULT_BUILDER_ATTESTATION_REGISTRY_V2_BYTECODE_HEX,
+        create2SaltHex: BUILDER_ATTESTATION_REGISTRY_CREATE2_SALT_V2_HEX,
+    });
 }
 export function buildBuilderAttestationRegistryDeployMetaTx(input) {
     const bytecodeHex = input?.bytecodeHexOverride?.trim()

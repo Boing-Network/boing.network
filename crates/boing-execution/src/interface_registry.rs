@@ -83,6 +83,74 @@ fn field_mask(field: u8) -> [u8; 32] {
     m
 }
 
+/// CREATE2 salt for [`interface_registry_v2_bytecode`].
+pub const INTERFACE_REGISTRY_CREATE2_SALT_V2: [u8; 32] =
+    *b"BOING_INTERFACE_REGISTRY_V2\x00\x00\x00\x00\x00";
+
+/// v2 claimer-mapping tag: `key = BLAKE3(tag ‖ contract)`.
+pub const IFACE_V2_CLAIMER_TAG: [u8; 32] =
+    *b"BOING_IFACE_CLAIMER_V2\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+/// v2 field tag base: `key = BLAKE3((tag with byte 31 = field) ‖ contract)`.
+pub const IFACE_V2_FIELD_TAG_BASE: [u8; 32] =
+    *b"BOING_IFACE_FIELD_V2\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+fn v2_field_tag(field: u8) -> [u8; 32] {
+    let mut t = IFACE_V2_FIELD_TAG_BASE;
+    t[31] = field;
+    t
+}
+
+/// Storage layout of a registry deployment: v1 (`contract ^ MASK`) or v2 (hashed keys).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InterfaceRegistryLayout {
+    V1,
+    V2,
+}
+
+impl InterfaceRegistryLayout {
+    /// Layout of `code` when it is a pinned registry runtime.
+    #[must_use]
+    pub fn of_bytecode(code: &[u8]) -> Option<Self> {
+        if code == interface_registry_v2_bytecode().as_slice() {
+            Some(Self::V2)
+        } else if code == interface_registry_bytecode().as_slice() {
+            Some(Self::V1)
+        } else {
+            None
+        }
+    }
+
+    #[must_use]
+    pub fn claimer_key(self, contract: &AccountId) -> [u8; 32] {
+        match self {
+            Self::V1 => interface_registry_claimer_storage_key(contract),
+            Self::V2 => interface_registry_v2_claimer_storage_key(contract),
+        }
+    }
+
+    #[must_use]
+    pub fn field_key(self, contract: &AccountId, field: u8) -> [u8; 32] {
+        match self {
+            Self::V1 => interface_registry_field_storage_key(contract, field),
+            Self::V2 => interface_registry_v2_field_storage_key(contract, field),
+        }
+    }
+}
+
+/// v2 claimer slot.
+#[must_use]
+pub fn interface_registry_v2_claimer_storage_key(contract: &AccountId) -> [u8; 32] {
+    crate::hashed_keys::hashed_key(&IFACE_V2_CLAIMER_TAG, &[&contract.0])
+}
+
+/// v2 record-field slot.
+#[must_use]
+pub fn interface_registry_v2_field_storage_key(contract: &AccountId, field: u8) -> [u8; 32] {
+    assert!(field <= IFACE_FIELD_PUBLISHER);
+    crate::hashed_keys::hashed_key(&v2_field_tag(field), &[&contract.0])
+}
+
 #[must_use]
 pub fn interface_registry_claimer_storage_key(contract: &AccountId) -> [u8; 32] {
     xor32(&contract.0, &IFACE_CLAIMER_XOR)
@@ -199,12 +267,32 @@ pub fn decode_iface_get_interface_return(data: &[u8]) -> Option<InterfaceRecord>
     })
 }
 
-/// Abort unless `SLOAD(calldata[32] ^ CLAIMER_XOR) == CALLER`.
-fn append_require_caller_is_claimer(code: &mut Vec<u8>, fix_aborts: &mut Vec<usize>) {
+/// v2 preimage buffer (`tag ‖ contract`), above calldata and the return buffer.
+const MEM_HASH: u64 = 1024;
+
+/// Push the slot of `calldata[32]` for the claimer (`field = None`) or a record field.
+fn append_key(code: &mut Vec<u8>, hashed: bool, field: Option<u8>) {
     push32(code, &word_u64(32));
     code.push(Opcode::MLoad as u8);
-    push32(code, &IFACE_CLAIMER_XOR);
-    code.push(Opcode::Xor as u8);
+    if hashed {
+        push32(code, &word_u64(MEM_HASH + 32));
+        code.push(Opcode::MStore as u8);
+        let tag = field.map_or(IFACE_V2_CLAIMER_TAG, v2_field_tag);
+        push32(code, &tag);
+        push32(code, &word_u64(MEM_HASH));
+        code.push(Opcode::MStore as u8);
+        push32(code, &word_u64(64));
+        push32(code, &word_u64(MEM_HASH));
+        code.push(Opcode::Blake3 as u8);
+    } else {
+        push32(code, &field.map_or(IFACE_CLAIMER_XOR, field_mask));
+        code.push(Opcode::Xor as u8);
+    }
+}
+
+/// Abort unless `SLOAD(claimer_key(calldata[32])) == CALLER`.
+fn append_require_caller_is_claimer(code: &mut Vec<u8>, fix_aborts: &mut Vec<usize>, hashed: bool) {
+    append_key(code, hashed, None);
     code.push(Opcode::SLoad as u8);
     code.push(Opcode::Caller as u8);
     code.push(Opcode::Eq as u8);
@@ -215,12 +303,9 @@ fn append_require_caller_is_claimer(code: &mut Vec<u8>, fix_aborts: &mut Vec<usi
     fix_aborts.push(fix);
 }
 
-/// Push storage key `calldata[32] ^ field_mask(field)`.
-fn append_field_key(code: &mut Vec<u8>, field: u8) {
-    push32(code, &word_u64(32));
-    code.push(Opcode::MLoad as u8);
-    push32(code, &field_mask(field));
-    code.push(Opcode::Xor as u8);
+/// Push the storage key of record field `field` of `calldata[32]`.
+fn append_field_key(code: &mut Vec<u8>, field: u8, hashed: bool) {
+    append_key(code, hashed, Some(field));
 }
 
 fn append_abort_if_top_nonzero_is_zero(code: &mut Vec<u8>, fix_aborts: &mut Vec<usize>) {
@@ -234,6 +319,22 @@ fn append_abort_if_top_nonzero_is_zero(code: &mut Vec<u8>, fix_aborts: &mut Vec<
 /// Canonical interface registry bytecode (v1). CREATE2: [`INTERFACE_REGISTRY_CREATE2_SALT_V1`].
 #[must_use]
 pub fn interface_registry_bytecode() -> Vec<u8> {
+    registry_code(false)
+}
+
+/// Interface registry **v2**: v1's selectors, calldata, return data and log, with the claimer and
+/// every record field at `BLAKE3(tag ‖ contract)`. In v1 the slots are `contract ^ MASK` and the
+/// field masks differ only in their last byte, so the record of `contract ^ d` (d = 1..15) overlaps
+/// the record of `contract`: anyone can claim that unused neighbour and, with one `set_interface`,
+/// replace a contract's interface hash and URI while its claimer and publisher stay the real deployer
+/// (security review 2026-12). Needs the Blake3 opcode (public testnet block 260,000).
+/// CREATE2: [`INTERFACE_REGISTRY_CREATE2_SALT_V2`].
+#[must_use]
+pub fn interface_registry_v2_bytecode() -> Vec<u8> {
+    registry_code(true)
+}
+
+fn registry_code(hashed: bool) -> Vec<u8> {
     // Calldata occupies memory 0..320; scratch above it.
     const MEM_KEY: u64 = 512;
     const MEM_TMP: u64 = 544;
@@ -277,10 +378,7 @@ pub fn interface_registry_bytecode() -> Vec<u8> {
             fix_aborts.push(fix);
         }
         // key → MEM_KEY
-        push32(&mut c, &word_u64(32));
-        c.push(Opcode::MLoad as u8);
-        push32(&mut c, &IFACE_CLAIMER_XOR);
-        c.push(Opcode::Xor as u8);
+        append_key(&mut c, hashed, None);
         push32(&mut c, &word_u64(MEM_KEY));
         c.push(Opcode::MStore as u8);
         // existing → MEM_TMP
@@ -317,7 +415,7 @@ pub fn interface_registry_bytecode() -> Vec<u8> {
     {
         let off = c.len();
         patch_push32_dest(&mut c, fix_jumps[1], off);
-        append_require_caller_is_claimer(&mut c, &mut fix_aborts);
+        append_require_caller_is_claimer(&mut c, &mut fix_aborts, hashed);
         // require interface_hash != 0
         push32(&mut c, &word_u64(64));
         c.push(Opcode::MLoad as u8);
@@ -340,12 +438,12 @@ pub fn interface_registry_bytecode() -> Vec<u8> {
         for (field, cd_off) in fields {
             push32(&mut c, &word_u64(cd_off));
             c.push(Opcode::MLoad as u8);
-            append_field_key(&mut c, field);
+            append_field_key(&mut c, field, hashed);
             c.push(Opcode::SStore as u8);
         }
         // publisher = CALLER
         c.push(Opcode::Caller as u8);
-        append_field_key(&mut c, IFACE_FIELD_PUBLISHER);
+        append_field_key(&mut c, IFACE_FIELD_PUBLISHER, hashed);
         c.push(Opcode::SStore as u8);
 
         // Log3(topic0, contract, interface_hash; data = uri words)
@@ -365,10 +463,7 @@ pub fn interface_registry_bytecode() -> Vec<u8> {
         let off = c.len();
         patch_push32_dest(&mut c, fix_jumps[2], off);
         // claimer
-        push32(&mut c, &word_u64(32));
-        c.push(Opcode::MLoad as u8);
-        push32(&mut c, &IFACE_CLAIMER_XOR);
-        c.push(Opcode::Xor as u8);
+        append_key(&mut c, hashed, None);
         c.push(Opcode::SLoad as u8);
         push32(&mut c, &word_u64(MEM_RET));
         c.push(Opcode::MStore as u8);
@@ -378,7 +473,7 @@ pub fn interface_registry_bytecode() -> Vec<u8> {
             order.push(IFACE_FIELD_URI0 + i as u8);
         }
         for (slot, field) in order.into_iter().enumerate() {
-            append_field_key(&mut c, field);
+            append_field_key(&mut c, field, hashed);
             c.push(Opcode::SLoad as u8);
             push32(&mut c, &word_u64(MEM_RET + 32 * (slot as u64 + 1)));
             c.push(Opcode::MStore as u8);
@@ -393,10 +488,7 @@ pub fn interface_registry_bytecode() -> Vec<u8> {
     {
         let off = c.len();
         patch_push32_dest(&mut c, fix_jumps[3], off);
-        push32(&mut c, &word_u64(32));
-        c.push(Opcode::MLoad as u8);
-        push32(&mut c, &IFACE_CLAIMER_XOR);
-        c.push(Opcode::Xor as u8);
+        append_key(&mut c, hashed, None);
         c.push(Opcode::SLoad as u8);
         push32(&mut c, &word_u64(MEM_RET));
         c.push(Opcode::MStore as u8);
@@ -413,13 +505,10 @@ pub fn interface_registry_bytecode() -> Vec<u8> {
         push32(&mut c, &word_u64(64));
         c.push(Opcode::MLoad as u8);
         append_abort_if_top_nonzero_is_zero(&mut c, &mut fix_aborts);
-        append_require_caller_is_claimer(&mut c, &mut fix_aborts);
+        append_require_caller_is_claimer(&mut c, &mut fix_aborts, hashed);
         push32(&mut c, &word_u64(64));
         c.push(Opcode::MLoad as u8);
-        push32(&mut c, &word_u64(32));
-        c.push(Opcode::MLoad as u8);
-        push32(&mut c, &IFACE_CLAIMER_XOR);
-        c.push(Opcode::Xor as u8);
+        append_key(&mut c, hashed, None);
         c.push(Opcode::SStore as u8);
         c.push(Opcode::Stop as u8);
     }
@@ -441,14 +530,57 @@ mod tests {
         AccountId([byte; 32])
     }
 
+    thread_local! {
+        static V2: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    fn v2() -> bool {
+        V2.with(std::cell::Cell::get)
+    }
+
+    fn with_v2(f: impl FnOnce()) {
+        V2.with(|c| c.set(true));
+        f();
+        V2.with(|c| c.set(false));
+    }
+
+    fn code() -> Vec<u8> {
+        if v2() {
+            interface_registry_v2_bytecode()
+        } else {
+            interface_registry_bytecode()
+        }
+    }
+
     fn run(
         state: &mut StateStore,
         registry: AccountId,
         caller: AccountId,
         calldata: &[u8],
     ) -> Interpreter {
-        let mut it = Interpreter::new(interface_registry_bytecode(), 8_000_000);
-        it.run(caller, registry, calldata, state).unwrap();
+        let mut it = Interpreter::new(code(), 8_000_000);
+        if v2() {
+            let ctx = crate::interpreter::VmExecutionContext {
+                block_height: 260_000,
+                block_timestamp: 1,
+                native_value: true,
+                vm_hardening: false,
+                blake3_opcode: true,
+                jump_strict: true,
+                qa_canonical: false,
+            };
+            it.run_with_qa(
+                caller,
+                registry,
+                calldata,
+                state,
+                &boing_qa::RuleRegistry::new(),
+                ctx,
+            )
+            .unwrap();
+        } else {
+            it.run(caller, registry, calldata, state).unwrap();
+        }
         it
     }
 
@@ -512,7 +644,7 @@ mod tests {
         let uri = "https://boing.network/interfaces/testnet/1111.json";
 
         let mut state = StateStore::new();
-        state.set_contract_code(registry, interface_registry_bytecode());
+        state.set_contract_code(registry, code());
 
         assert_eq!(get(&mut state, registry, &contract), None);
 
@@ -620,7 +752,7 @@ mod tests {
     fn unknown_selector_and_zero_contract_are_noops() {
         let registry = aid(0xfa);
         let mut state = StateStore::new();
-        state.set_contract_code(registry, interface_registry_bytecode());
+        state.set_contract_code(registry, code());
         let it = run(&mut state, registry, aid(1), &selector_word(0xE0));
         assert!(it.logs.is_empty() && it.return_data.is_none());
         run(
@@ -643,6 +775,112 @@ mod tests {
         use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
         let code = interface_registry_bytecode();
         let r = check_contract_deploy_full(&code, Some("dapp"), None, &RuleRegistry::new());
+        assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "got {r:?}");
+    }
+
+    #[test]
+    fn v2_runs_the_shared_behaviour_tests() {
+        with_v2(|| {
+            claim_set_get_roundtrip_and_auth();
+            unknown_selector_and_zero_contract_are_noops();
+        });
+    }
+
+    #[test]
+    fn v2_keys_are_distinct_and_hashed() {
+        let a = aid(0x11);
+        let mut keys = vec![interface_registry_v2_claimer_storage_key(&a)];
+        for f in 0..=IFACE_FIELD_PUBLISHER {
+            keys.push(interface_registry_v2_field_storage_key(&a, f));
+        }
+        for f in 0..=IFACE_FIELD_PUBLISHER {
+            keys.push(interface_registry_field_storage_key(&a, f));
+        }
+        let n = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), n);
+        assert_eq!(
+            InterfaceRegistryLayout::of_bytecode(&interface_registry_v2_bytecode()),
+            Some(InterfaceRegistryLayout::V2)
+        );
+        assert_eq!(
+            InterfaceRegistryLayout::of_bytecode(&interface_registry_bytecode()),
+            Some(InterfaceRegistryLayout::V1)
+        );
+        assert_eq!(InterfaceRegistryLayout::of_bytecode(&[0]), None);
+    }
+
+    /// Security review 2026-12: in v1 the record of `contract ^ 2` overlaps the record of
+    /// `contract` (field masks differ only in their last byte). Anyone can claim that unused
+    /// neighbour and, with one `set_interface`, replace the victim's interface hash and URI while
+    /// the victim's claimer and publisher stay the real deployer. v2 keeps the records apart.
+    #[test]
+    fn neighbour_record_overwrites_victim_in_v1_but_not_v2() {
+        let attack = || {
+            let registry = aid(0xfa);
+            let deployer = aid(0xd1);
+            let mallory = aid(0x66);
+            let victim = aid(0x11);
+            let mut neighbour = victim;
+            neighbour.0[31] ^= 2;
+
+            let mut state = StateStore::new();
+            state.set_contract_code(registry, code());
+            let good = interface_json_hash(br#"{"functions":[]}"#);
+            let good_uri = "https://boing.network/i.json";
+            run(
+                &mut state,
+                registry,
+                deployer,
+                &encode_iface_claim_asset_calldata(&victim),
+            );
+            let cd = encode_iface_set_interface_calldata(&victim, &good, good_uri).unwrap();
+            run(&mut state, registry, deployer, &cd);
+
+            run(
+                &mut state,
+                registry,
+                mallory,
+                &encode_iface_claim_asset_calldata(&neighbour),
+            );
+            let evil_uri = b"https://evil.example/i.json";
+            let mut cd =
+                encode_iface_set_interface_calldata(&neighbour, &[1; 32], &"x".repeat(64)).unwrap();
+            let mut uri_word = [0u8; 32];
+            uri_word[..evil_uri.len()].copy_from_slice(evil_uri);
+            cd[64..96].copy_from_slice(&uri_word); // neighbour.hash -> victim.uri0 (v1)
+            cd[128..160].copy_from_slice(&[0xee; 32]); // neighbour.uri0 -> victim.hash (v1)
+            let mut len = [0u8; 32];
+            len[31] = evil_uri.len() as u8;
+            cd[160..192].copy_from_slice(&len); // neighbour.uri1 -> victim.uri_len (v1)
+            run(&mut state, registry, mallory, &cd);
+
+            let rec = get(&mut state, registry, &victim).expect("victim record");
+            assert_eq!(rec.claimer, deployer);
+            assert_eq!(rec.publisher, deployer);
+            (rec.interface_hash, rec.uri, good, good_uri)
+        };
+        let (hash, uri, _, _) = attack();
+        assert_eq!(hash, [0xee; 32], "v1: interface hash replaced");
+        assert_eq!(uri, "https://evil.example/i.json", "v1: URI replaced");
+        with_v2(|| {
+            let (hash, uri, good, good_uri) = attack();
+            assert_eq!(hash, good, "v2: interface hash intact");
+            assert_eq!(uri, good_uri, "v2: URI intact");
+        });
+    }
+
+    #[test]
+    fn interface_registry_v2_passes_protocol_qa_with_blake3() {
+        use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
+        let code = interface_registry_v2_bytecode();
+        let r = check_contract_deploy_full(
+            &code,
+            Some("dapp"),
+            None,
+            &RuleRegistry::new().with_blake3_opcodes(true),
+        );
         assert!(matches!(r, QaResult::Allow | QaResult::Unsure), "got {r:?}");
     }
 }

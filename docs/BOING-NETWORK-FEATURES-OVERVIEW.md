@@ -3,7 +3,7 @@
 > 👋 **Everyone:** one place that lists everything Boing Network offers today: the chain, the apps, the programs, and the tools.
 > 🛠️ **Developers / operators:** every feature that switches on at a block height lists the **exact height and network**. Section 2 has the full table.
 
-**As of:** 2026-12-12 (node release `testnet-v0.1.32`, required before testnet block 260,000). Status words used below:
+**As of:** 2026-12-12 (node release `testnet-v0.1.34`, required before testnet block 225,000). Status words used below:
 
 | Status | Meaning |
 |--------|---------|
@@ -25,7 +25,7 @@ Related: [FEATURES.md](FEATURES.md) (timeline with release tags), [BOING-NETWORK
 | Chain id | **6913** (Boing Testnet) | **6914** |
 | Native coin | BOING, 18 decimals | BOING, 18 decimals from genesis |
 | Block time target | 2 s (blocks are produced when there are transactions) | 2 s |
-| Consensus | Single-round quorum commit until block **209,999**; locked two-phase BFT with commit certificates from block **210,000** | Locked two-phase BFT from genesis, one validator in the beta |
+| Consensus | Single-round quorum commit (consensus v2 unscheduled after the 210,000 switch stalled) | Locked two-phase BFT from genesis, one validator in the beta |
 | Validators | 1 anchor + open registration (100 BOING bond, up to 20 open validators) | Exactly one validator (the genesis validator) in the beta |
 | Public RPC | `https://testnet-rpc.boing.network/` | Not published until the first mainnet block |
 | Explorer | [boing.observer](https://boing.observer) | — |
@@ -61,8 +61,9 @@ A node switches a rule on at the first block at or above its activation height. 
 | **1,600** | Equivocation slashing (consensus-ordered) and strict VM jumps (`JUMPI` out of range faults; oversized `NATIVE_TRANSFER` reported) | `testnet-v0.1.22` | Passed |
 | **1,700** | Canonical on-chain QA policy; Unsure deploys go to the public QA review pool; `CREATE2` uses the registry's bytecode size cap | `testnet-v0.1.23` / `0.1.24` | Passed |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | `testnet-v0.1.28` (required upgrade) | Passed |
-| **210,000** | Consensus v2: locked two-phase BFT with commit certificates; synced blocks need a certificate signed by the anchor | `testnet-v0.1.31` (required upgrade) | **Scheduled** |
-| **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32` (required upgrade) | **Scheduled** |
+| **225,000** | Anchor rotation: the keyless bootstrap anchor is replaced by a keyed anchor (needed before consensus v2 can return) | `testnet-v0.1.34` (required upgrade) | **Scheduled** |
+| ~~210,000~~ | Consensus v2: locked two-phase BFT with commit certificates | `testnet-v0.1.31`; unscheduled in `testnet-v0.1.33` (the switch stalled at 209,999: the anchor has no signing key) | **Unscheduled** |
+| **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32`; run `testnet-v0.1.33` or later (required) | **Scheduled** |
 
 **Shipped but off on the testnet** (no height set yet; the 2026-12-12 changes listed here are merged and wait for a later height):
 
@@ -97,7 +98,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 ### 3.1 Consensus and validators — Live
 
 - **Validator set.** The testnet runs one anchor validator plus an **open validator set** (since block 400): register with a 100 BOING bond; up to 20 open validators; 100-block epochs; validators that miss more than 10% of their scheduled proposals in the 1,000-block liveness window are jailed for 500 blocks, then can unjail.
-- **Consensus v2** (testnet block **210,000**, mainnet genesis): prepare and commit votes, timeouts and view changes; a block is final only with a **commit certificate**. Nodes store certificates and serve them to peers, so a syncing node can prove the anchor approved every block it imports.
+- **Consensus v2** (mainnet genesis; on testnet unscheduled again after the 210,000 switch stalled): prepare and commit votes, timeouts and view changes; a block is final only with a **commit certificate**. Nodes store certificates and serve them to peers, so a syncing node can prove the anchor approved every block it imports.
 - **Liveness slashing on consensus v2** (merged, no height yet): five timeout certificates naming a validator as leader within 1,000 blocks cost it 1% of stake and a 1,000-block jail. Leaders always propose once it is on, so an idle chain makes empty blocks.
 - **Equivocation slashing** (testnet block **1,600**): a validator that signs two blocks at one height loses bond; slashes can be appealed.
 - **Stake-weighted validator epochs, unbonding and VRF leader election** are implemented and opt-in for private networks.
@@ -115,7 +116,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 - A Boing-native VM with its own bytecode and opcodes (no EVM dependency), plus an assembler and a mini-IR transpiler in `tools/`.
 - **Reference templates:** fungible tokens (v2, v4 strict), NFTs, a multi-token (shared item types, ERC-1155-style), wBOING, LP share tokens and LP vaults.
 - **On-chain registries:** linked NFT collection ↔ token registry, builder attestation registry ("Builder attested" in apps), interface registry (published contract interfaces for explorers).
-- **Testnet block 260,000** (`testnet-v0.1.32`, required upgrade): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
+- **Testnet block 260,000** (scheduled in `testnet-v0.1.32`; run `testnet-v0.1.34` or later): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
 - **`CREATE2`** deterministic deploys; canonical deploy artifacts published for every reference contract.
 
 ### 3.4 Protocol QA — Live
@@ -189,7 +190,7 @@ Blocks, transactions, accounts and contracts with readable transaction summaries
 
 ### 5.4 Boing Network Hub (desktop app) — Live
 
-Windows, macOS and Linux app (latest `desktop-hub/v0.1.38`) with signed auto-updates:
+Windows, macOS and Linux app (latest `desktop-hub/v0.1.39`, which runs node `testnet-v0.1.33`) with signed auto-updates:
 
 - **Wallet** with OS credential storage and auto-lock.
 - **Validator app:** install the official node, fast start from a checksummed snapshot, start/stop, register with one click, faucet funding, dashboard with uptime, sync and reward-pool charts, plain-language problem detection with one-click fixes, and keep-awake while the node runs.
@@ -221,7 +222,7 @@ Windows, macOS and Linux app (latest `desktop-hub/v0.1.38`) with signed auto-upd
 - `--chain-id 6913` loads the full testnet preset, so a fresh node replays from genesis with the right rules at every height in section 2.1.
 - Official bootnode: `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`.
 - Pipelined catch-up sync, fast multi-threaded startup, one node per data folder, and daily snapshots.
-- Full guide: [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md). **Every testnet node must run `testnet-v0.1.32` or later before block 260,000.**
+- Full guide: [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md). **Every testnet node must run `testnet-v0.1.34` or later before block 225,000.**
 
 ---
 

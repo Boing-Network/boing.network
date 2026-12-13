@@ -740,3 +740,127 @@ fn four_validators_cross_blobs_root_header_height() {
         assert_eq!(block.header.blobs_root.is_some(), height >= UPGRADE);
     }
 }
+
+/// The public testnet's shape on 2026-12-12: open validator mode whose only anchor is the keyless
+/// bootstrap account. Returns (old anchor node, new-anchor node, user key).
+fn keyless_anchor_net(
+    tag: &str,
+    rotation: Option<(u64, AccountId)>,
+    v2_from: u64,
+) -> (BoingNode, BoingNode, SigningKey) {
+    let dir = std::env::temp_dir().join(format!("boing-anchor-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    const OLD: AccountId = AccountId([1u8; 32]);
+    let new_key = key(5);
+    let user = key(99);
+    let genesis = ChainState::genesis(OLD);
+    let params = boing_state::OpenValidatorParams {
+        activation_height: 0,
+        anchors: vec![OLD],
+        epoch_len: 5,
+        anchor_rotation: rotation.map(|(from_height, a)| boing_state::AnchorRotation {
+            from_height,
+            anchors: vec![a],
+        }),
+        ..Default::default()
+    };
+    let mk = |local: AccountId, key: Option<SigningKey>, name: &str| {
+        let mut n = validator(&[new_key.clone()], 0, &genesis, id(&user));
+        n.persistence = Some(Persistence::new(dir.join(name)));
+        let mut consensus = boing_consensus::ConsensusEngine::new(vec![OLD]);
+        let _ = consensus.propose_and_commit(genesis.clone());
+        consensus.sync_round(1);
+        n.consensus = consensus;
+        n.producer = boing_node::block_producer::BlockProducer::new(local).with_max_txs(100);
+        n.validator_signing_key = key;
+        n.enable_open_validator_set(params.clone());
+        n.enable_consensus_v2(v2_from, CHAIN);
+        n
+    };
+    let old = mk(OLD, None, "old");
+    let new = mk(id(&new_key), Some(new_key.clone()), "new");
+    (old, new, user)
+}
+
+/// Produce the next block on `p` (with one user transfer pending) and hand it to `f` through
+/// legacy catch-up or, under v2, block + commit certificate. Returns whether `p` committed.
+fn step_and_sync(p: &mut BoingNode, f: &mut BoingNode, user: &SigningKey, nonce: u64) -> bool {
+    let h = p.chain.height() + 1;
+    let tx = transfer(user, nonce);
+    p.submit_transaction(tx.clone()).expect("tx admitted");
+    let _ = f.submit_transaction(tx);
+    for _ in 0..3 {
+        if p.chain.height() == h {
+            break;
+        }
+        p.produce_block_if_ready();
+        p.take_consensus_v2_outbox();
+    }
+    if p.chain.height() != h {
+        return false;
+    }
+    let block = p.chain.get_block_by_height(h).unwrap();
+    if p.consensus_v2_active_for(h) {
+        assert_eq!(f.on_synced_block_v2(block.clone()).unwrap(), None);
+        let cert = p.commit_cert(h).expect("v2 block has a certificate");
+        assert_eq!(f.on_synced_commit_cert(cert).unwrap(), Some(h));
+    } else {
+        f.import_network_block_catchup(&block)
+            .unwrap_or_else(|e| panic!("catch-up {h}: {e:?}"));
+    }
+    assert_eq!(f.chain.latest_hash(), block.hash(), "height {h}");
+    true
+}
+
+/// Regression for the 2026-12-12 testnet stall: with the keyless bootstrap account as the only
+/// anchor, consensus v2 can never commit (the anchor cannot sign).
+#[test]
+fn keyless_anchor_cannot_commit_under_v2() {
+    const V2_FROM: u64 = 8;
+    let (mut old, mut new, user) = keyless_anchor_net("keyless", None, V2_FROM);
+    for nonce in 0..V2_FROM - 1 {
+        assert!(
+            step_and_sync(&mut old, &mut new, &user, nonce),
+            "legacy {}",
+            nonce + 1
+        );
+    }
+    assert!(!step_and_sync(&mut old, &mut new, &user, V2_FROM - 1));
+    assert_eq!(
+        old.chain.height(),
+        V2_FROM - 1,
+        "stalls below the v2 height"
+    );
+}
+
+/// The fix: rotate the anchor set to a keyed validator, then consensus v2 commits with a
+/// certificate signed by the new anchor, and the old (keyless) node follows by certificate.
+#[test]
+fn rotated_keyed_anchor_commits_under_v2() {
+    const ROTATE: u64 = 8;
+    const V2_FROM: u64 = 12;
+    let new_id = id(&key(5));
+    let (mut old, mut new, user) = keyless_anchor_net("rotated", Some((ROTATE, new_id)), V2_FROM);
+    let mut nonce = 0;
+    // Legacy, old anchor proposes.
+    while old.chain.height() < ROTATE - 1 {
+        assert!(step_and_sync(&mut old, &mut new, &user, nonce));
+        nonce += 1;
+    }
+    // From ROTATE the new anchor proposes (legacy until V2_FROM, then v2 with certificates).
+    while new.chain.height() < V2_FROM + 4 {
+        assert!(
+            step_and_sync(&mut new, &mut old, &user, nonce),
+            "new anchor stuck at {}",
+            new.chain.height()
+        );
+        nonce += 1;
+    }
+    for h in ROTATE..=V2_FROM + 4 {
+        let b = new.chain.get_block_by_height(h).unwrap();
+        assert_eq!(b.header.proposer, new_id, "height {h}");
+        assert_eq!(new.commit_cert(h).is_some(), h >= V2_FROM, "cert at {h}");
+    }
+    assert_eq!(old.state.state_root(), new.state.state_root());
+    assert_eq!(new.consensus.anchors(), &[new_id]);
+}

@@ -97,6 +97,9 @@ vesting payloads and a block containing one fails that transaction.
 
 ## Genesis
 
-Turning vesting on does not change the genesis file or the genesis state root: there are no schedules
-at genesis. Accounts funded at genesis (for example the bug bounty pot, or the team tranche accounts)
-can lock BOING into schedules with ordinary `VestingCreate` transactions after launch.
+Turning vesting on does not change the genesis file or the genesis state root. The only schedules in
+genesis state are High / Critical bug bounty awards listed under `bounty_awards` in the mainnet genesis
+file ([BUG-BOUNTY-AWARDS.md](BUG-BOUNTY-AWARDS.md)): they are written at height 0 with the same storage
+layout as `VestingCreate`, `creator` = the `community_bug_bounty` account, ids from 1 in file order.
+Everything else funded at genesis (for example the team tranche accounts) locks BOING with ordinary
+`VestingCreate` transactions after launch, so those ids start after the genesis ones.

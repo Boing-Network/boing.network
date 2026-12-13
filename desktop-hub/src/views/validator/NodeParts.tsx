@@ -302,6 +302,10 @@ export function NodeHelp({
         </li>
         <li>Close the window to keep the node running in the tray. Quit stops it.</li>
         <li>
+          While the Hub is open and you're not using it, it checks for updates every few hours. An update restarts the Hub
+          and the node, which comes back on the new release by itself.
+        </li>
+        <li>
           Antivirus scanning slows the node down: exclude its data folder
           {IS_WINDOWS ? " (Windows Security → Virus & threat protection → Exclusions)" : ""}.{" "}
           <button type="button" className="tn__link" onClick={() => void actions.act("Opening…", nodeApi.openDataDir)}>

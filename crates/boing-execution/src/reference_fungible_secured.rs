@@ -130,6 +130,8 @@ const MEM_KEY_TO: u64 = 608;
 const MEM_TMP_A: u64 = 640;
 const MEM_TMP_B: u64 = 672;
 
+use crate::hashed_keys::{emit_hashed_account_key_raw, hashed_account_key, tag_word};
+
 fn push32(code: &mut Vec<u8>, w: &[u8; 32]) {
     code.push(Opcode::Push32 as u8);
     code.extend_from_slice(w);
@@ -186,13 +188,77 @@ fn emit_skip_unless_flag(code: &mut Vec<u8>, mask: u32) -> usize {
 /// balance doubles. Use the `_v2` builders for new deployments.
 #[must_use]
 pub fn reference_fungible_secured_runtime_bytecode() -> Vec<u8> {
-    secured_runtime(false)
+    secured_runtime(false, false)
 }
 
 /// v2 runtime: identical to v1 except `transfer(to == caller)` is a no-op.
 #[must_use]
 pub fn reference_fungible_secured_runtime_bytecode_v2() -> Vec<u8> {
-    secured_runtime(true)
+    secured_runtime(true, false)
+}
+
+/// v3 runtime: v2 with **hashed, domain-separated per-account keys** (GHSA-2774-c9f3-w5xh). In v1/v2
+/// a balance slot is `holder ^ REF_SECURED_BALANCE_XOR`, so two transfers to crafted recipients
+/// overwrite the admin and set the pause flag. v3 keys balances, denylist entries and cooldowns as
+/// `BLAKE3(pad32(tag) ‖ account)` ([`ref_sec_v3_balance_key`] and friends); configuration slots are
+/// v2's. Needs the Blake3 opcode (testnet height 260,000).
+#[must_use]
+pub fn reference_fungible_secured_runtime_bytecode_v3() -> Vec<u8> {
+    secured_runtime(true, true)
+}
+
+/// v3 deploy payload (`0xFD` || init returning the v3 runtime). Same init as v1/v2.
+#[must_use]
+pub fn reference_fungible_secured_deploy_bytecode_v3(
+    config: &ReferenceFungibleSecuredConfig,
+) -> Vec<u8> {
+    let rt = reference_fungible_secured_runtime_bytecode_v3();
+    let init = reference_fungible_secured_init_bytecode(config, &rt);
+    let mut out = vec![CONTRACT_DEPLOY_INIT_CODE_MARKER];
+    out.extend(init);
+    out
+}
+
+/// [`reference_fungible_secured_deploy_bytecode_v3`] with the pinned public default config.
+#[must_use]
+pub fn reference_fungible_secured_pinned_default_deploy_bytecode_v3() -> Vec<u8> {
+    reference_fungible_secured_deploy_bytecode_v3(
+        &ReferenceFungibleSecuredConfig::pinned_public_default(),
+    )
+}
+
+/// Secured v3 mapping tags.
+pub const REF_SECURED_V3_BALANCE_TAG: [u8; 32] = tag_word(b"BOING_REF_SECURED_BAL_V3");
+pub const REF_SECURED_V3_DENY_TAG: [u8; 32] = tag_word(b"BOING_REF_SECURED_DENY_V3");
+pub const REF_SECURED_V3_COOLDOWN_TAG: [u8; 32] = tag_word(b"BOING_REF_SECURED_COOLDOWN_V3");
+
+/// Secured v3 balance slot.
+#[must_use]
+pub fn ref_sec_v3_balance_key(holder: &boing_primitives::AccountId) -> [u8; 32] {
+    hashed_account_key(&REF_SECURED_V3_BALANCE_TAG, holder)
+}
+/// Secured v3 denylist slot.
+#[must_use]
+pub fn ref_sec_v3_deny_key(holder: &boing_primitives::AccountId) -> [u8; 32] {
+    hashed_account_key(&REF_SECURED_V3_DENY_TAG, holder)
+}
+/// Secured v3 cooldown slot.
+#[must_use]
+pub fn ref_sec_v3_cooldown_key(holder: &boing_primitives::AccountId) -> [u8; 32] {
+    hashed_account_key(&REF_SECURED_V3_COOLDOWN_TAG, holder)
+}
+
+/// Hash preimage scratch for v3 keys (above every runtime scratch word).
+const MEM_HASH: u64 = 1024;
+
+/// Replace the account on top of the stack with its slot: `account ^ xor` (v1/v2) or the hashed key.
+fn emit_sec_key(c: &mut Vec<u8>, hashed: bool, xor: &[u8; 32], tag: &[u8; 32]) {
+    if hashed {
+        emit_hashed_account_key_raw(c, tag, MEM_HASH);
+    } else {
+        push32(c, xor);
+        c.push(Opcode::Xor as u8);
+    }
 }
 
 /// v2 deploy payload (`0xFD` || init returning the v2 runtime).
@@ -215,7 +281,7 @@ pub fn reference_fungible_secured_pinned_default_deploy_bytecode_v2() -> Vec<u8>
     )
 }
 
-fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
+fn secured_runtime(self_transfer_guard: bool, hashed: bool) -> Vec<u8> {
     let mut c = Vec::new();
 
     push32(&mut c, &word_u64(0));
@@ -275,8 +341,12 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
 
     push32(&mut c, &word_u64(MEM_SCRATCH_TO));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &REF_SECURED_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_BALANCE_XOR,
+        &REF_SECURED_V3_BALANCE_TAG,
+    );
     c.push(Opcode::SLoad as u8);
     push32(&mut c, &word_u64(MEM_OLD_BAL));
     c.push(Opcode::MStore as u8);
@@ -302,8 +372,12 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
     c.push(Opcode::MLoad as u8);
     push32(&mut c, &word_u64(MEM_SCRATCH_TO));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &REF_SECURED_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_BALANCE_XOR,
+        &REF_SECURED_V3_BALANCE_TAG,
+    );
     c.push(Opcode::SStore as u8);
 
     push32(&mut c, &word_one());
@@ -357,8 +431,12 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
 
     let pd = emit_skip_unless_flag(&mut c, FLAG_DENYLIST);
     c.push(Opcode::Caller as u8);
-    push32(&mut c, &REF_SECURED_DENY_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_DENY_XOR,
+        &REF_SECURED_V3_DENY_TAG,
+    );
     c.push(Opcode::SLoad as u8);
     c.push(Opcode::IsZero as u8);
     let okc = c.len();
@@ -388,8 +466,12 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
     let pd2 = emit_skip_unless_flag(&mut c, FLAG_DENYLIST);
     push32(&mut c, &word_u64(MEM_SCRATCH_TO));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &REF_SECURED_DENY_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_DENY_XOR,
+        &REF_SECURED_V3_DENY_TAG,
+    );
     c.push(Opcode::SLoad as u8);
     c.push(Opcode::IsZero as u8);
     let okt = c.len();
@@ -459,8 +541,12 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
 
     let pcd = emit_skip_unless_flag(&mut c, FLAG_COOLDOWN);
     c.push(Opcode::Caller as u8);
-    push32(&mut c, &REF_SECURED_COOLDOWN_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_COOLDOWN_XOR,
+        &REF_SECURED_V3_COOLDOWN_TAG,
+    );
     c.push(Opcode::SLoad as u8);
     push32(&mut c, &word_u64(MEM_TMP_A));
     c.push(Opcode::MStore as u8);
@@ -493,15 +579,23 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
     patch_push32_dest(&mut c, pcd, acd2);
 
     c.push(Opcode::Caller as u8);
-    push32(&mut c, &REF_SECURED_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_BALANCE_XOR,
+        &REF_SECURED_V3_BALANCE_TAG,
+    );
     push32(&mut c, &word_u64(MEM_KEY_CALLER));
     c.push(Opcode::MStore as u8);
 
     push32(&mut c, &word_u64(MEM_SCRATCH_TO));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &REF_SECURED_BALANCE_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_BALANCE_XOR,
+        &REF_SECURED_V3_BALANCE_TAG,
+    );
     push32(&mut c, &word_u64(MEM_KEY_TO));
     c.push(Opcode::MStore as u8);
 
@@ -581,8 +675,12 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
     let p8 = emit_skip_unless_flag(&mut c, FLAG_COOLDOWN);
     c.push(Opcode::Timestamp as u8);
     c.push(Opcode::Caller as u8);
-    push32(&mut c, &REF_SECURED_COOLDOWN_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_COOLDOWN_XOR,
+        &REF_SECURED_V3_COOLDOWN_TAG,
+    );
     c.push(Opcode::SStore as u8);
     let a8 = c.len();
     patch_push32_dest(&mut c, p8, a8);
@@ -636,8 +734,12 @@ fn secured_runtime(self_transfer_guard: bool) -> Vec<u8> {
     patch_push32_dest(&mut c, sd_j, sd_join);
     push32(&mut c, &word_u64(32));
     c.push(Opcode::MLoad as u8);
-    push32(&mut c, &REF_SECURED_DENY_XOR);
-    c.push(Opcode::Xor as u8);
+    emit_sec_key(
+        &mut c,
+        hashed,
+        &REF_SECURED_DENY_XOR,
+        &REF_SECURED_V3_DENY_TAG,
+    );
     c.push(Opcode::SStore as u8);
     c.push(Opcode::Stop as u8);
     let sd_ab = c.len();
@@ -1172,5 +1274,179 @@ mod tests {
         .unwrap();
         let b_bob = state.get_contract_storage(&token, &xor_bal_key(&bob));
         assert_eq!(&b_bob[16..32], &40u128.to_be_bytes());
+    }
+
+    // ---- v3 (hashed keys) ----
+
+    struct S3 {
+        vm: Vm,
+        st: StateStore,
+        token: boing_primitives::AccountId,
+        nonces: std::collections::HashMap<boing_primitives::AccountId, u64>,
+    }
+
+    const ADMIN3: boing_primitives::AccountId = boing_primitives::AccountId([0xa0; 32]);
+    const HOLDER3: boing_primitives::AccountId = boing_primitives::AccountId([0xb1; 32]);
+    const OTHER3: boing_primitives::AccountId = boing_primitives::AccountId([0xc2; 32]);
+
+    fn ctx3(h: u64) -> VmExecutionContext {
+        VmExecutionContext {
+            block_height: h,
+            block_timestamp: 1_700_000_000 + h,
+            native_value: false,
+            vm_hardening: false,
+            blake3_opcode: false,
+            jump_strict: true,
+            qa_canonical: false,
+        }
+    }
+
+    impl S3 {
+        fn new(cfg: &ReferenceFungibleSecuredConfig) -> Self {
+            let mut st = StateStore::new();
+            for id in [ADMIN3, HOLDER3, OTHER3] {
+                st.insert(Account {
+                    id,
+                    state: boing_primitives::AccountState {
+                        balance: 10_000_000,
+                        ..Default::default()
+                    },
+                });
+            }
+            let mut vm = Vm::new();
+            vm.set_blake3_from(Some(1));
+            let deploy = boing_primitives::Transaction {
+                nonce: 0,
+                sender: ADMIN3,
+                payload:
+                    boing_primitives::TransactionPayload::ContractDeployWithPurposeAndMetadata {
+                        bytecode: reference_fungible_secured_deploy_bytecode_v3(cfg),
+                        purpose_category: "token".to_string(),
+                        description_hash: None,
+                        asset_name: None,
+                        asset_symbol: None,
+                        create2_salt: None,
+                    },
+                access_list: boing_primitives::AccessList::default(),
+            };
+            vm.execute_with_context(&deploy, &mut st, ctx3(10)).unwrap();
+            let mut nonces = std::collections::HashMap::new();
+            nonces.insert(ADMIN3, 1);
+            Self {
+                vm,
+                st,
+                token: boing_primitives::nonce_derived_contract_address(&ADMIN3, 0),
+                nonces,
+            }
+        }
+        fn call(&mut self, who: boing_primitives::AccountId, cd: Vec<u8>, h: u64) -> bool {
+            let n = self.nonces.entry(who).or_insert(0);
+            let tx = boing_primitives::Transaction {
+                nonce: *n,
+                sender: who,
+                payload: boing_primitives::TransactionPayload::ContractCall {
+                    contract: self.token,
+                    calldata: cd,
+                },
+                access_list: boing_primitives::AccessList::default(),
+            };
+            *n += 1;
+            let cp = self.st.checkpoint();
+            match self.vm.execute_with_context(&tx, &mut self.st, ctx3(h)) {
+                Ok(_) => true,
+                Err(_) => {
+                    self.st.revert(cp);
+                    self.st.get_mut(&who).unwrap().nonce += 1;
+                    false
+                }
+            }
+        }
+        fn word(&self, k: &[u8; 32]) -> [u8; 32] {
+            self.st.get_contract_storage(&self.token, k)
+        }
+        fn bal(&self, h: &boing_primitives::AccountId) -> u128 {
+            u128::from_be_bytes(
+                self.word(&ref_sec_v3_balance_key(h))[16..]
+                    .try_into()
+                    .unwrap(),
+            )
+        }
+    }
+
+    #[test]
+    fn secured_v3_default_mint_and_transfer_on_hashed_slots() {
+        let mut t = S3::new(&ReferenceFungibleSecuredConfig::pinned_public_default());
+        assert!(t.call(ADMIN3, encode_mint_first_calldata(&ADMIN3, 1_000), 20));
+        assert!(t.call(ADMIN3, encode_transfer_calldata(&HOLDER3, 100), 21));
+        assert_eq!((t.bal(&ADMIN3), t.bal(&HOLDER3)), (900, 100));
+        assert_eq!(
+            t.word(&xor_bal_key(&HOLDER3)),
+            [0u8; 32],
+            "no XOR-layout write"
+        );
+    }
+
+    #[test]
+    fn secured_v3_deny_and_cooldown_use_hashed_slots() {
+        let cfg = ReferenceFungibleSecuredConfig {
+            flags: FLAG_DENYLIST | FLAG_COOLDOWN,
+            cooldown_secs: 60,
+            ..Default::default()
+        };
+        let mut t = S3::new(&cfg);
+        assert!(t.call(ADMIN3, encode_mint_first_calldata(&ADMIN3, 1_000), 20));
+        assert!(t.call(ADMIN3, encode_secured_set_deny_calldata(&OTHER3, true), 21));
+        assert_ne!(t.word(&ref_sec_v3_deny_key(&OTHER3)), [0u8; 32]);
+        t.call(ADMIN3, encode_transfer_calldata(&OTHER3, 5), 22);
+        assert_eq!(t.bal(&OTHER3), 0, "denied recipient");
+        assert!(t.call(ADMIN3, encode_transfer_calldata(&HOLDER3, 10), 23));
+        assert_eq!(t.bal(&HOLDER3), 10);
+        assert_ne!(t.word(&ref_sec_v3_cooldown_key(&ADMIN3)), [0u8; 32]);
+    }
+
+    /// GHSA-2774-c9f3-w5xh: the two crafted transfers that froze a v2 token leave a v3 token's
+    /// admin and pause flag untouched.
+    #[test]
+    fn secured_v3_crafted_transfers_cannot_touch_admin_or_pause() {
+        let mut t = S3::new(&ReferenceFungibleSecuredConfig::pinned_public_default());
+        assert!(t.call(ADMIN3, encode_mint_first_calldata(&ADMIN3, 1_000), 20));
+        assert!(t.call(ADMIN3, encode_transfer_calldata(&HOLDER3, 10), 21));
+        let admin_before = t.word(&ref_sec_admin_key());
+        let mut h = 30;
+        for k in [ref_sec_admin_key(), ref_sec_paused_key()] {
+            let mut aliased = [0u8; 32];
+            for i in 0..32 {
+                aliased[i] = k[i] ^ REF_SECURED_BALANCE_XOR[i];
+            }
+            for r in [aliased, k] {
+                t.call(
+                    HOLDER3,
+                    encode_transfer_calldata(&boing_primitives::AccountId(r), 1),
+                    h,
+                );
+                h += 1;
+            }
+        }
+        assert_eq!(t.word(&ref_sec_admin_key()), admin_before);
+        assert_eq!(t.word(&ref_sec_paused_key()), [0u8; 32]);
+        assert!(t.call(HOLDER3, encode_transfer_calldata(&OTHER3, 1), h));
+        assert_eq!(t.bal(&OTHER3), 1, "transfers still work");
+    }
+
+    #[test]
+    fn secured_v3_passes_qa_and_differs_from_v2() {
+        use boing_qa::{check_contract_deploy_full, QaResult, RuleRegistry};
+        let code = reference_fungible_secured_pinned_default_deploy_bytecode_v3();
+        let r = check_contract_deploy_full(
+            &code,
+            Some("token"),
+            None,
+            &RuleRegistry::new().with_blake3_opcodes(true),
+        );
+        assert!(matches!(r, QaResult::Allow), "got {r:?}");
+        assert_ne!(
+            reference_fungible_secured_runtime_bytecode_v3(),
+            reference_fungible_secured_runtime_bytecode_v2()
+        );
     }
 }
