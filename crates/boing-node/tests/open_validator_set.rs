@@ -931,3 +931,259 @@ fn anchor_rotation_hands_the_chain_to_the_new_anchor_at_its_height() {
     }
     net.assert_all_agree();
 }
+
+/// Audit 2026-12-13: a keyed node that is in the set but not an anchor (open validator, or the new
+/// testnet anchor before its rotation height when it is a follower) times out a gossiped proposal it
+/// cannot commit itself, which advances its pacemaker view. The catch-up path then checks the
+/// synced block's proposer against the leader of that *advanced* view, so a block an open validator
+/// proposed at view 0 is refused, and nothing resets the view: the node is stuck below that block
+/// until restarted.
+#[test]
+fn audit_catchup_after_local_view_change_refuses_open_leader_block() {
+    let a = idk(&anchor_key(0));
+    let mut net = Net::new(1, 2, Some(params(vec![a], 5)));
+    net.run_to(6);
+    net.step_with(Some(net.register_tx(0, 0))).unwrap();
+    net.step_with(Some(net.register_tx(1, 1))).unwrap();
+    net.run_to(10);
+    let open0 = idk(&open_key(0));
+    assert!(net.set().contains(&open0) && net.set().contains(&idk(&open_key(1))));
+    while net.anchor0().consensus.leader(net.height() + 1) != open0 {
+        net.step();
+    }
+    let h = net.height() + 1;
+    // open0 (member 1) proposes; the anchor (member 0) receives it and commits on its own vote.
+    let filler = net.filler();
+    net.members[1].node.submit_transaction(filler).unwrap();
+    *net.nonces.entry(idk(&key(SPAMMER))).or_insert(0) += 1;
+    let _ = net.members[1].node.produce_block_if_ready();
+    let block = net.members[1]
+        .node
+        .pending_commit
+        .as_ref()
+        .unwrap()
+        .block
+        .clone();
+    assert_eq!(block.header.proposer, open0);
+    net.members[0].node.handle_network_block(&block).unwrap();
+    assert_eq!(net.members[0].node.chain.height(), h);
+    let anchor_vote = ConsensusVote::sign(h, block.hash(), &net.members[0].key);
+    net.members[1].node.on_consensus_vote(anchor_vote);
+    assert_eq!(net.members[1].node.chain.height(), h);
+    // Member 2 (open1) gets the proposal but misses the anchor's vote, so its pending proposal times out.
+    net.members[2].node.handle_network_block(&block).unwrap();
+    assert_eq!(net.members[2].node.chain.height(), h - 1);
+    net.members[2].node.proposal_timeout = Duration::ZERO;
+    net.members[2].node.tick_proposal_timeout();
+    assert_eq!(net.members[2].node.consensus.view(), 1);
+    // Before the fix, catch-up of the committed block was refused here (checked against the view-1
+    // leader, "not round leader") and stayed refused, since only an import or a set change resets
+    // the view. Catch-up now accepts the proposer of any view.
+    net.members[2]
+        .node
+        .import_network_block_catchup(&block)
+        .expect("catch-up after a local view change");
+    assert_eq!(net.members[2].node.chain.height(), h);
+    assert_eq!(net.members[2].node.consensus.view(), 0);
+    net.step();
+    net.assert_all_agree();
+}
+
+/// Audit 2026-12-13: the public-testnet shape of the block 225,000 rotation. The old anchor is the
+/// keyless default identity `0x0101…01` (no signing key, so it never broadcasts votes), and so is
+/// every sync-only follower; the new anchor and an open validator have keys. Rotation height on an
+/// epoch boundary. Checks live gossip, catch-up of lagging nodes, a fresh replay from genesis (keyless
+/// and keyed), and that a node without the rotation refuses the chain from the rotation height.
+#[test]
+fn audit_testnet_shaped_rotation_live_catchup_and_replay_agree() {
+    const R: u64 = 15; // epoch_len 5: the rotation height is also an epoch boundary
+    let one = AccountId([1u8; 32]);
+    let new_key = key(77);
+    let new_id = idk(&new_key);
+    let op_id = idk(&open_key(0));
+    let mut p = params(vec![one], 5);
+    p.anchor_rotation = Some(boing_state::AnchorRotation {
+        from_height: R,
+        anchors: vec![new_id],
+    });
+    let p_old = params(vec![one], 5);
+    let genesis = ChainState::genesis(one);
+    let mk = |id: AccountId, k: Option<SigningKey>, p: &OpenValidatorParams| {
+        let mut n = BoingNode::with_validators(vec![one], id, k);
+        n.chain = ChainState::from_genesis(genesis.clone());
+        n.state = genesis_state(&funded_ids(1));
+        n.anchor_fallback_timeout = Duration::ZERO;
+        n.enable_open_validator_set(p.clone());
+        n
+    };
+    // 0 old keyless anchor, 1 new anchor, 2 open validator, 3 keyless follower, 4 old-release follower.
+    let mut nodes = vec![
+        mk(one, None, &p),
+        mk(new_id, Some(new_key.clone()), &p),
+        mk(op_id, Some(open_key(0)), &p),
+        mk(one, None, &p),
+    ];
+    let mut old_release = mk(one, None, &p_old);
+    let keys: Vec<Option<SigningKey>> = vec![None, Some(new_key.clone()), Some(open_key(0)), None];
+    let spam = key(SPAMMER);
+    let spam_id = idk(&spam);
+    let mut spam_nonce = 0u64;
+    let mut old_release_refused_at = None;
+    let mut proposers = Vec::new();
+    while nodes[3].chain.height() < R + 12 {
+        let h = nodes[3].chain.height() + 1;
+        let c = &nodes[3].consensus;
+        let leader = c.leader(h);
+        let who = if leader == one {
+            0
+        } else if leader == new_id {
+            1
+        } else if leader == op_id {
+            2
+        } else {
+            panic!("unknown leader")
+        };
+        let tx = if h == 6 {
+            let owner = idk(&owner_key(0));
+            SignedTransaction::new(
+                Transaction {
+                    nonce: 0,
+                    sender: owner,
+                    payload: TransactionPayload::ValidatorRegister {
+                        node_id: op_id,
+                        node_signature: sign_validator_registration(&owner, &open_key(0)),
+                    },
+                    access_list: AccessList::new(vec![owner], vec![owner]),
+                },
+                &owner_key(0),
+            )
+        } else {
+            let t = SignedTransaction::new(
+                Transaction {
+                    nonce: spam_nonce,
+                    sender: spam_id,
+                    payload: TransactionPayload::Transfer {
+                        to: SINK,
+                        amount: 1,
+                    },
+                    access_list: AccessList::new(vec![spam_id, SINK], vec![spam_id, SINK]),
+                },
+                &spam,
+            );
+            spam_nonce += 1;
+            t
+        };
+        nodes[who].submit_transaction(tx).unwrap();
+        let _ = nodes[who].produce_block_if_ready();
+        let block = nodes[who]
+            .pending_commit
+            .as_ref()
+            .map(|pc| pc.block.clone())
+            .or_else(|| nodes[who].chain.get_block_by_height(h))
+            .unwrap_or_else(|| panic!("node {who} produced nothing at {h}"));
+        proposers.push((h, block.header.proposer));
+        for (i, n) in nodes.iter_mut().enumerate() {
+            if i != who {
+                n.handle_network_block(&block)
+                    .unwrap_or_else(|e| panic!("node {i} rejected gossip block {h}: {e}"));
+            }
+        }
+        // Signed votes from keyed nodes that voted.
+        let votes: Vec<ConsensusVote> = nodes
+            .iter()
+            .zip(&keys)
+            .filter(|(n, k)| k.is_some() && n.last_local_vote_round == Some(h))
+            .map(|(_, k)| ConsensusVote::sign(h, block.hash(), k.as_ref().unwrap()))
+            .collect();
+        for v in &votes {
+            for n in nodes.iter_mut() {
+                let _ = n.on_consensus_vote(v.clone());
+            }
+        }
+        // Lagging nodes catch up.
+        for (i, n) in nodes.iter_mut().enumerate() {
+            if n.chain.height() < h {
+                n.import_network_block_catchup(&block)
+                    .unwrap_or_else(|e| panic!("node {i} catch-up of {h}: {e}"));
+            }
+        }
+        // Old release: gossip, then catch-up.
+        if old_release_refused_at.is_none() {
+            let gossip = old_release.handle_network_block(&block);
+            if old_release.chain.height() < h {
+                let cu = old_release.import_network_block_catchup(&block);
+                if gossip.is_err() && cu.is_err() {
+                    old_release_refused_at = Some(h);
+                }
+            }
+        }
+        let root = nodes[3]
+            .chain
+            .get_block_by_height(h)
+            .unwrap()
+            .header
+            .state_root;
+        for (i, n) in nodes.iter().enumerate() {
+            assert_eq!(n.chain.height(), h, "node {i} height");
+            assert_eq!(
+                n.chain.get_block_by_height(h).unwrap().header.state_root,
+                root,
+                "node {i} root at {h}"
+            );
+            assert_eq!(
+                n.consensus.validators(),
+                nodes[3].consensus.validators(),
+                "node {i} set after {h}"
+            );
+        }
+    }
+    for (h, prop) in &proposers {
+        if *h < R {
+            assert_ne!(*prop, new_id, "new anchor proposed before R at {h}");
+        } else {
+            assert_ne!(*prop, one, "old anchor proposed at/after R at {h}");
+        }
+    }
+    assert!(
+        proposers.iter().any(|(h, p)| *h >= R && *p == op_id),
+        "open validator proposed after R"
+    );
+    // A node without the rotation keeps following canonical blocks an open validator proposes in a
+    // slot both sets agree on (same block, same root), and stops no later than the new anchor's first.
+    let first_new = proposers.iter().find(|(_, p)| *p == new_id).unwrap().0;
+    let refused = old_release_refused_at.expect("old release refused");
+    assert!(
+        refused >= R && refused <= first_new,
+        "old release refused at {refused}, R {R}, first new-anchor block {first_new}"
+    );
+    // Fresh replays from genesis through R (keyless sync-only node and a keyed open validator).
+    let tip = nodes[3].chain.height();
+    for (id, k) in [(one, None), (op_id, Some(open_key(0)))] {
+        let mut fresh = mk(id, k, &p);
+        for h in 1..=tip {
+            let b = nodes[3].chain.get_block_by_height(h).unwrap();
+            fresh
+                .import_network_block_catchup(&b)
+                .unwrap_or_else(|e| panic!("replay {h}: {e}"));
+        }
+        assert_eq!(
+            fresh
+                .chain
+                .get_block_by_height(tip)
+                .unwrap()
+                .header
+                .state_root,
+            nodes[3]
+                .chain
+                .get_block_by_height(tip)
+                .unwrap()
+                .header
+                .state_root
+        );
+        assert_eq!(
+            fresh.consensus.validators(),
+            nodes[3].consensus.validators()
+        );
+        assert_eq!(fresh.consensus.anchors(), &[new_id]);
+    }
+}

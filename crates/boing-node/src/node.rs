@@ -1677,7 +1677,7 @@ impl BoingNode {
         }
         let (latest_hash, height) = (self.chain.latest_hash(), self.chain.height());
         let parent_timestamp = self.chain.tip_timestamp();
-        let (new_state, receipts) = import_block(
+        let (new_state, receipts) = crate::block_validation::import_block_catchup(
             block,
             latest_hash,
             height,
