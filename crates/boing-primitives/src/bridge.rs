@@ -186,17 +186,30 @@ impl BridgeAttestationEvidence {
             return Err(BridgeError::EmptyElectorate);
         }
 
+        // Re-audit 2026-12-13: bound the signature work by the electorate, not by the tx. The
+        // claim tx pays flat gas, so a block-sized bundle of bogus attestations used to cost every
+        // producer and importer one Ed25519 verify each. Reject oversize bundles and check
+        // membership and duplicates (cheap) before verifying any signature. Same accept/reject
+        // outcome as before for every bundle; only the work and the error kind change.
+        if self.attestations.len() > stake_by_id.len() {
+            return Err(BridgeError::TooManyAttestations {
+                got: self.attestations.len(),
+                max: stake_by_id.len(),
+            });
+        }
         let mut seen = std::collections::BTreeSet::new();
         let mut signed = 0u128;
         for a in &self.attestations {
             if !seen.insert(a.attester) {
                 return Err(BridgeError::DuplicateAttester);
             }
-            a.verify(&self.digest)?;
             let Some(w) = stake_by_id.get(&a.attester).copied() else {
                 return Err(BridgeError::AttesterNotInSet);
             };
             signed = signed.saturating_add(w);
+        }
+        for a in &self.attestations {
+            a.verify(&self.digest)?;
         }
 
         if !phase17_resolve_threshold_met(signed, total) {
@@ -262,6 +275,8 @@ pub enum BridgeError {
     DuplicateAttester,
     #[error("attester not in validator set")]
     AttesterNotInSet,
+    #[error("{got} attestations for an electorate of {max}")]
+    TooManyAttestations { got: usize, max: usize },
     #[error("stake quorum not met: signed={signed} total={total} need {num}/{den}")]
     QuorumNotMet {
         signed: u128,
@@ -335,6 +350,44 @@ mod tests {
         assert!(matches!(
             ev.verify_stake_quorum(&electorate),
             Err(BridgeError::QuorumNotMet { .. })
+        ));
+    }
+
+    #[test]
+    fn oversize_or_outsider_bundles_fail_before_any_signature_check() {
+        let k1 = SigningKey::generate(&mut OsRng);
+        let outsider = SigningKey::generate(&mut OsRng);
+        let digest = [5u8; 32];
+        let electorate = [(AccountId(k1.verifying_key().to_bytes()), 1)];
+        // Garbage signatures: if membership were not checked first these would be BadSignature.
+        let junk = |k: &SigningKey| BridgeAttestation {
+            attester: AccountId(k.verifying_key().to_bytes()),
+            ..BridgeAttestation::sign(&[0u8; 32], k)
+        };
+        let two = BridgeAttestationEvidence {
+            digest,
+            attestations: vec![junk(&k1), junk(&outsider)],
+        };
+        assert!(matches!(
+            two.verify_stake_quorum(&electorate),
+            Err(BridgeError::TooManyAttestations { got: 2, max: 1 })
+        ));
+        let outsider_only = BridgeAttestationEvidence {
+            digest,
+            attestations: vec![junk(&outsider)],
+        };
+        assert!(matches!(
+            outsider_only.verify_stake_quorum(&electorate),
+            Err(BridgeError::AttesterNotInSet)
+        ));
+        // A member with a bad signature is still rejected.
+        let bad_sig = BridgeAttestationEvidence {
+            digest,
+            attestations: vec![junk(&k1)],
+        };
+        assert!(matches!(
+            bad_sig.verify_stake_quorum(&electorate),
+            Err(BridgeError::BadSignature(_))
         ));
     }
 

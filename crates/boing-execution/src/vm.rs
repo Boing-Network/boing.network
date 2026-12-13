@@ -7987,6 +7987,33 @@ mod bridge_tests {
     }
 
     #[test]
+    fn claim_electorate_follows_the_anchor_rotation() {
+        // Testnet rotates its anchor at a pinned height. Before it only the old anchor may sign a
+        // claim; from it only the new one, as with block commits (both stay in the pinned set).
+        let new_key = ed25519_dalek::SigningKey::from_bytes(&[0x71; 32]);
+        let old = AccountId(validator().verifying_key().to_bytes());
+        let new = AccountId(new_key.verifying_key().to_bytes());
+        let testnet = vm(Some(6913));
+        let at = |h: u64, key: &ed25519_dalek::SigningKey| {
+            let mut st = setup(1_000);
+            st.set_slash_appeal_resolvers(Some(vec![old, new]));
+            st.set_open_validator_params(Some(boing_state::OpenValidatorParams {
+                anchors: vec![old],
+                anchor_rotation: Some(boing_state::AnchorRotation {
+                    from_height: 10,
+                    anchors: vec![new],
+                }),
+                ..Default::default()
+            }));
+            testnet.execute_with_context(&claim_signed_by(0, &[key]), &mut st, ctx(h))
+        };
+        assert!(at(9, &validator()).is_ok());
+        assert!(at(9, &new_key).is_err());
+        assert!(at(10, &new_key).is_ok());
+        assert!(at(10, &validator()).is_err());
+    }
+
+    #[test]
     fn claim_without_a_pinned_validator_set_is_rejected() {
         let mut st = setup(1_000);
         st.set_slash_appeal_resolvers(None);
