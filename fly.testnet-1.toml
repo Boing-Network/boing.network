@@ -2,6 +2,11 @@
 # Must live at repo root so Docker build context includes Cargo.toml + crates/.
 # Deploy: fly deploy --config fly.testnet-1.toml --remote-only --ha=false
 # See docs/FLY-IO.md
+#
+# RETIRED (Dec 2026): this machine runs the keyless genesis anchor 0x0101. The live validator for
+# that key is the self-hosted boing-testnet-1, and from block 225,000 the anchor is 0x55bc...cce4
+# (docs/TESTNET-ANCHOR-ROTATION.md). Do NOT deploy or start this app: a second 0x0101 producer on an
+# old release would fork the chain. The machine is stopped and cordoned, and auto-start is off below.
 
 app = "boing-testnet-1"
 primary_region = "iad"
@@ -61,8 +66,8 @@ primary_region = "iad"
   internal_port = 8545
   force_https = true
   auto_stop_machines = "off"
-  auto_start_machines = true
-  min_machines_running = 1
+  auto_start_machines = false
+  min_machines_running = 0
   processes = ["app"]
 
   [http_service.concurrency]
@@ -81,8 +86,8 @@ primary_region = "iad"
   protocol = "tcp"
   internal_port = 4001
   auto_stop_machines = "off"
-  auto_start_machines = true
-  min_machines_running = 1
+  auto_start_machines = false
+  min_machines_running = 0
   processes = ["app"]
 
   [[services.ports]]
