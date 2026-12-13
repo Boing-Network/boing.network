@@ -678,6 +678,10 @@ fn emit_progress(app: &AppHandle, stage: &'static str, downloaded: u64, total: O
 
 pub(crate) fn http_client() -> Result<reqwest::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // rustls 0.23.48 deprecates the ring provider because it has no post-quantum key
+        // exchange. We stay on ring to share tauri-plugin-updater's TLS stack (no aws-lc C build);
+        // classical TLS 1.3 is fine for GitHub release downloads.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     reqwest::Client::builder()
