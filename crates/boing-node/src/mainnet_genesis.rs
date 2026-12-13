@@ -517,6 +517,8 @@ pub fn mainnet_preset(g: &MainnetGenesis) -> NetworkPreset {
         account_tree_v3_from: Some(0),
         blake3_opcode_from: None,
         blobs_root_header_from: None,
+        // Beta rails refuse the bridge.
+        bridge_from: None,
         anchor_rotation: None,
     }
 }

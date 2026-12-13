@@ -39,7 +39,7 @@ Full commands: boing.finance [`docs/bridge-deploy-runbook.md`](https://github.co
 
 1. Deploy the Base Sepolia vault and register the attestor in one run (`boing.finance/scripts/bridge/deploy-base-sepolia.sh`, Foundry keystore, dry run by default).
 2. Run the relayer (`boing.finance/scripts/bridge/attest-relayer.mjs check`, then `run`) next to the validator, with the vault attestor key and the validator's Ed25519 key.
-3. Ship a node release containing the claim quorum change, then pin a testnet bridge activation height in the preset (like the 260,000 upgrade) rather than setting `BOING_BRIDGE_ACTIVATION_HEIGHT` by hand on each node. Nodes without the change refuse every claim from a zero-bond anchor.
+3. **Done in testnet-v0.1.35:** the release carries the claim quorum change and pins the testnet bridge at block **260,000** in the preset (`bridge_from`), so no node sets `BOING_BRIDGE_ACTIVATION_HEIGHT` by hand (a different value is refused). Before this, nodes without the change refused every claim from a zero-bond anchor.
 4. Wire Finance env: vault + bBOING addresses (testnet only).
 
 ## Refs

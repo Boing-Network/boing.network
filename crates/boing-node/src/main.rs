@@ -418,6 +418,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
                 account_tree_v3_from,
                 blake3_from,
                 blobs_root_header_from,
+                bridge_from,
             ],
         )
         .map_err(|e| anyhow::anyhow!(e))?;

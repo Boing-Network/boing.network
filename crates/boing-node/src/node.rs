@@ -2697,6 +2697,13 @@ impl BoingNode {
         Ok(())
     }
 
+    /// [`Self::enable_bridge`] with the chain id given (a network preset pins its own).
+    pub fn enable_bridge_for_chain(&mut self, activation_height: u64, chain_id: u64) {
+        self.executor
+            .set_bridge(Some(activation_height), Some(chain_id));
+        self.vm.set_bridge(Some(activation_height), Some(chain_id));
+    }
+
     pub fn bridge_activation_height(&self) -> Option<u64> {
         self.executor.vm().bridge_from()
     }

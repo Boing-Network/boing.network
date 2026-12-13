@@ -161,6 +161,9 @@ pub struct NetworkPreset {
     /// Header `blobs_root` (media blobs Phase 3) activation height (consensus).
     /// `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT` / the CLI flag override it.
     pub blobs_root_header_from: Option<u64>,
+    /// Boing ↔ Base bridge activation height (consensus: admits tx 41/42). Bound to [`Self::chain_id`].
+    /// `BOING_BRIDGE_ACTIVATION_HEIGHT` / the CLI flag may only repeat it.
+    pub bridge_from: Option<u64>,
 }
 
 /// Historical execution eras of the public testnet, found by replaying every committed block
@@ -201,9 +204,8 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         contract_call_gas_limit: None,
         // Native vesting from testnet-v0.1.28 (`BOING_VESTING_ACTIVATION_HEIGHT` overrides).
         vesting_from: Some(BOING_TESTNET_VESTING_FROM),
-        // Native multisig: off until a release sets a height (`BOING_MULTISIG_ACTIVATION_HEIGHT`
-        // for rehearsals).
-        multisig_from: None,
+        // Native multisig from the 2026-12 upgrade height (chosen 2026-12-13 for testnet-v0.1.35).
+        multisig_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
         // QA v2 rules (blocklist prefix match, scam patterns at instruction boundaries, stricter
         // default review pool): off until a release after v0.1.28 sets a height
         // (`BOING_QA_V2_ACTIVATION_HEIGHT` for rehearsals).
@@ -404,6 +406,9 @@ pub fn boing_testnet_preset() -> NetworkPreset {
         account_tree_v3_from: Some(BOING_TESTNET_ACCOUNT_TREE_V3_FROM),
         blake3_opcode_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
         blobs_root_header_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
+        // Bridge (claim quorum = consensus validator set, #349) from the same upgrade height
+        // (chosen 2026-12-13 for testnet-v0.1.35).
+        bridge_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
         anchor_rotation: BOING_TESTNET_ANCHOR_ROTATION.map(|(from_height, anchor)| {
             boing_state::AnchorRotation {
                 from_height,
@@ -667,13 +672,16 @@ pub fn apply_preset(node: &mut BoingNode, preset: &NetworkPreset) -> bool {
     if let Some(h) = preset.blobs_root_header_from {
         node.enable_blobs_root_header(h);
     }
+    if let Some(h) = preset.bridge_from {
+        node.enable_bridge_for_chain(h, preset.chain_id);
+    }
     rewrote
 }
 
 /// Consensus heights a network preset pins, with the env variable that can override each one.
 /// An override that differs from a pinned height forks that node at the height, so
 /// [`refuse_pinned_gate_overrides`] refuses to start instead.
-pub fn pinned_gates(preset: &NetworkPreset) -> [(&'static str, Option<u64>); 6] {
+pub fn pinned_gates(preset: &NetworkPreset) -> [(&'static str, Option<u64>); 7] {
     [
         (
             "BOING_MEDIA_BLOBS_ACTIVATION_HEIGHT",
@@ -699,6 +707,7 @@ pub fn pinned_gates(preset: &NetworkPreset) -> [(&'static str, Option<u64>); 6] 
             "BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT",
             preset.blobs_root_header_from,
         ),
+        (boing_primitives::BRIDGE_ACTIVATION_ENV, preset.bridge_from),
     ]
 }
 
@@ -707,7 +716,7 @@ pub fn pinned_gates(preset: &NetworkPreset) -> [(&'static str, Option<u64>); 6] 
 /// unpinned (`None`) are not checked.
 pub fn refuse_pinned_gate_overrides(
     preset: &NetworkPreset,
-    configured: [Option<u64>; 6],
+    configured: [Option<u64>; 7],
 ) -> Result<(), String> {
     for ((name, pinned), set) in pinned_gates(preset).into_iter().zip(configured) {
         if let (Some(p), Some(s)) = (pinned, set) {
@@ -960,22 +969,27 @@ mod vm_hardening_gate_tests {
         // Tx 33 (BLS aggregate appeal resolve) fails in execution from the same block.
         assert!(!h.bls_aggregate_resolve_refused(BOING_TESTNET_UPGRADE_2026_12_FROM - 1));
         assert!(h.bls_aggregate_resolve_refused(BOING_TESTNET_UPGRADE_2026_12_FROM));
-        // Still off on the rest of the gaps list until their own releases.
-        assert_eq!(h.multisig_from, None);
+        // testnet-v0.1.35: multisig and the bridge switch on at the same height.
+        assert_eq!(h.multisig_from, Some(BOING_TESTNET_UPGRADE_2026_12_FROM));
+        assert!(!h.multisig_active(BOING_TESTNET_UPGRADE_2026_12_FROM - 1));
+        assert!(h.multisig_active(BOING_TESTNET_UPGRADE_2026_12_FROM));
+        assert_eq!(p.bridge_from, Some(BOING_TESTNET_UPGRADE_2026_12_FROM));
+        // Still off until its own release.
         assert_eq!(h.qa_v2_from, None);
     }
 
     #[test]
     fn pinned_gate_overrides_are_refused_on_testnet() {
         let p = boing_testnet_preset();
-        assert!(refuse_pinned_gate_overrides(&p, [None; 6]).is_ok());
+        assert!(refuse_pinned_gate_overrides(&p, [None; 7]).is_ok());
         // Same value as the pin is allowed.
-        let mut same = [None; 6];
+        let mut same = [None; 7];
         same[4] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM);
+        same[6] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM);
         assert!(refuse_pinned_gate_overrides(&p, same).is_ok());
-        // A different Blake3 or blobs_root height would fork the node.
-        for i in [4usize, 5] {
-            let mut cfg = [None; 6];
+        // A different Blake3, blobs_root or bridge height would fork the node.
+        for i in [4usize, 5, 6] {
+            let mut cfg = [None; 7];
             cfg[i] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM + 1);
             let e = refuse_pinned_gate_overrides(&p, cfg).unwrap_err();
             assert!(e.contains("pins it at 260000"), "{e}");

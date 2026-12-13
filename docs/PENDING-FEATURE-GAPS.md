@@ -44,4 +44,4 @@ From [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md); all need your keys and accoun
 
 1. Deploy `BoingBridgeVault` + bBOING to Base Sepolia and register the attestor (`boing.finance/scripts/bridge/deploy-base-sepolia.sh`).
 2. Run the relayer (`boing.finance/scripts/bridge/attest-relayer.mjs`) next to the validator with the attestor key and the validator's Ed25519 key.
-3. Ship a node release with the claim quorum change (claims need ⌈2n/3⌉ of the consensus validators, so the zero-bond anchor can sign them), then pin a testnet bridge height in the preset (like the 260,000 upgrade) instead of setting `BOING_BRIDGE_ACTIVATION_HEIGHT` by hand on each node.
+3. ~~Ship a node release with the claim quorum change and pin a testnet bridge height in the preset.~~ testnet-v0.1.35 pins the bridge at block 260,000 (claims need ⌈2n/3⌉ of the consensus validators, so the zero-bond anchor can sign them).
