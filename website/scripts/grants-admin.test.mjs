@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { onRequestPost as register } from '../functions/api/portal/register.js';
 import { onRequestPost as login, onRequestDelete as logout } from '../functions/api/grants/admin/session.js';
 import { onRequestGet as adminList } from '../functions/api/grants/admin/applications.js';
 import { onRequestPost as adminAction } from '../functions/api/grants/admin/action.js';
@@ -10,9 +11,13 @@ import { grantAlertTarget, grantAlertMessage, sendGrantAlert } from '../function
 import { boingToBase } from '../functions/api/portal/_lib/grants.js';
 import { hashPassword } from '../functions/api/portal/auth/password.js';
 import { d1 } from '../../scripts/builder-grants.mjs';
+import * as ed from '@noble/ed25519';
+import { blake3 } from '@noble/hashes/blake3.js';
 
 const acc = (c) => '0x' + c.repeat(64);
-const ADMIN = acc('a');
+const toHex = (b) => Buffer.from(b).toString('hex');
+const ADMIN_SK = new Uint8Array(32).fill(0x0a);
+const ADMIN = '0x' + toHex(await ed.getPublicKeyAsync(ADMIN_SK));
 const DEV = acc('d');
 const CONTRACT = acc('c');
 const PW = 'admin password 123';
@@ -40,6 +45,18 @@ const post = (path, body, token) => new Request(`https://boing.network${path}`, 
   headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9', ...(token ? { authorization: `Bearer ${token}` } : {}) },
   body: JSON.stringify(body),
 });
+// Authorize message signed like Boing Express (Ed25519 over BLAKE3 of the message), with a fresh nonce.
+let nonceSeq = 0;
+async function adminProof(raw, { action = 'grant_admin', account = ADMIN, sk = ADMIN_SK } = {}) {
+  const origin = 'https://boing.network';
+  const nonce = `n${++nonceSeq}_${Date.now()}`;
+  raw.prepare('INSERT INTO portal_auth_nonces (nonce, origin, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .run(nonce, origin, new Date().toISOString(), new Date(Date.now() + 60_000).toISOString());
+  const message = `Authorize Boing Portal\nAction: ${action}\nAccount: ${account}\nOrigin: ${origin}\nTimestamp: ${new Date().toISOString()}\nNonce: ${nonce}`;
+  const signature = '0x' + toHex(await ed.signAsync(blake3(new TextEncoder().encode(message)), sk));
+  return { message, signature };
+}
+
 const get = (path, token) => new Request(`https://boing.network${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
 
 const appBody = {
@@ -94,14 +111,17 @@ test('apply sends the alert; admin signs in, reviews, approves, records payment'
     assert.equal(hooks.length, 1);
     assert.equal(hooks[0].content, 'New builder grant application #1');
 
-    // Sign-in: not configured, non-admin, wrong password, then right.
-    res = await login({ env: { DB: env.DB }, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, password: PW }) });
+    // Sign-in: not configured, non-admin, the admin's (correct) portal password, wrong action, then a signature.
+    res = await login({ env: { DB: env.DB }, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, ...(await adminProof(raw)) }) });
     assert.equal(res.status, 503);
     res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: DEV, password: DEV_PW }) });
     assert.equal(res.status, 401);
-    res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, password: 'nope nope' }) });
+    res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, password: PW }) });
+    assert.equal(res.status, 401, 'a portal password never opens the admin page');
+    res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, ...(await adminProof(raw, { action: 'grant_apply' })) }) });
     assert.equal(res.status, 401);
-    res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN.slice(2), password: PW }) });
+    assert.equal(raw.prepare('SELECT COUNT(*) AS c FROM grant_admin_sessions').get().c, 0);
+    res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN.slice(2), ...(await adminProof(raw)) }) });
     const s = await res.json();
     assert.equal(res.status, 200);
     assert.match(s.token, /^[0-9a-f]{64}$/);
@@ -151,11 +171,24 @@ test('apply sends the alert; admin signs in, reviews, approves, records payment'
     assert.equal((await adminList({ env, request: get('/api/grants/admin/applications', s.token) })).status, 401);
 
     // Removing an account from GRANTS_ADMIN_ACCOUNTS ends its access.
-    res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, password: PW }) });
+    res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, ...(await adminProof(raw)) }) });
     const s2 = await res.json();
     const env2 = { ...env, GRANTS_ADMIN_ACCOUNTS: acc('b') };
     assert.equal((await adminList({ env: env2, request: get('/api/grants/admin/applications', s2.token) })).status, 403);
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// Regression for the grants admin takeover: anyone can create a portal registration (with a password) for an
+// account that has none, without proving they own it. Before the fix that password opened the admin page.
+test('a squatted portal password does not open the grants admin page', async () => {
+  const raw = new DatabaseSync(':memory:');
+  raw.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  const env = { DB: d1(raw), GRANTS_ADMIN_ACCOUNTS: ADMIN };
+  const r = await register({ env, request: post('/api/portal/register', { account_id_hex: ADMIN, role: 'user', password: 'attacker-pass-1' }) });
+  assert.equal(r.status, 200, 'registration of someone else\'s account needs no proof (pre-existing design)');
+  const res = await login({ env, request: post('/api/grants/admin/session', { account_id_hex: ADMIN, password: 'attacker-pass-1' }) });
+  assert.equal(res.status, 401, JSON.stringify(await res.clone().json()));
+  assert.equal(raw.prepare('SELECT COUNT(*) AS c FROM grant_admin_sessions').get().c, 0);
 });

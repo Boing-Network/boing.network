@@ -25,11 +25,9 @@ const TIERS = Object.fromEntries(rules.tiers.map((t) => [t.id, { label: t.label,
 
       <section id="ga-signin" class="ga-card" hidden>
         <h2>Sign in</h2>
-        <p class="muted">Only accounts listed as grants admins on the server can sign in. Use your portal password.</p>
+        <p class="muted">Only accounts listed as grants admins on the server can sign in. Sign with the admin account in Boing Express (a portal password is not accepted here).</p>
         <form id="ga-signin-form" class="ga-form">
-          <label>Account <input id="ga-account" type="text" placeholder="0x… (64 hex)" maxlength="66" autocomplete="username" required /></label>
-          <label>Portal password <input id="ga-password" type="password" autocomplete="current-password" required /></label>
-          <button class="btn btn-primary" type="submit">Sign in</button>
+          <button class="btn btn-primary" type="submit">Sign in with Boing Express</button>
         </form>
         <p id="ga-signin-msg" class="ga-msg" role="status"></p>
       </section>
@@ -135,8 +133,6 @@ const TIERS = Object.fromEntries(rules.tiers.map((t) => [t.id, { label: t.label,
       $('ga-main').hidden = !signedIn;
       if (!signedIn) {
         $('ga-who').textContent = '';
-        var p = window.BoingPortalSession && window.BoingPortalSession.getSession();
-        if (p && p.account_id_hex && !$('ga-account').value) $('ga-account').value = p.account_id_hex;
         return;
       }
       $('ga-who').innerHTML = 'Signed in as <code>' + esc(s.account.slice(0, 10)) + '…' + esc(s.account.slice(-6)) + '</code> · <a href="#" id="ga-out">Sign out</a>';
@@ -147,23 +143,50 @@ const TIERS = Object.fromEntries(rules.tiers.map((t) => [t.id, { label: t.label,
       loadList();
     }
 
+    function walletCall(provider, methods, params) {
+      return provider.request({ method: methods[0], params: params }).catch(function (e) {
+        if (!methods[1]) throw e;
+        return provider.request({ method: methods[1], params: params });
+      });
+    }
+
+    // Authorize message (action grant_admin) signed by the admin account; the server accepts nothing else.
+    async function adminProof(msg) {
+      var W = window.BoingPortalWallet;
+      var provider = (W && W.getProvider && W.getProvider()) || window.boing;
+      if (!provider) throw new Error('Boing Express not detected. Install it from boing.express, unlock it, and reload this page.');
+      msg.textContent = 'Connect Boing Express…';
+      var accs = await walletCall(provider, ['boing_requestAccounts', 'eth_requestAccounts'], []);
+      var acct = String((Array.isArray(accs) ? accs[0] : '') || '').trim().toLowerCase();
+      if (acct && acct.indexOf('0x') !== 0) acct = '0x' + acct;
+      if (!/^0x[0-9a-f]{64}$/.test(acct)) throw new Error('Boing Express did not return an account.');
+      var nr = await fetch('/api/portal/auth/nonce?origin=' + encodeURIComponent(location.origin));
+      var nd = await nr.json().catch(function () { return {}; });
+      if (!nr.ok || !nd.ok || !nd.nonce) throw new Error(nd.message || 'Could not get a sign-in nonce.');
+      var message = 'Authorize Boing Portal\nAction: grant_admin\nAccount: ' + acct + '\nOrigin: ' + nd.origin + '\nTimestamp: ' + new Date().toISOString() + '\nNonce: ' + nd.nonce;
+      msg.textContent = 'Approve the signature in Boing Express…';
+      var signature = await walletCall(provider, ['boing_signMessage', 'personal_sign'], [message, acct]);
+      if (!signature || typeof signature !== 'string') throw new Error('Signing was cancelled.');
+      return { account_id_hex: acct, message: message, signature: signature };
+    }
+
     $('ga-signin-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var msg = $('ga-signin-msg');
-      var acct = $('ga-account').value.trim().toLowerCase();
-      if (acct && acct.indexOf('0x') !== 0) acct = '0x' + acct;
       msg.className = 'ga-msg';
-      msg.textContent = 'Signing in…';
-      fetch('/api/grants/admin/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account_id_hex: acct, password: $('ga-password').value }) })
-        .then(function (r) { return r.json(); })
+      adminProof(msg)
+        .then(function (proof) {
+          msg.textContent = 'Signing in…';
+          return fetch('/api/grants/admin/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(proof) })
+            .then(function (r) { return r.json(); });
+        })
         .then(function (d) {
           if (!d.ok) { msg.className = 'ga-msg err'; msg.textContent = d.message || 'Could not sign in.'; return; }
-          $('ga-password').value = '';
           msg.textContent = '';
           setSession({ token: d.token, expires_at: d.expires_at, account: d.account_id_hex });
           show();
         })
-        .catch(function () { msg.className = 'ga-msg err'; msg.textContent = 'Network error.'; });
+        .catch(function (err) { msg.className = 'ga-msg err'; msg.textContent = (err && err.message) || 'Network error.'; });
     });
 
     document.querySelectorAll('.ga-tabs button').forEach(function (b) {

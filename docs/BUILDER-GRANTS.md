@@ -70,8 +70,10 @@ With neither set, no alert is sent and applications are still saved.
 buttons to approve (with the amount), decline, approve or cancel milestones, show the `VestingCreate` parameters, and
 record a payment. It calls the same code as the script below.
 
-Only accounts in `GRANTS_ADMIN_ACCOUNTS` (comma separated `0x…` accounts, site environment) can sign in, with their
-portal password or a signed Authorize message (action `grant_admin`). A sign-in lasts 12 hours; the token is kept in
+Only accounts in `GRANTS_ADMIN_ACCOUNTS` (comma separated `0x…` accounts, site environment) can sign in, with a
+signed Authorize message (action `grant_admin`) from Boing Express. A portal password is not accepted: a portal
+registration (and its password) can be created for any account that has none without proving ownership, so a password
+does not prove control of an admin account. A sign-in lasts 12 hours; the token is kept in
 the browser tab only and stored on the server as a SHA-256 hash (`grant_admin_sessions`, migration
 `website/migrations/2026-12-11-builder-grants-admin.sql`). Removing an account from the variable ends its access at
 once. Sign-in is rate limited to 10 tries per IP per 15 minutes.
