@@ -52,6 +52,13 @@ jobs:
       - name: Tauri npm / crate versions match
         working-directory: desktop-hub
         run: node scripts/check-tauri-versions.mjs
+      # The Hub refuses to install a node whose zip doesn't match NODE_RELEASE_SHA256, so a
+      # NODE_RELEASE bump without new checksums would ship a Hub that can't install its node.
+      - name: Node checksums match NODE_RELEASE
+        working-directory: desktop-hub
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/check-node-checksums.mjs
       - name: Unit tests
         working-directory: desktop-hub
         run: npm test
