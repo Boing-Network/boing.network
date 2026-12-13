@@ -55,6 +55,15 @@ jobs:
             exit 1
           fi
 
+      # Same check as Desktop Hub CI, repeated here so a tag can't ship a Hub whose pinned node
+      # checksums don't match NODE_RELEASE (it would refuse to install the node).
+      - name: Node checksums match NODE_RELEASE
+        shell: bash
+        working-directory: desktop-hub
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/check-node-checksums.mjs
+
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |

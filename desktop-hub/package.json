@@ -10,7 +10,9 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "node-checksums": "node scripts/check-node-checksums.mjs",
+    "node-checksums:write": "node scripts/check-node-checksums.mjs --write"
   },
   "dependencies": {
     "@boing-network/boing-sdk": "file:../boing-sdk",
