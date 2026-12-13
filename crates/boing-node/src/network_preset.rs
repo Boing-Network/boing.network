@@ -101,6 +101,13 @@ pub const BOING_TESTNET_QA_V2_MIN_VOTER_STAKE: u128 = 100;
 /// leaves about 12 days after that for operators to upgrade. Pinned here (not env) so every node
 /// that runs the release agrees. ONE-WAY once reached.
 pub const BOING_TESTNET_UPGRADE_2026_12_FROM: u64 = 260_000;
+/// Testnet height from which tx 33 (`ResolveSlashAppealBlsAggregate`) fails in execution (audit
+/// 2026-12-13, H1). Its BLS keys travel in the tx, so below this a block producer could decide any
+/// slash appeal; the mempool already refuses it, but block import does not run the mempool check.
+/// Was 260,000; moved down to just above the tip when testnet-v0.1.35 was prepared (tip 222,345 at
+/// 2026-12-13 16:53 UTC, about 225,000 when the release is tagged). Safe because no committed block
+/// at or above it carries a tx 33 (check before tagging). ONE-WAY once reached.
+pub const BOING_TESTNET_TX33_REFUSED_FROM: u64 = 228_000;
 
 /// Genesis block proposer plus the accounts funded at height 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -213,7 +220,7 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // Reviewers in the QA v2 default pool need the 100 BOING open-validator bond here (the
         // faucet's validator grant covers it), not the 10,000 BOING stake-set minimum.
         qa_v2_min_voter_stake: Some(BOING_TESTNET_QA_V2_MIN_VOTER_STAKE),
-        bls_aggregate_resolve_refused_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
+        bls_aggregate_resolve_refused_from: Some(BOING_TESTNET_TX33_REFUSED_FROM),
         reward_pool: None,
     }
 }
@@ -966,8 +973,16 @@ mod vm_hardening_gate_tests {
             p.blobs_root_header_from,
             Some(BOING_TESTNET_UPGRADE_2026_12_FROM)
         );
-        // Tx 33 (BLS aggregate appeal resolve) fails in execution from the same block.
-        assert!(!h.bls_aggregate_resolve_refused(BOING_TESTNET_UPGRADE_2026_12_FROM - 1));
+        // Tx 33 (BLS aggregate appeal resolve) fails in execution from its own, earlier height
+        // (audit H1): above the tip when testnet-v0.1.35 was prepared, below the 260,000 upgrade.
+        const {
+            assert!(
+                BOING_TESTNET_TX33_REFUSED_FROM > 225_000
+                    && BOING_TESTNET_TX33_REFUSED_FROM < BOING_TESTNET_UPGRADE_2026_12_FROM
+            )
+        };
+        assert!(!h.bls_aggregate_resolve_refused(BOING_TESTNET_TX33_REFUSED_FROM - 1));
+        assert!(h.bls_aggregate_resolve_refused(BOING_TESTNET_TX33_REFUSED_FROM));
         assert!(h.bls_aggregate_resolve_refused(BOING_TESTNET_UPGRADE_2026_12_FROM));
         // testnet-v0.1.35: multisig and the bridge switch on at the same height.
         assert_eq!(h.multisig_from, Some(BOING_TESTNET_UPGRADE_2026_12_FROM));
