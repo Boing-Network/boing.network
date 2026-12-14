@@ -140,6 +140,12 @@ pub fn max_vm_gas_with(payload: &TransactionPayload, call_gas_limit: u64) -> Opt
                     .saturating_add(if has_call { call_gas_limit } else { 0 }),
             )
         }
+        // A vote that decides Allow installs the pending deploy and runs its init code (up to
+        // `GAS_PER_CONTRACT_DEPLOY_INIT`); the payload alone cannot tell which vote decides, so every
+        // vote reserves that much. Before the up-front gas rule this only affects node-local checks.
+        TransactionPayload::QaPoolVote { .. } => {
+            Some(GAS_PER_QA_POOL_VOTE.saturating_add(GAS_PER_CONTRACT_DEPLOY_INIT))
+        }
         p => p.as_contract_deploy().map(|(bytecode, ..)| {
             if contract_deploy_uses_init_code(bytecode) {
                 GAS_PER_CONTRACT_DEPLOY.saturating_add(GAS_PER_CONTRACT_DEPLOY_INIT)
@@ -1122,7 +1128,9 @@ impl Vm {
                 return self.execute_contract_deploy(state, tx, exec_ctx, gas_limit, failed_gas);
             }
             TransactionPayload::QaPoolVote { subject, vote } => {
-                return self.execute_qa_pool_vote(state, tx, *subject, *vote, exec_ctx);
+                return self.execute_qa_pool_vote(
+                    state, tx, *subject, *vote, exec_ctx, gas_limit, failed_gas,
+                );
             }
             TransactionPayload::Batch { calls } => {
                 return self.execute_batch(state, tx, calls, exec_ctx, gas_limit, failed_gas);
@@ -3749,6 +3757,7 @@ impl Vm {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn execute_qa_pool_vote(
         &self,
         state: &mut StateStore,
@@ -3756,6 +3765,8 @@ impl Vm {
         subject: Hash,
         vote: QaPoolVoteKind,
         exec_ctx: VmExecutionContext,
+        gas_limit: u64,
+        failed_gas: &mut u64,
     ) -> Result<VmExecutionResult, VmError> {
         let voter = tx.sender;
         let deployer = {
@@ -3864,7 +3875,25 @@ impl Vm {
                     .remove_qa_pending(&subject)
                     .ok_or(VmError::QaPendingNotFound)?;
                 // Charge init-code gas to the voter's tx (issue #61 item 26); previously discarded.
-                let init_gas = self.install_contract_from_deploy_tx(state, &rec.tx, exec_ctx)?;
+                // The init budget honours the vote's declared gas limit, and init work done before a
+                // failure is reported as failed gas (charged under the up-front gas rule).
+                let init_budget = declared_budget(
+                    GAS_PER_CONTRACT_DEPLOY_INIT,
+                    gas_limit,
+                    GAS_PER_QA_POOL_VOTE,
+                );
+                let mut init_work = 0u64;
+                let init_gas = self
+                    .install_contract_from_deploy_tx(
+                        state,
+                        &rec.tx,
+                        exec_ctx,
+                        init_budget,
+                        &mut init_work,
+                    )
+                    .inspect_err(|_| {
+                        *failed_gas = GAS_PER_QA_POOL_VOTE.saturating_add(init_work);
+                    })?;
                 Ok(VmExecutionResult {
                     gas_used: GAS_PER_QA_POOL_VOTE.saturating_add(init_gas),
                     return_data: b"qa_vote_allow".to_vec(),
@@ -3890,6 +3919,8 @@ impl Vm {
         state: &mut StateStore,
         tx: &Transaction,
         exec_ctx: VmExecutionContext,
+        init_budget: u64,
+        init_work: &mut u64,
     ) -> Result<u64, VmError> {
         let Some((bytecode, purpose, desc_hash, asset_name, asset_symbol)) =
             tx.payload.as_contract_deploy()
@@ -3917,16 +3948,18 @@ impl Vm {
         let uses_init = contract_deploy_uses_init_code(bytecode);
         let init_body = contract_deploy_init_body(bytecode);
         let (stored_code, init_gas) = if uses_init {
-            let mut interpreter =
-                Interpreter::new(init_body.to_vec(), GAS_PER_CONTRACT_DEPLOY_INIT);
-            let g_init = interpreter.run_with_qa(
-                tx.sender,
-                contract_addr,
-                &[],
-                state,
-                &self.qa_at(exec_ctx),
-                exec_ctx,
-            )?;
+            let mut interpreter = Interpreter::new(init_body.to_vec(), init_budget);
+            let g_init = interpreter
+                .run_with_qa(
+                    tx.sender,
+                    contract_addr,
+                    &[],
+                    state,
+                    &self.qa_at(exec_ctx),
+                    exec_ctx,
+                )
+                .inspect_err(|_| *init_work = interpreter.gas_used.min(init_budget))?;
+            *init_work = g_init;
             let runtime = interpreter.return_data.take().unwrap_or_default();
             if exec_ctx.vm_hardening {
                 qa_check_init_runtime(

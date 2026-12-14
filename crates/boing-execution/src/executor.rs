@@ -1653,6 +1653,168 @@ mod tests {
         let created = nonce_derived_contract_address(&deployer, 0);
         assert!(state.get_contract_code(&created).is_some());
     }
+
+    /// A deciding QA Allow vote runs the pending deploy's init code. Under the up-front VM gas rule
+    /// that work must be reserved before the vote runs and charged when init fails.
+    mod qa_vote_init_work {
+        use super::*;
+        use crate::vm::{GAS_PER_CONTRACT_DEPLOY_INIT, GAS_PER_QA_POOL_VOTE};
+        use boing_primitives::{QaPoolVoteKind, CONTRACT_DEPLOY_INIT_CODE_MARKER};
+        use boing_qa::{QaPoolGovernanceConfig, RuleRegistry};
+
+        fn acct(id: AccountId, balance: u128) -> Account {
+            Account {
+                id,
+                state: AccountState {
+                    balance,
+                    ..Default::default()
+                },
+            }
+        }
+
+        fn vote(sender: AccountId, nonce: u64, subject: boing_primitives::Hash) -> Transaction {
+            Transaction {
+                nonce,
+                sender,
+                payload: TransactionPayload::QaPoolVote {
+                    subject,
+                    vote: QaPoolVoteKind::Allow,
+                },
+                access_list: AccessList::default(),
+            }
+        }
+
+        /// Executor (up-front gas on: no history), state with a pending init-code deploy whose init
+        /// loops until out of gas, one Allow vote already cast. Returns the pending subject.
+        fn setup(
+            voter_balance: u128,
+        ) -> (BlockExecutor, StateStore, boing_primitives::Hash, AccountId) {
+            let pool = QaPoolGovernanceConfig::canonical_default();
+            let registry = RuleRegistry::new().with_always_review_categories(vec!["meme".into()]);
+            let policy = boing_tokenomics::NetworkFeePolicy::micro_fee_default();
+            let exec = BlockExecutor::with_policies(registry, pool, policy);
+            let deployer = AccountId([0x85; 32]);
+            let first = AccountId([0x86; 32]);
+            let decider = AccountId([0x88; 32]);
+            let proposer = AccountId([0x87; 32]);
+            let mut state = StateStore::new();
+            state.insert(acct(deployer, 10 * B));
+            state.insert(acct(first, B));
+            state.insert(acct(decider, voter_balance));
+            state.insert(acct(proposer, 0));
+            let deploy = Transaction {
+                nonce: 0,
+                sender: deployer,
+                payload: TransactionPayload::ContractDeployWithPurposeAndMetadata {
+                    // init: PUSH1 0; JUMP (loops until the init budget is spent)
+                    bytecode: vec![CONTRACT_DEPLOY_INIT_CODE_MARKER, 0x60, 0x00, 0x56],
+                    purpose_category: "meme".into(),
+                    description_hash: None,
+                    asset_name: None,
+                    asset_symbol: None,
+                    create2_salt: None,
+                },
+                access_list: AccessList::default(),
+            };
+            let subject = deploy.id();
+            let (_, r) = exec
+                .execute_block(1, 1_800_000_000, &[deploy], &mut state, proposer)
+                .unwrap();
+            assert_eq!(r[0].return_data, b"qa_pending");
+            let (_, r) = exec
+                .execute_block(
+                    2,
+                    1_800_000_001,
+                    &[vote(first, 0, subject)],
+                    &mut state,
+                    proposer,
+                )
+                .unwrap();
+            assert_eq!(r[0].return_data, b"qa_vote_pending");
+            (exec, state, subject, decider)
+        }
+
+        #[test]
+        fn qa_vote_reserves_init_budget() {
+            let v = TransactionPayload::QaPoolVote {
+                subject: boing_primitives::Hash::default(),
+                vote: QaPoolVoteKind::Allow,
+            };
+            let want = GAS_PER_QA_POOL_VOTE + GAS_PER_CONTRACT_DEPLOY_INIT;
+            assert_eq!(crate::vm::max_vm_gas(&v), Some(want));
+            assert_eq!(crate::vm::max_vm_gas_with(&v, 0), Some(want));
+        }
+
+        #[test]
+        fn underfunded_deciding_vote_is_refused_before_init_runs() {
+            let policy = boing_tokenomics::NetworkFeePolicy::micro_fee_default();
+            let failed_fee = crate::failed_tx_fee_amount_in(&policy, Denomination::BaseUnits);
+            let (exec, mut state, subject, decider) = setup(failed_fee);
+            let proposer = AccountId([0x87; 32]);
+            let (gas, r) = exec
+                .execute_block(
+                    3,
+                    1_800_000_002,
+                    &[vote(decider, 0, subject)],
+                    &mut state,
+                    proposer,
+                )
+                .unwrap();
+            assert!(!r[0].success);
+            assert!(
+                r[0].error
+                    .as_deref()
+                    .unwrap_or("")
+                    .contains("maximum VM fee"),
+                "{:?}",
+                r[0].error
+            );
+            assert_eq!(gas, FAILED_TX_GAS);
+            assert!(state.qa_pending(&subject).is_some());
+        }
+
+        #[test]
+        fn failed_init_on_deciding_vote_is_charged_its_work() {
+            let (exec, mut state, subject, decider) = setup(10 * B);
+            let proposer = AccountId([0x87; 32]);
+            let (gas, r) = exec
+                .execute_block(
+                    3,
+                    1_800_000_002,
+                    &[vote(decider, 0, subject)],
+                    &mut state,
+                    proposer,
+                )
+                .unwrap();
+            assert!(!r[0].success);
+            assert_eq!(
+                r[0].gas_used,
+                GAS_PER_QA_POOL_VOTE + GAS_PER_CONTRACT_DEPLOY_INIT
+            );
+            assert_eq!(gas, r[0].gas_used);
+        }
+
+        #[test]
+        fn deciding_vote_init_budget_follows_declared_limit() {
+            let (exec, mut state, subject, decider) = setup(10 * B);
+            let proposer = AccountId([0x87; 32]);
+            let limit = GAS_PER_QA_POOL_VOTE + 50_000;
+            let (gas, r) = exec
+                .execute_block_full(
+                    3,
+                    1_800_000_002,
+                    &[vote(decider, 0, subject)],
+                    &mut state,
+                    proposer,
+                    &[0],
+                    &[limit],
+                )
+                .unwrap();
+            assert!(!r[0].success);
+            assert_eq!(r[0].gas_used, limit);
+            assert_eq!(gas, limit);
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
