@@ -25,7 +25,7 @@ Related: [FEATURES.md](FEATURES.md) (timeline with release tags), [BOING-NETWORK
 | Chain id | **6913** (Boing Testnet) | **6914** |
 | Native coin | BOING, 18 decimals | BOING, 18 decimals from genesis |
 | Block time target | 2 s (blocks are produced when there are transactions) | 2 s |
-| Consensus | Single-round quorum commit (consensus v2 unscheduled after the 210,000 switch stalled) | Locked two-phase BFT from genesis, one validator in the beta |
+| Consensus | Single-round quorum commit until block 280,000, then consensus v2 (`testnet-v0.1.37`) | Locked two-phase BFT from genesis, one validator in the beta |
 | Validators | 1 anchor + open registration (100 BOING bond, up to 20 open validators) | Exactly one validator (the genesis validator) in the beta |
 | Public RPC | `https://testnet-rpc.boing.network/` | Not published until the first mainnet block |
 | Explorer | [boing.observer](https://boing.observer) | — |
@@ -62,7 +62,8 @@ A node switches a rule on at the first block at or above its activation height. 
 | **1,700** | Canonical on-chain QA policy; Unsure deploys go to the public QA review pool; `CREATE2` uses the registry's bytecode size cap | `testnet-v0.1.23` / `0.1.24` | Passed |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | `testnet-v0.1.28` (required upgrade) | Passed |
 | **225,000** | Anchor rotation: the keyless bootstrap anchor is replaced by a keyed anchor (needed before consensus v2 can return) | `testnet-v0.1.34` (required upgrade) | **Done** (13 Dec 2026) |
-| ~~210,000~~ | Consensus v2: locked two-phase BFT with commit certificates | `testnet-v0.1.31`; unscheduled in `testnet-v0.1.33` (the switch stalled at 209,999: the anchor has no signing key) | **Unscheduled** |
+| ~~210,000~~ | Consensus v2: locked two-phase BFT with commit certificates | `testnet-v0.1.31`; unscheduled in `testnet-v0.1.33` (the switch stalled at 209,999: the anchor had no signing key) | Replaced by 280,000 |
+| 280,000 | Consensus v2: locked two-phase BFT with commit certificates (keyed anchor since 225,000) | `testnet-v0.1.37` | Scheduled |
 | **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32`; run `testnet-v0.1.33` or later (required) | **Scheduled** |
 
 **Shipped but off on the testnet** (no height set yet; the 2026-12-12 changes listed here are merged and wait for a later height):

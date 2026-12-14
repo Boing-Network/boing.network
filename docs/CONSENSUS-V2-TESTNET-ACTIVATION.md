@@ -1,6 +1,6 @@
 # Consensus v2 on the public testnet: activation runbook
 
-**Status:** unscheduled on testnet (2026-12-12). Mainnet (6914) and new chains run consensus v2 from genesis. `testnet-v0.1.31` and `testnet-v0.1.32` scheduled the public testnet (6913) to switch at block **210,000**, and the chain stalled at **209,999**. `BOING_TESTNET_CONSENSUS_V2_FROM` is `None` again (legacy consensus) until the anchor problem below is fixed.
+**Status:** scheduled on testnet at block **280,000** (pinned 2026-12-14 for `testnet-v0.1.37`). Mainnet (6914) and new chains run consensus v2 from genesis. `testnet-v0.1.31` and `testnet-v0.1.32` first scheduled the switch at block 210,000, and the chain stalled at 209,999 because the only anchor had no key (below). The anchor rotation at 225,000 replaced it with the key-bearing `0x55bc…cce4`, which fixes that.
 
 ## Stall at 210,000 (2026-12-12)
 
@@ -11,6 +11,16 @@ Fix applied: `BOING_CONSENSUS_V2_FROM=off` on the hosted validator, its follower
 Before scheduling v2 again: give the anchor a real key and make every node agree on the new anchor set (it is consensus-critical), then pick a new `H` with the steps below.
 
 **Original plan (kept for the reschedule):** the testnet was to switch at a height pinned in a release.
+
+## Checklist for 280,000
+
+Every step before 280,000. The tip grows about 4,000 blocks a day, so 280,000 is around Dec 27 and 260,000 around Dec 22.
+
+1. Merge, tag `testnet-v0.1.37`, and ship the listings/docs and Hub releases the usual way (see `node-release` notes in TESTNET.md section 9). Announce "required before 280,000".
+2. **Remove `BOING_CONSENSUS_V2_FROM=off`** from the hosted validator, its follower, the bootnode and the Oracle follower. With `testnet-v0.1.37` a node with that value refuses to start (by design), so do this in the same window as the upgrade.
+3. Upgrade the anchor (`0x55bc…cce4`) first, then the bootnode, followers and public RPC nodes. Check `boing_getNetworkInfo.consensus.consensus_v2_activation_height == 280000` on each.
+4. Ask open validators (Hub users) to update: the Hub release pins `testnet-v0.1.37`. A node still on an older release stops at 279,999 rather than forking.
+5. Watch the crossing (step 4 below). If the anchor does not produce 280,000 within a few minutes, check its log for v2 proposals before anything else; rolling back is only possible before 280,000.
 
 ## What changes at the activation height `H`
 
