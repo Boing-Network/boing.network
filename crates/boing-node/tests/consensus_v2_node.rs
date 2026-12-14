@@ -962,3 +962,166 @@ fn safety_state_on_disk_covers_every_broadcast_signature() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Path of a test node's consensus v2 safety file (`<base>/<CHAIN_DIR>/bft_safety.bin`).
+fn safety_file(dir: &std::path::Path, i: usize) -> std::path::PathBuf {
+    dir.join(format!("n{i}"))
+        .join("chain")
+        .join("bft_safety.bin")
+}
+
+/// If the safety state cannot be written, the node must not broadcast its own signature: after
+/// a restart it would not know it had signed, and could sign a conflicting message.
+#[test]
+fn unsaved_safety_state_blocks_own_signatures() {
+    let dir = std::env::temp_dir().join(format!("boing-v2-nosave-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (mut net, user) = Net::new(4, Some(&dir));
+    net.submit_everywhere(&transfer(&user, 0));
+    let l = net.leader(1, 0);
+    // A non-empty directory where the safety file goes: the atomic rename fails.
+    let path = safety_file(&dir, l);
+    std::fs::create_dir_all(path.join("blocker")).unwrap();
+    assert!(net.nodes[l].consensus_v2_tick().is_none());
+    let sent = net.nodes[l].take_consensus_v2_outbox();
+    assert!(
+        !sent
+            .iter()
+            .any(|m| matches!(m, ConsensusMsgV2::Proposal(_))),
+        "proposal broadcast although its safety state was not saved: {sent:?}"
+    );
+    // Once the disk works again the node signs normally.
+    std::fs::remove_dir_all(&path).unwrap();
+    for n in &mut net.nodes {
+        n.v2.base_timeout = Duration::ZERO;
+    }
+    for _ in 0..4 {
+        for i in 0..4 {
+            net.nodes[i].consensus_v2_tick();
+        }
+        net.flood();
+    }
+    assert_eq!(net.nodes[0].chain.height(), 1, "network recovers");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An unreadable safety file is not a blank state: the node follows the chain but does not sign.
+#[test]
+fn unreadable_safety_state_stops_signing_not_following() {
+    let dir = std::env::temp_dir().join(format!("boing-v2-badsafety-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (mut net, user) = Net::new(4, Some(&dir));
+    let l = net.leader(1, 0);
+    let bad = (0..4).find(|&i| i != l).unwrap();
+    let path = safety_file(&dir, bad);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"\xff\xff not a safety state").unwrap();
+    net.submit_everywhere(&transfer(&user, 0));
+    assert!(net.nodes[l].consensus_v2_tick().is_none());
+    let mut from_bad = Vec::new();
+    for _ in 0..64 {
+        let mut msgs: Vec<(usize, ConsensusMsgV2)> = Vec::new();
+        for (i, n) in net.nodes.iter_mut().enumerate() {
+            let out = n.take_consensus_v2_outbox();
+            if i == bad {
+                from_bad.extend(out.iter().cloned());
+            }
+            msgs.extend(out.into_iter().map(|m| (i, m)));
+        }
+        if msgs.is_empty() {
+            break;
+        }
+        for (from, m) in msgs {
+            for (i, n) in net.nodes.iter_mut().enumerate() {
+                if i != from {
+                    n.on_consensus_v2_message(m.clone());
+                }
+            }
+        }
+    }
+    let bad_id = net.nodes[bad].producer.proposer();
+    assert!(
+        !from_bad.iter().any(|m| match m {
+            ConsensusMsgV2::Vote(v) => v.validator == bad_id,
+            ConsensusMsgV2::Proposal(p) => p.proposer == bad_id,
+            ConsensusMsgV2::Timeout(t) => t.validator == bad_id,
+            _ => false,
+        }),
+        "node with an unreadable safety file signed: {from_bad:?}"
+    );
+    // The other three are a quorum; the bad node still follows the committed chain.
+    for n in &net.nodes {
+        assert_eq!(n.chain.height(), 1);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A safety state saved for a height above the tip (the commit before it was lost in a crash):
+/// the node does not sign below that height, and resumes from the saved state when it gets there.
+#[test]
+fn safety_state_above_the_tip_is_a_signing_floor() {
+    let dir = std::env::temp_dir().join(format!("boing-v2-floor-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (mut net, user) = Net::new(4, Some(&dir));
+    let l = net.leader(1, 0);
+    let f = (0..4).find(|&i| i != l).unwrap();
+    let floor = boing_consensus::BftSafetyState {
+        height: 2,
+        ..Default::default()
+    };
+    net.nodes[f]
+        .persistence
+        .as_ref()
+        .unwrap()
+        .save_bft_safety_state(&floor)
+        .unwrap();
+    let f_id = net.nodes[f].producer.proposer();
+    let signed_by_f = |m: &ConsensusMsgV2| match m {
+        ConsensusMsgV2::Vote(v) => v.validator == f_id,
+        ConsensusMsgV2::Proposal(p) => p.proposer == f_id,
+        ConsensusMsgV2::Timeout(t) => t.validator == f_id,
+        _ => false,
+    };
+    let run = |net: &mut Net| -> Vec<ConsensusMsgV2> {
+        let mut from_f = Vec::new();
+        for _ in 0..64 {
+            let mut msgs: Vec<(usize, ConsensusMsgV2)> = Vec::new();
+            for (i, n) in net.nodes.iter_mut().enumerate() {
+                let out = n.take_consensus_v2_outbox();
+                if i == f {
+                    from_f.extend(out.iter().cloned());
+                }
+                msgs.extend(out.into_iter().map(|m| (i, m)));
+            }
+            if msgs.is_empty() {
+                break;
+            }
+            for (from, m) in msgs {
+                for (i, n) in net.nodes.iter_mut().enumerate() {
+                    if i != from {
+                        n.on_consensus_v2_message(m.clone());
+                    }
+                }
+            }
+        }
+        from_f
+    };
+    net.submit_everywhere(&transfer(&user, 0));
+    assert!(net.nodes[l].consensus_v2_tick().is_none());
+    let h1 = run(&mut net);
+    assert!(
+        !h1.iter().any(signed_by_f),
+        "signed below the floor: {h1:?}"
+    );
+    assert!(net.nodes.iter().all(|n| n.chain.height() == 1));
+    net.submit_everywhere(&transfer(&user, 1));
+    let l2 = net.leader(2, 0);
+    assert!(net.nodes[l2].consensus_v2_tick().is_none());
+    let h2 = run(&mut net);
+    assert!(
+        h2.iter().any(signed_by_f),
+        "signs again at the floor height"
+    );
+    assert!(net.nodes.iter().all(|n| n.chain.height() == 2));
+    let _ = std::fs::remove_dir_all(&dir);
+}

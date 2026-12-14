@@ -23,6 +23,7 @@ use boing_primitives::{
     AccessList, AccountId, Block, ConsensusMsgV2, EquivocationEvidenceV2, Hash, LivenessEvidenceV2,
     QuorumCert, SignedTransaction, TimeoutCert, Transaction, TransactionPayload, VotePhase,
 };
+use ed25519_dalek::SigningKey;
 use tracing::info;
 
 use super::{BoingNode, PendingCommit};
@@ -68,6 +69,13 @@ pub struct ConsensusV2State {
     liveness_reported: HashMap<AccountId, u64>,
     /// Test hook: when set, every broadcast is also recorded here (in-process network tests).
     pub outbox: Option<Vec<ConsensusMsgV2>>,
+    /// Safety state found on disk for a height above the chain tip (the commit before it was
+    /// lost in a crash). This node may already have signed there, so it does not sign below that
+    /// height and restores this state when the engine reaches it.
+    sign_floor: Option<boing_consensus::BftSafetyState>,
+    /// The safety file exists but could not be read. Signing from a blank state could equivocate,
+    /// so this node follows the chain without signing until an operator repairs or removes it.
+    safety_unreadable: bool,
 }
 
 impl Default for ConsensusV2State {
@@ -86,6 +94,8 @@ impl Default for ConsensusV2State {
             missed_views: BTreeMap::new(),
             liveness_reported: HashMap::new(),
             outbox: None,
+            sign_floor: None,
+            safety_unreadable: false,
         }
     }
 }
@@ -152,25 +162,30 @@ impl BoingNode {
     fn v2_ensure(&mut self) -> Vec<BftOutput> {
         let h = self.chain.height().saturating_add(1);
         let m = self.v2_membership();
+        if self.v2.bft.as_ref().is_some_and(|b| b.height() == h) {
+            return Vec::new();
+        }
+        if self.v2.bft.is_none() {
+            self.v2_load_safety_floor();
+        }
+        let key = self.v2_signing_key_for(h);
+        // Reached the height of a safety state saved before a crash: resume from it.
+        if self.v2.sign_floor.as_ref().is_some_and(|f| f.height == h) {
+            let saved = self.v2.sign_floor.take().expect("checked above");
+            self.v2.executed.clear();
+            self.v2.view_timer = None;
+            self.v2.bft = Some(Bft::restore(self.v2.chain_id, h, key, saved));
+            return Vec::new();
+        }
         match self.v2.bft.as_mut() {
-            Some(b) if b.height() == h => Vec::new(),
             Some(b) => {
                 self.v2.executed.clear();
                 self.v2.view_timer = None;
-                b.set_key(self.validator_signing_key.clone());
+                b.set_key(key);
                 b.reset(&m, h)
             }
             None => {
-                let saved = self
-                    .persistence
-                    .as_ref()
-                    .and_then(|p| p.load_bft_safety_state().ok().flatten());
-                let key = self.validator_signing_key.clone();
-                let b = match saved {
-                    Some(s) if s.height == h => Bft::restore(self.v2.chain_id, h, key, s),
-                    _ => Bft::new(self.v2.chain_id, h, key),
-                };
-                self.v2.bft = Some(b);
+                self.v2.bft = Some(Bft::new(self.v2.chain_id, h, key));
                 Vec::new()
             }
         }
@@ -291,12 +306,49 @@ impl BoingNode {
         Ok(())
     }
 
-    fn v2_persist_safety(&self) {
-        if let (Some(p), Some(b)) = (self.persistence.as_ref(), self.v2.bft.as_ref()) {
-            if let Err(e) = p.save_bft_safety_state(b.safety_state()) {
-                logging::log_persistence_warn("save_bft_safety_state", &e);
+    /// Read the saved safety state once, at startup. A state for a height above the tip becomes
+    /// the signing floor; an unreadable file stops this node signing (fail closed).
+    fn v2_load_safety_floor(&mut self) {
+        let Some(p) = self.persistence.as_ref() else {
+            return;
+        };
+        let tip_next = self.chain.height().saturating_add(1);
+        match p.load_bft_safety_state() {
+            Ok(Some(s)) if s.height >= tip_next => self.v2.sign_floor = Some(s),
+            Ok(_) => {}
+            Err(e) => {
+                tracing::error!(
+                    "consensus v2: the saved safety state could not be read ({e}); this node \
+                     will follow the chain but not sign. Repair or remove the bft safety file \
+                     only once you are sure this validator has not signed at the current height."
+                );
+                self.v2.safety_unreadable = true;
             }
         }
+    }
+
+    /// Signing key for height `h`: none while the safety file is unreadable or below a saved
+    /// signing floor.
+    fn v2_signing_key_for(&self, h: u64) -> Option<SigningKey> {
+        if self.v2.safety_unreadable || self.v2.sign_floor.as_ref().is_some_and(|f| f.height > h) {
+            return None;
+        }
+        self.validator_signing_key.clone()
+    }
+
+    /// Persist the engine's safety state. `false` when it could not be written: the caller must
+    /// not broadcast a message this node signed, or a restart could sign a conflicting one.
+    fn v2_persist_safety(&self) -> bool {
+        if let (Some(p), Some(b)) = (self.persistence.as_ref(), self.v2.bft.as_ref()) {
+            if let Err(e) = p.save_bft_safety_state(b.safety_state()) {
+                tracing::error!(
+                    "consensus v2: could not save safety state ({e}); not broadcasting this \
+                     node's signature"
+                );
+                return false;
+            }
+        }
+        true
     }
 
     /// Apply engine outputs (and the outputs they cause) in order.
@@ -313,8 +365,11 @@ impl BoingNode {
                     let now = self.v2.bft.as_ref().map(|b| b.safety_state());
                     if now.is_some() && persisted.as_ref() != now {
                         // Persist before broadcasting: the message may carry this node's own
-                        // signature, which must survive a restart.
-                        self.v2_persist_safety();
+                        // signature, which must survive a restart. If the write fails, drop the
+                        // message (a stall is recoverable; an equivocation after restart is not).
+                        if !self.v2_persist_safety() {
+                            continue;
+                        }
                         persisted = now.cloned();
                     }
                     if let ConsensusMsgV2::TimeoutCert(tc) = &msg {
