@@ -33,13 +33,13 @@ RPC port **8545** only needs to be public if you want to serve RPC to others.
 **Release binaries:** `testnet-v0.1.19` is the first release that contains the preset (see the note above). Use
 **`testnet-v0.1.24`** or newer: it carries the block-1500 activations (storage-tree v2, account-tree v3, VM hardening), the block-1600 activations (equivocation slashing, strict JUMPI / NATIVE_TRANSFER) and the block-1700 canonical QA policy with the public QA pool. v0.1.21 nodes fork at 1600; v0.1.22 and v0.1.23 nodes may fork at 1700 (v0.1.23 rejects `Unsure` deploys that v0.1.24 sends to review).
 `testnet-v0.1.20` is withdrawn (fresh nodes drop the 1500 tree activations). Download v0.1.24 from
-<https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.36> (all releases:
+<https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.37> (all releases:
 <https://github.com/Boing-Network/boing.network/releases>). The zip contains `boing-node-<platform>` and
 `boing-<platform>`, so rename them after unzipping (there is no `--version` flag; use `./boing-node --help`):
 
 ```bash
-# testnet-v0.1.36 (replace the tag when a newer testnet release is published):
-curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.36/release-linux-x86_64.zip
+# testnet-v0.1.37 (replace the tag when a newer testnet release is published):
+curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.37/release-linux-x86_64.zip
 # Expected SHA-256: see SHA256SUMS on the release page
 sha256sum release-linux-x86_64.zip
 unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv boing-linux-x86_64 boing && chmod +x boing-node boing
@@ -48,8 +48,8 @@ unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv bo
 
 Other platforms: `release-macos-aarch64.zip`, `release-windows-x86_64.zip`.
 
-> **Upgrade to `testnet-v0.1.36` before height 260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). It also refuses tx 33 from 228,000 and fixes a catch-up sync stall. The anchor rotation at 225,000 is done ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)); releases older than `testnet-v0.1.34` stopped there. The same release activates native multisig and the hardened Base bridge at block **300,000**. `testnet-v0.1.35` is superseded: it would turn them on at 260,000, so do not run it.
-> Consensus v2 is scheduled again for block **280,000** (`testnet-v0.1.37`, required before then). It first stalled at 210,000 on 2026-12-12 because the anchor had no key; the anchor rotation at 225,000 fixed that. If your node runs `testnet-v0.1.31` or `testnet-v0.1.32`, upgrade or set `BOING_CONSENSUS_V2_FROM=off`, or it stays at block 209,999.
+> **Upgrade to `testnet-v0.1.37` before height 260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)): it changes how QA pool votes are charged from that height, so `testnet-v0.1.36` and older stop there. Remove `BOING_CONSENSUS_V2_FROM=off` first: v0.1.37 refuses to start with it. It also refuses tx 33 from 228,000 and fixes a catch-up sync stall. The anchor rotation at 225,000 is done ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)); releases older than `testnet-v0.1.34` stopped there. The same release activates native multisig and the hardened Base bridge at block **300,000**. `testnet-v0.1.35` is superseded, do not run it.
+> Consensus v2 is scheduled again for block **280,000** (`testnet-v0.1.37`, required before then). It first stalled at 210,000 on 2026-12-12 because the anchor had no key; the anchor rotation at 225,000 fixed that. A node on `testnet-v0.1.31` or `testnet-v0.1.32` stays at block 209,999: upgrade it to `testnet-v0.1.37` (without `BOING_CONSENSUS_V2_FROM=off`).
 > Older releases cannot follow the chain past that height.
 
 > **Upgrade to `testnet-v0.1.18` before height 1150.** From block **1150** contract calls can carry
