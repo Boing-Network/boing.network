@@ -2,7 +2,7 @@
 
 A step-by-step manual for running a Boing node on the public testnet: install it, sync it, keep it healthy, and (optionally) register it as a testnet validator.
 
-**Status (7 December 2026):** public **testnet** (chain 6913) is live. **Mainnet beta** (chain 6914) is targeted for **mid-January 2027** and starts with a **single validator**, so outside validators are not open on mainnet yet.
+**Status (7 December 2026):** public **testnet** (chain 6913) is live. **Mainnet beta** (chain 6914) is **postponed** (no date set) and will start with a **single validator**, so outside validators are not open on mainnet yet.
 
 ### Do you need a node?
 

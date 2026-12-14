@@ -55,8 +55,8 @@ export function HomeView({ onNavigate, lastUsedAppId }: Props) {
         <aside className="home-notice" aria-label="Network status">
           <p className="home-notice-title">Mainnet beta is coming</p>
           <p className="home-notice-body">
-            Boing is running as a public testnet (chain 6913). Mainnet beta (chain 6914) is targeted for mid-January
-            2027, after independent audits. The testnet may be reset before then. Testnet BOING and quest progress are
+            Boing is running as a public testnet (chain 6913). Mainnet beta (chain 6914) is postponed while security
+            fixes continue, and no date is set. The testnet may be reset before then. Testnet BOING and quest progress are
             participation tracking only, with no guaranteed airdrop or mainnet claim, and no TGE date is set.
           </p>
         </aside>

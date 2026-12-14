@@ -210,7 +210,7 @@ export function NodeDashboard({
         </summary>
         <p className="tn__muted tn__small">
           Testnet BOING has no value and running a testnet validator doesn't earn mainnet BOING. The mainnet beta
-          (planned for mid-January 2027) runs only the team's validator, and the staking reward pool pays nothing until
+          (postponed, no date set) will run only the team's validator, and the staking reward pool pays nothing until
           outside validators can join mainnet.
         </p>
         <p className="tn__muted tn__small">

@@ -12,7 +12,7 @@
 | **Off** | Code shipped, but no network has an activation height for it yet. |
 | **Planned** | Roadmap only, or waiting on mainnet beta. |
 
-Mainnet (chain **6914**) has not launched. The mainnet beta is targeted for mid-January 2027, starting with one validator. Where this document says "mainnet", it describes the rules pinned in the code for that launch.
+Mainnet (chain **6914**) has not launched. The mainnet beta is postponed with no date set, and will start with one validator. Where this document says "mainnet", it describes the rules pinned in the code for that launch.
 
 Related: [FEATURES.md](FEATURES.md) (timeline with release tags), [BOING-NETWORK-ESSENTIALS.md](BOING-NETWORK-ESSENTIALS.md), [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md), [RPC-API-SPEC.md](RPC-API-SPEC.md).
 
@@ -234,7 +234,7 @@ Windows, macOS and Linux app (latest `desktop-hub/v0.1.39`, which runs node `tes
 
 ## 9. Planned
 
-- **Mainnet beta** (chain 6914), targeted for mid-January 2027, one validator; external validators later. Independent audits are still required before full mainnet.
+- **Mainnet beta** (chain 6914), postponed (no date set), one validator; external validators later. Independent audits are still required before full mainnet.
 - Lifting beta rails one by one as fixes ship: multi-validator mainnet, equivocation slashing, DEX on mainnet.
 - Native multisig, QA v2, Base bridge, governance consensus transactions on a scheduled height.
 - DHT / WebRTC networking, light clients, durable explorer at scale.
