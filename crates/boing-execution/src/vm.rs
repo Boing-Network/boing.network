@@ -1485,6 +1485,15 @@ impl Vm {
                     *recipient,
                     evidence,
                     exec_ctx.block_height,
+                    exec_ctx.block_timestamp,
+                );
+            }
+            TransactionPayload::BridgeSetAttestor { attestor } => {
+                return self.execute_bridge_set_attestor(
+                    state,
+                    tx,
+                    *attestor,
+                    exec_ctx.block_height,
                 );
             }
             TransactionPayload::VestingCreate {
@@ -1536,12 +1545,14 @@ impl Vm {
             TransactionPayload::MultisigApprove {
                 multisig,
                 proposal_id,
+                action_hash,
             } => {
                 return self.execute_multisig_approve(
                     state,
                     tx,
                     *multisig,
                     *proposal_id,
+                    action_hash,
                     exec_ctx.block_height,
                     exec_ctx.block_timestamp,
                 );
@@ -2794,6 +2805,7 @@ impl Vm {
         tx: &Transaction,
         multisig: AccountId,
         proposal_id: u64,
+        action_hash: &[u8; 32],
         height: u64,
         now: u64,
     ) -> Result<VmExecutionResult, VmError> {
@@ -2806,6 +2818,13 @@ impl Vm {
             .ok_or_else(|| VmError::Multisig("only an owner may approve".into()))?;
         let p = read_multisig_proposal(state, &multisig, proposal_id)
             .ok_or_else(|| VmError::Multisig(format!("no proposal {proposal_id}")))?;
+        // Independent audit 2026-12-13 (W-M1): the approval commits to the action the owner was
+        // shown, so a wallet fed a fake proposal by its RPC signs an approval that fails here.
+        if boing_primitives::multisig_action_hash(&p.action) != *action_hash {
+            return Err(VmError::Multisig(
+                "action hash does not match the proposal's action".into(),
+            ));
+        }
         if p.meta.executed {
             return Err(VmError::Multisig("proposal already executed".into()));
         }
@@ -2846,6 +2865,43 @@ impl Vm {
         })
     }
 
+    /// Register the sender's bridge attestor key (see [`bridge_attestor_of`]).
+    fn execute_bridge_set_attestor(
+        &self,
+        state: &mut StateStore,
+        tx: &Transaction,
+        attestor: AccountId,
+        height: u64,
+    ) -> Result<VmExecutionResult, VmError> {
+        if !self.bridge_active(height) {
+            return Err(VmError::MediaBlob(format!(
+                "BridgeSetAttestor not active until height {}",
+                self.bridge_from
+                    .map(|h| h.to_string())
+                    .unwrap_or_else(|| "never".into())
+            )));
+        }
+        boing_primitives::check_bridge_attestor_key(&attestor).map_err(VmError::MediaBlob)?;
+        Self::bump_sender_nonce(state, tx)?;
+        let escrow = boing_primitives::bridge_escrow_account();
+        // Own id = back to the default, stored as "none".
+        let word = if attestor == tx.sender {
+            [0u8; 32]
+        } else {
+            attestor.0
+        };
+        state.merge_contract_storage(
+            escrow,
+            boing_primitives::bridge_attestor_key(&tx.sender),
+            word,
+        );
+        Ok(VmExecutionResult {
+            gas_used: GAS_PER_TRANSFER,
+            return_data: Vec::new(),
+            logs: Vec::new(),
+        })
+    }
+
     fn require_bridge_chain_id(&self) -> Result<u64, VmError> {
         self.bridge_chain_id.ok_or_else(|| {
             VmError::MediaBlob("bridge chain id not configured (set BOING_CHAIN_ID)".into())
@@ -2865,6 +2921,7 @@ impl Vm {
         recipient: AccountId,
         evidence: &boing_primitives::BridgeAttestationEvidence,
         height: u64,
+        now: u64,
     ) -> Result<VmExecutionResult, VmError> {
         if !self.bridge_active(height) {
             return Err(VmError::MediaBlob(format!(
@@ -2913,23 +2970,15 @@ impl Vm {
         // Open-validator seats are permissionless (a bond each, up to `max_open_validators`), so
         // counting them would let anyone who bought ⌈2n/3⌉ seats sign claims without the anchors
         // and drain the escrow, which the commit rule never allows for blocks.
-        let counting: Vec<AccountId> = match state.open_validator_params() {
-            Some(params) => {
-                let active: Vec<AccountId> = params
-                    .anchors_at(height)
-                    .iter()
-                    .filter(|a| validators.contains(a))
-                    .copied()
-                    .collect();
-                if active.is_empty() {
-                    validators.to_vec()
-                } else {
-                    active
-                }
-            }
-            None => validators.to_vec(),
-        };
-        let electorate: Vec<(AccountId, u128)> = counting.iter().map(|v| (*v, 1u128)).collect();
+        let counting = bridge_counting_validators(state, validators, height);
+        // Bridge hardening 2026-12 (audit M3): each counting validator signs with the attestor key
+        // it registered (`BridgeSetAttestor`), or with its own key if it registered none, so the
+        // relayer doesn't need the consensus key. One vote per validator still: if two validators
+        // share a key it counts once while both count toward the total (stricter, never looser).
+        let electorate: Vec<(AccountId, u128)> = counting
+            .iter()
+            .map(|v| (bridge_attestor_of(state, v), 1u128))
+            .collect();
         evidence
             .verify_stake_quorum(&electorate)
             .map_err(|e| VmError::MediaBlob(format!("bridge claim quorum failed: {e}")))?;
@@ -2940,6 +2989,29 @@ impl Vm {
         let used_word = state.get_contract_storage(&escrow, &used_key);
         if used_word != [0u8; 32] {
             return Err(VmError::MediaBlob("bridge claim already consumed".into()));
+        }
+
+        // Bridge hardening 2026-12 (audit M1): per-claim and per-UTC-day limits, mirroring the
+        // vault's mint caps, so one leaked attestor key can't empty the escrow in one go.
+        let caps = boing_primitives::bridge_claim_caps(boing_chain_id);
+        if amount > caps.per_claim {
+            return Err(VmError::MediaBlob(format!(
+                "bridge claim {amount} is over the per-claim limit {}",
+                caps.per_claim
+            )));
+        }
+        let window_key = boing_primitives::bridge_claim_window_total_key(
+            boing_primitives::bridge_claim_window(now),
+        );
+        let claimed_today = boing_primitives::u128_from_storage_word(
+            &state.get_contract_storage(&escrow, &window_key),
+        );
+        let claimed_after = claimed_today.saturating_add(amount);
+        if claimed_after > caps.per_day {
+            return Err(VmError::MediaBlob(format!(
+                "bridge claim {amount} would exceed today's limit {} ({claimed_today} already claimed)",
+                caps.per_day
+            )));
         }
 
         // Amount on claim is the net unlock (Base already took fee on burn).
@@ -2965,6 +3037,11 @@ impl Vm {
         let mut consumed = [0u8; 32];
         consumed[0] = 1;
         state.merge_contract_storage(escrow, used_key, consumed);
+        state.merge_contract_storage(
+            escrow,
+            window_key,
+            boing_primitives::u128_to_storage_word(claimed_after),
+        );
 
         Ok(VmExecutionResult {
             gas_used: GAS_PER_TRANSFER,
@@ -5046,6 +5123,46 @@ fn read_multisig_config(
     boing_primitives::MultisigConfig::from_storage_word(
         &state.get_contract_storage(ms, &boing_primitives::multisig_config_key()),
     )
+}
+
+/// Validators whose votes count toward a bridge claim at `height`, given the block's pinned
+/// consensus set: the active anchors in anchor mode, every validator otherwise.
+#[must_use]
+pub fn bridge_counting_validators(
+    state: &StateStore,
+    validators: &[AccountId],
+    height: u64,
+) -> Vec<AccountId> {
+    match state.open_validator_params() {
+        Some(params) => {
+            let active: Vec<AccountId> = params
+                .anchors_at(height)
+                .iter()
+                .filter(|a| validators.contains(a))
+                .copied()
+                .collect();
+            if active.is_empty() {
+                validators.to_vec()
+            } else {
+                active
+            }
+        }
+        None => validators.to_vec(),
+    }
+}
+
+/// The key that signs bridge claims for `validator`: its registered attestor, else its own id.
+#[must_use]
+pub fn bridge_attestor_of(state: &StateStore, validator: &AccountId) -> AccountId {
+    let w = state.get_contract_storage(
+        &boing_primitives::bridge_escrow_account(),
+        &boing_primitives::bridge_attestor_key(validator),
+    );
+    if w == [0u8; 32] {
+        *validator
+    } else {
+        AccountId(w)
+    }
 }
 
 /// Read a multisig's config and owners from state (`None` if `ms` is not a multisig).
@@ -8019,6 +8136,177 @@ mod bridge_tests {
         st.set_slash_appeal_resolvers(None);
         assert!(vm(Some(6913))
             .execute_with_context(&claim(0, 6913, BASE_SEPOLIA_CHAIN_ID), &mut st, ctx(5))
+            .is_err());
+    }
+
+    const BOING: u128 = boing_primitives::BASE_UNITS_PER_BOING;
+
+    fn ctx_at(h: u64, ts: u64) -> VmExecutionContext {
+        VmExecutionContext {
+            block_timestamp: ts,
+            ..ctx(h)
+        }
+    }
+
+    /// A testnet claim of `amount` for burn nonce `burn_nonce`, signed by `key`.
+    fn claim_of(nonce: u64, burn_nonce: u64, amount: u128, key: &SigningKey) -> Transaction {
+        let burn_id = [0x44; 32];
+        let digest = bridge_burn_signable_hash(
+            6913,
+            BASE_SEPOLIA_CHAIN_ID,
+            &burn_id,
+            burn_nonce,
+            &RECIPIENT,
+            amount,
+        );
+        Transaction {
+            nonce,
+            sender: USER,
+            payload: TransactionPayload::BridgeClaimFromBase {
+                amount,
+                source_chain_id: BASE_SEPOLIA_CHAIN_ID,
+                burn_id,
+                burn_nonce,
+                recipient: RECIPIENT,
+                evidence: BridgeAttestationEvidence {
+                    digest,
+                    attestations: vec![BridgeAttestation::sign(&digest, key)],
+                },
+            },
+            access_list: AccessList::new(vec![USER], vec![USER]),
+        }
+    }
+
+    #[test]
+    fn claims_are_capped_per_claim_and_per_day() {
+        let caps = boing_primitives::bridge_claim_caps(6913);
+        assert_eq!(caps.per_claim, 10_000 * BOING);
+        assert_eq!(caps.per_day, 50_000 * BOING);
+        let mut st = setup(1_000_000 * BOING);
+        let testnet = vm(Some(6913));
+        let day0 = 1_800_000_000u64 - 1_800_000_000 % 86_400;
+        let v = validator();
+
+        let err = testnet
+            .execute_with_context(
+                &claim_of(0, 1, caps.per_claim + 1, &v),
+                &mut st,
+                ctx_at(5, day0),
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("per-claim limit"), "{err}");
+
+        // Five full-size claims fill the day, at any time of that UTC day.
+        for i in 0..5u64 {
+            testnet
+                .execute_with_context(
+                    &claim_of(i, 10 + i, caps.per_claim, &v),
+                    &mut st,
+                    ctx_at(5, day0 + i * 10_000),
+                )
+                .unwrap();
+        }
+        assert_eq!(st.get(&RECIPIENT).unwrap().balance, caps.per_day);
+        let err = testnet
+            .execute_with_context(&claim_of(5, 20, 1, &v), &mut st, ctx_at(5, day0 + 86_399))
+            .unwrap_err();
+        assert!(err.to_string().contains("today's limit"), "{err}");
+        assert_eq!(
+            st.get(&USER).unwrap().nonce,
+            5,
+            "refused claim changes nothing"
+        );
+
+        // The next UTC day starts a fresh window.
+        testnet
+            .execute_with_context(&claim_of(5, 20, 1, &v), &mut st, ctx_at(5, day0 + 86_400))
+            .unwrap();
+        assert_eq!(st.get(&RECIPIENT).unwrap().balance, caps.per_day + 1);
+    }
+
+    fn set_attestor(nonce: u64, attestor: AccountId) -> Transaction {
+        let v = AccountId(validator().verifying_key().to_bytes());
+        Transaction {
+            nonce,
+            sender: v,
+            payload: TransactionPayload::BridgeSetAttestor { attestor },
+            access_list: AccessList::new(vec![v], vec![v]),
+        }
+    }
+
+    #[test]
+    fn a_registered_attestor_key_replaces_the_consensus_key_for_claims() {
+        let mut st = setup(1_000_000 * BOING);
+        let testnet = vm(Some(6913));
+        let v = validator();
+        let v_id = AccountId(v.verifying_key().to_bytes());
+        let attestor = SigningKey::from_bytes(&[0x99; 32]);
+        let a_id = AccountId(attestor.verifying_key().to_bytes());
+
+        // Before activation, and with keys that could never sign, registration fails.
+        assert!(vm(Some(6913))
+            .execute_with_context(&set_attestor(0, a_id), &mut st, ctx(0))
+            .is_err());
+        for bad in [AccountId([0; 32]), bridge_escrow_account()] {
+            assert!(testnet
+                .execute_with_context(&set_attestor(0, bad), &mut st, ctx(5))
+                .is_err());
+        }
+        assert_eq!(bridge_attestor_of(&st, &v_id), v_id);
+
+        testnet
+            .execute_with_context(&set_attestor(0, a_id), &mut st, ctx(5))
+            .unwrap();
+        assert_eq!(bridge_attestor_of(&st, &v_id), a_id);
+
+        // The consensus key no longer counts; the attestor key does.
+        assert!(testnet
+            .execute_with_context(&claim_of(0, 1, 7, &v), &mut st, ctx(5))
+            .is_err());
+        testnet
+            .execute_with_context(&claim_of(0, 1, 7, &attestor), &mut st, ctx(5))
+            .unwrap();
+        assert_eq!(st.get(&RECIPIENT).unwrap().balance, 7);
+
+        // Registering the validator's own id goes back to the default.
+        testnet
+            .execute_with_context(&set_attestor(1, v_id), &mut st, ctx(5))
+            .unwrap();
+        assert_eq!(bridge_attestor_of(&st, &v_id), v_id);
+        assert!(testnet
+            .execute_with_context(&claim_of(1, 2, 7, &attestor), &mut st, ctx(5))
+            .is_err());
+        testnet
+            .execute_with_context(&claim_of(1, 2, 7, &v), &mut st, ctx(5))
+            .unwrap();
+    }
+
+    #[test]
+    fn an_attestor_key_shared_by_two_validators_counts_once() {
+        // Validators V and W both register K: K's one signature is one vote of two, short of
+        // the 2-of-2 quorum.
+        let w = SigningKey::from_bytes(&[6u8; 32]);
+        let w_id = AccountId(w.verifying_key().to_bytes());
+        let v_id = AccountId(validator().verifying_key().to_bytes());
+        let mut st = setup(1_000_000 * BOING);
+        st.insert(Account {
+            id: w_id,
+            state: AccountState::default(),
+        });
+        st.set_slash_appeal_resolvers(Some(vec![v_id, w_id]));
+        let testnet = vm(Some(6913));
+        let k = SigningKey::from_bytes(&[0x98; 32]);
+        let k_id = AccountId(k.verifying_key().to_bytes());
+        testnet
+            .execute_with_context(&set_attestor(0, k_id), &mut st, ctx(5))
+            .unwrap();
+        let mut by_w = set_attestor(0, k_id);
+        by_w.sender = w_id;
+        testnet
+            .execute_with_context(&by_w, &mut st, ctx(5))
+            .unwrap();
+        assert!(testnet
+            .execute_with_context(&claim_of(0, 1, 7, &k), &mut st, ctx(5))
             .is_err());
     }
 }

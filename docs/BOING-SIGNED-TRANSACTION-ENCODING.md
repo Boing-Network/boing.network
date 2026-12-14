@@ -84,7 +84,9 @@ Variant discriminant is **`u32` LE**, in this **exact** declaration order (must 
 | 45 | `VestingClaim` | `schedule_id: u64` |
 | 46 | `MultisigCreate` | `owners: Vec<AccountId>` (u64 length + 32 B each, 1 to 16), `threshold: u8`. Creates `multisig_account(sender, nonce)`. Off until activated; see [BOING-NATIVE-MULTISIG.md](BOING-NATIVE-MULTISIG.md) |
 | 47 | `MultisigPropose` | `multisig` (32 B), `action: MultisigAction` (u32 variant: **0** `Transfer { to: 32 B, amount: u128 }`, **1** `SetOwners { owners: Vec<AccountId>, threshold: u8 }`), `expires_at: u64` (unix s) |
-| 48 | `MultisigApprove` | `multisig` (32 B), `proposal_id: u64` |
+| 48 | `MultisigApprove` | `multisig` (32 B), `proposal_id: u64`, `action_hash` (32 B) = `blake3("boing.multisig.action.v1\0" ‖ bincode(action))` of the proposal's action (testnet-v0.1.36; compute it from the action you show the signer) |
+| 49 | `ReportLivenessV2` | consensus v2 liveness evidence |
+| 50 | `BridgeSetAttestor` | `attestor` (32 B Ed25519 public key). Registers the sender's bridge attestor key; see [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md) |
 
 Indices 21-36 follow the `TransactionPayload` declaration order; field layouts for them are in `types.rs` (derive order, same primitive rules as below). **Never reorder or insert variants** - discriminants are consensus-critical. Append-only at the end is how new payloads ship.
 

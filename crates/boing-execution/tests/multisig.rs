@@ -4,8 +4,9 @@
 
 use boing_execution::{read_multisig, read_multisig_proposal, Vm, VmError, VmExecutionContext};
 use boing_primitives::{
-    multisig_account, AccessList, Account, AccountId, AccountState, MultisigAction, Transaction,
-    TransactionPayload, BASE_UNITS_PER_BOING as B, MULTISIG_MAX_PROPOSAL_LIFETIME_SECS,
+    multisig_account, multisig_action_hash, AccessList, Account, AccountId, AccountState,
+    MultisigAction, Transaction, TransactionPayload, BASE_UNITS_PER_BOING as B,
+    MULTISIG_MAX_PROPOSAL_LIFETIME_SECS,
 };
 use boing_state::StateStore;
 
@@ -68,8 +69,34 @@ fn vm_on() -> Vm {
     vm
 }
 
+/// Placeholder `action_hash` that [`run`] replaces with the hash of the stored proposal's action,
+/// the way a wallet computes it from the proposal it shows.
+const AUTO_HASH: [u8; 32] = [0xff; 32];
+
+/// Approve `proposal_id`, committing to the stored action (see [`AUTO_HASH`]).
+fn approve(ms: AccountId, proposal_id: u64) -> TransactionPayload {
+    TransactionPayload::MultisigApprove {
+        multisig: ms,
+        proposal_id,
+        action_hash: AUTO_HASH,
+    }
+}
+
 fn run(vm: &Vm, st: &mut StateStore, t: &Transaction, ts: u64) -> Result<Vec<u8>, VmError> {
-    vm.execute_with_context(t, st, ctx(10, ts))
+    let mut t = t.clone();
+    if let TransactionPayload::MultisigApprove {
+        multisig,
+        proposal_id,
+        action_hash,
+    } = &mut t.payload
+    {
+        if *action_hash == AUTO_HASH {
+            if let Some(p) = read_multisig_proposal(st, multisig, *proposal_id) {
+                *action_hash = multisig_action_hash(&p.action);
+            }
+        }
+    }
+    vm.execute_with_context(&t, st, ctx(10, ts))
         .map(|r| r.return_data)
 }
 
@@ -127,40 +154,14 @@ fn transfer_needs_two_of_three() {
     assert_eq!(bal(&st, &PAYEE), 0);
     assert_eq!(bal(&st, &ms), 1_000 * B);
 
-    let ran = run(
-        &vm,
-        &mut st,
-        &tx(
-            BB,
-            0,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW + 60,
-    )
-    .unwrap();
+    let ran = run(&vm, &mut st, &tx(BB, 0, approve(ms, 1)), NOW + 60).unwrap();
     assert_eq!(ran, vec![1]);
     assert_eq!(bal(&st, &PAYEE), 300 * B);
     assert_eq!(bal(&st, &ms), 700 * B);
     assert!(read_multisig_proposal(&st, &ms, 1).unwrap().meta.executed);
 
     // A third approval cannot run it twice.
-    let err = run(
-        &vm,
-        &mut st,
-        &tx(
-            C,
-            0,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW + 120,
-    )
-    .unwrap_err();
+    let err = run(&vm, &mut st, &tx(C, 0, approve(ms, 1)), NOW + 120).unwrap_err();
     assert!(
         matches!(err, VmError::Multisig(ref m) if m.contains("already executed")),
         "{err}"
@@ -190,38 +191,12 @@ fn outsiders_cannot_propose_or_approve_and_owners_cannot_double_approve() {
         NOW,
     )
     .unwrap();
-    let err = run(
-        &vm,
-        &mut st,
-        &tx(
-            OUTSIDER,
-            0,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW,
-    )
-    .unwrap_err();
+    let err = run(&vm, &mut st, &tx(OUTSIDER, 0, approve(ms, 1)), NOW).unwrap_err();
     assert!(
         matches!(err, VmError::Multisig(ref m) if m.contains("only an owner")),
         "{err}"
     );
-    let err = run(
-        &vm,
-        &mut st,
-        &tx(
-            A,
-            2,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW,
-    )
-    .unwrap_err();
+    let err = run(&vm, &mut st, &tx(A, 2, approve(ms, 1)), NOW).unwrap_err();
     assert!(
         matches!(err, VmError::Multisig(ref m) if m.contains("already approved")),
         "{err}"
@@ -264,20 +239,7 @@ fn expired_proposals_cannot_be_approved_and_lifetime_is_capped() {
         NOW,
     )
     .unwrap();
-    let err = run(
-        &vm,
-        &mut st,
-        &tx(
-            BB,
-            0,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW + DAY,
-    )
-    .unwrap_err();
+    let err = run(&vm, &mut st, &tx(BB, 0, approve(ms, 1)), NOW + DAY).unwrap_err();
     assert!(
         matches!(err, VmError::Multisig(ref m) if m.contains("expired")),
         "{err}"
@@ -302,20 +264,7 @@ fn insufficient_multisig_balance_fails_without_recording_the_approval() {
         NOW,
     )
     .unwrap();
-    let err = run(
-        &vm,
-        &mut st,
-        &tx(
-            BB,
-            0,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW,
-    )
-    .unwrap_err();
+    let err = run(&vm, &mut st, &tx(BB, 0, approve(ms, 1)), NOW).unwrap_err();
     assert!(
         matches!(err, VmError::Multisig(ref m) if m.contains("below the transfer amount")),
         "{err}"
@@ -327,20 +276,7 @@ fn insufficient_multisig_balance_fails_without_recording_the_approval() {
 
     // Top it up and the same approval now runs.
     boing_tokenomics::credit_account(&mut st, ms, 5_000 * B);
-    run(
-        &vm,
-        &mut st,
-        &tx(
-            BB,
-            0,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW,
-    )
-    .unwrap();
+    run(&vm, &mut st, &tx(BB, 0, approve(ms, 1)), NOW).unwrap();
     assert_eq!(bal(&st, &PAYEE), 5_000 * B);
 }
 
@@ -373,40 +309,14 @@ fn changing_owners_voids_open_proposals() {
         NOW,
     )
     .unwrap();
-    run(
-        &vm,
-        &mut st,
-        &tx(
-            C,
-            0,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 2,
-            },
-        ),
-        NOW,
-    )
-    .unwrap();
+    run(&vm, &mut st, &tx(C, 0, approve(ms, 2)), NOW).unwrap();
     let m = read_multisig(&st, &ms).unwrap();
     assert_eq!(m.owners, vec![BB, C]);
     assert_eq!(m.config.threshold, 2);
     assert_eq!(m.config.epoch, 2);
 
     // Proposal 1 was made under the old owners: void.
-    let err = run(
-        &vm,
-        &mut st,
-        &tx(
-            C,
-            1,
-            TransactionPayload::MultisigApprove {
-                multisig: ms,
-                proposal_id: 1,
-            },
-        ),
-        NOW,
-    )
-    .unwrap_err();
+    let err = run(&vm, &mut st, &tx(C, 1, approve(ms, 1)), NOW).unwrap_err();
     assert!(
         matches!(err, VmError::Multisig(ref m) if m.contains("owners that have since changed")),
         "{err}"
@@ -507,4 +417,48 @@ fn off_unless_activated() {
     );
     vm.set_multisig_from(Some(10));
     run(&vm, &mut st, &create, NOW).unwrap();
+}
+
+#[test]
+fn approval_must_commit_to_the_proposed_action() {
+    let (vm, mut st, ms) = setup();
+    run(
+        &vm,
+        &mut st,
+        &tx(A, 1, propose_transfer(ms, 300 * B, NOW + DAY)),
+        NOW,
+    )
+    .unwrap();
+    // BB was shown "send 1 BOING to PAYEE" by a lying RPC, so its wallet hashed that action.
+    let shown = MultisigAction::Transfer {
+        to: PAYEE,
+        amount: B,
+    };
+    let err = run(
+        &vm,
+        &mut st,
+        &tx(
+            BB,
+            0,
+            TransactionPayload::MultisigApprove {
+                multisig: ms,
+                proposal_id: 1,
+                action_hash: multisig_action_hash(&shown),
+            },
+        ),
+        NOW + 60,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, VmError::Multisig(ref m) if m.contains("action hash")),
+        "{err}"
+    );
+    assert_eq!(bal(&st, &PAYEE), 0);
+    assert_eq!(nonce(&st, &BB), 0);
+    // Committing to the real action works.
+    assert_eq!(
+        run(&vm, &mut st, &tx(BB, 0, approve(ms, 1)), NOW + 60).unwrap(),
+        vec![1]
+    );
+    assert_eq!(bal(&st, &PAYEE), 300 * B);
 }

@@ -92,9 +92,18 @@ export const PayloadVariant = {
     MultisigCreate: 46,
     /** An owner proposes an action for a multisig (counts as their approval). */
     MultisigPropose: 47,
-    /** Another owner approves; the action runs when approvals reach the threshold. */
+    /**
+     * Another owner approves; the action runs when approvals reach the threshold. Carries
+     * `multisigActionHash(action)` of the proposal (testnet-v0.1.36).
+     */
     MultisigApprove: 48,
+    /** Consensus v2 liveness report (encode the evidence yourself; not built by this SDK). */
+    ReportLivenessV2: 49,
+    /** A validator registers the separate Ed25519 key that signs its bridge claims (testnet-v0.1.36). */
+    BridgeSetAttestor: 50,
 };
+/** Domain of `multisigActionHash` (Rust `MULTISIG_ACTION_HASH_DOMAIN`). */
+export const MULTISIG_ACTION_HASH_DOMAIN = 'boing.multisig.action.v1\0';
 /** Most owners of one multisig (Rust `MULTISIG_MAX_OWNERS`). */
 export const MULTISIG_MAX_OWNERS = 16;
 /** Longest a multisig proposal may stay open, in seconds (Rust `MULTISIG_MAX_PROPOSAL_LIFETIME_SECS`). */
@@ -252,6 +261,15 @@ function checkMultisigOwners(owners, threshold) {
             throw new Error('multisig owners must be distinct');
         seen.add(k);
     }
+}
+/**
+ * `blake3("boing.multisig.action.v1\0" ‖ bincode(action))` (Rust `multisig_action_hash`): the
+ * hash `MultisigApprove` must carry. Compute it from the action you decoded and show the signer,
+ * so a node that lies about the proposal can't get an approval for a different action.
+ */
+export function multisigActionHash(action) {
+    const domain = new TextEncoder().encode(MULTISIG_ACTION_HASH_DOMAIN);
+    return blake3(concatBytes(domain, encodeMultisigAction(action)));
 }
 function encodeMultisigAction(action) {
     switch (action.kind) {
@@ -454,7 +472,9 @@ export function encodeTransactionPayload(payload) {
         case 'multisigPropose':
             return concatBytes(writeU32Le(PayloadVariant.MultisigPropose), need32(payload.multisig, 'multisig'), encodeMultisigAction(payload.action), writeU64Le(payload.expiresAt));
         case 'multisigApprove':
-            return concatBytes(writeU32Le(PayloadVariant.MultisigApprove), need32(payload.multisig, 'multisig'), writeU64Le(payload.proposalId));
+            return concatBytes(writeU32Le(PayloadVariant.MultisigApprove), need32(payload.multisig, 'multisig'), writeU64Le(payload.proposalId), need32(payload.actionHash, 'actionHash'));
+        case 'bridgeSetAttestor':
+            return concatBytes(writeU32Le(PayloadVariant.BridgeSetAttestor), need32(payload.attestor, 'attestor'));
         default: {
             const _x = payload;
             return _x;

@@ -497,13 +497,15 @@ pub use blobs_phase9::{
     PHASE9_SAMPLE_OFFER_REGISTRY_DOMAIN,
 };
 pub use bridge::{
-    bridge_burn_signable_hash, bridge_claim_consumed_key, bridge_escrow_account, bridge_fee_split,
+    bridge_attestor_key, bridge_burn_signable_hash, bridge_claim_caps, bridge_claim_consumed_key,
+    bridge_claim_window, bridge_claim_window_total_key, bridge_escrow_account, bridge_fee_split,
     bridge_lock_nonce_key, bridge_lock_signable_hash, bridge_paired_base_chain_id,
-    claim_id_from_burn, parse_bridge_activation_height, u64_from_storage_word, u64_to_storage_word,
-    BridgeAttestation, BridgeAttestationEvidence, BridgeError, BASE_MAINNET_CHAIN_ID,
-    BASE_SEPOLIA_CHAIN_ID, BOING_MAINNET_CHAIN_ID, BRIDGE_ACTIVATION_ENV, BRIDGE_BPS_DENOM,
-    BRIDGE_BURN_ATTEST_DOMAIN, BRIDGE_CLAIM_FROM_BASE_TX_INDEX, BRIDGE_FEE_BPS,
-    BRIDGE_LOCK_ATTEST_DOMAIN, BRIDGE_LOCK_TO_BASE_TX_INDEX,
+    check_bridge_attestor_key, claim_id_from_burn, parse_bridge_activation_height,
+    u64_from_storage_word, u64_to_storage_word, BridgeAttestation, BridgeAttestationEvidence,
+    BridgeClaimCaps, BridgeError, BASE_MAINNET_CHAIN_ID, BASE_SEPOLIA_CHAIN_ID,
+    BOING_MAINNET_CHAIN_ID, BRIDGE_ACTIVATION_ENV, BRIDGE_BPS_DENOM, BRIDGE_BURN_ATTEST_DOMAIN,
+    BRIDGE_CLAIM_FROM_BASE_TX_INDEX, BRIDGE_CLAIM_WINDOW_SECS, BRIDGE_FEE_BPS,
+    BRIDGE_LOCK_ATTEST_DOMAIN, BRIDGE_LOCK_TO_BASE_TX_INDEX, BRIDGE_SET_ATTESTOR_TX_INDEX,
 };
 pub use consensus_v2::{
     proposal_v2_signable_hash, timeout_v2_signable_hash, vote_v2_signable_hash, ConsensusMsgV2,
@@ -529,12 +531,13 @@ pub use liveness_v2::{
 };
 pub use multisig::{
     bytes_from_storage_words, bytes_to_storage_words, decode_multisig_action,
-    encode_multisig_action, multisig_account, multisig_config_key, multisig_last_proposal_key,
-    multisig_owner_key, multisig_proposal_action_key, multisig_proposal_meta_key,
-    parse_multisig_activation_height, validate_multisig_owners, MultisigAction, MultisigConfig,
-    MultisigOwnersError, ProposalMeta, MULTISIG_ACCOUNT_DOMAIN, MULTISIG_ACTIVATION_ENV,
-    MULTISIG_APPROVE_TX_INDEX, MULTISIG_CREATE_TX_INDEX, MULTISIG_MAX_ACTION_BYTES,
-    MULTISIG_MAX_OWNERS, MULTISIG_MAX_PROPOSAL_LIFETIME_SECS, MULTISIG_PROPOSE_TX_INDEX,
+    encode_multisig_action, multisig_account, multisig_action_hash, multisig_config_key,
+    multisig_last_proposal_key, multisig_owner_key, multisig_proposal_action_key,
+    multisig_proposal_meta_key, parse_multisig_activation_height, validate_multisig_owners,
+    MultisigAction, MultisigConfig, MultisigOwnersError, ProposalMeta, MULTISIG_ACCOUNT_DOMAIN,
+    MULTISIG_ACTION_HASH_DOMAIN, MULTISIG_ACTIVATION_ENV, MULTISIG_APPROVE_TX_INDEX,
+    MULTISIG_CREATE_TX_INDEX, MULTISIG_MAX_ACTION_BYTES, MULTISIG_MAX_OWNERS,
+    MULTISIG_MAX_PROPOSAL_LIFETIME_SECS, MULTISIG_PROPOSE_TX_INDEX,
 };
 pub use names::{
     check_registrable, display_name, is_reserved, name_commitment, name_rent, name_rent_per_year,
