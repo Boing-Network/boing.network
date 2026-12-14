@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use zeroize::Zeroize;
 
 /// Keep in sync with `src/views/testnet/validatorGuide.ts` (NODE_RELEASE, BOOTNODES).
-pub const NODE_RELEASE: &str = "testnet-v0.1.36";
+pub const NODE_RELEASE: &str = "testnet-v0.1.37";
 /// SHA-256 of each `NODE_RELEASE` asset, compiled in so the Hub's own signed update vouches for the
 /// node it installs. The release's `SHA256SUMS` sits next to the zips, so whoever could replace a
 /// zip could replace its checksum too. Update together with `NODE_RELEASE` (from the release's
@@ -34,15 +34,15 @@ pub const NODE_RELEASE: &str = "testnet-v0.1.36";
 const NODE_RELEASE_SHA256: &[(&str, &str)] = &[
     (
         "release-linux-x86_64.zip",
-        "4772205baff7fe2e5e86ae09cddce63637392c6c454e6b65b9da5979071c393b",
+        "2aaa40d59ffb92ff11e50226bb322df10bd83429efbbdef2559b6f91cd0a0b9f",
     ),
     (
         "release-macos-aarch64.zip",
-        "b2883945e8fd84797ad5c0d449bd3bb6b02a5df5a752d21cd761312c3039b41e",
+        "1f98bcf4514e7fa996556b08d80cfb068a85678d164afed89cadba9fc7588782",
     ),
     (
         "release-windows-x86_64.zip",
-        "dbbdff35c70346b3dbd2f0d25b69f56a2173ec6822ac9f47241e5b04f72afec6",
+        "e233aa22b50411a9c143974ca80898b3cd774afff80b2237641c34bf96cb1361",
     ),
 ];
 const BOOTNODES: &str =
