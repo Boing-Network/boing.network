@@ -278,7 +278,12 @@ pub fn block_sigs_from(history: Option<&ExecutionHistory>) -> u64 {
 /// timeout, so the chain stalled at 209,999 with no v2 block or certificate anywhere. Reschedule
 /// only after the anchor set is a key-bearing validator (see
 /// `docs/CONSENSUS-V2-TESTNET-ACTIVATION.md`).
-pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = None;
+///
+/// 2026-12-14: rescheduled at 280,000. Since the anchor rotation at 225,000 the only anchor is the
+/// key-bearing `0x55bc…cce4`, which signs v2 proposals, votes and timeouts (1 of 1 quorum), so the
+/// 210,000 stall cannot recur. 280,000 sits between the 260,000 upgrade and the 300,000 bridge
+/// and multisig start, so each change can be watched on its own.
+pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = Some(280_000);
 
 pub fn consensus_v2_from(history: Option<&ExecutionHistory>) -> Result<Option<u64>, String> {
     resolve_consensus_v2_from(
@@ -854,6 +859,20 @@ mod sign_for_chain_tests {
             Ok(Some(0)),
             "mainnet: from genesis"
         );
+    }
+
+    /// v2 counts only anchor signatures, so it must start after the keyed anchor took over (the
+    /// keyless `0x0101` anchor stalled v2 at 210,000), and before the bridge/multisig height so
+    /// each switch is watched alone.
+    #[test]
+    fn testnet_consensus_v2_follows_the_keyed_anchor() {
+        let h = BOING_TESTNET_CONSENSUS_V2_FROM.expect("testnet v2 pinned");
+        assert_eq!(h, 280_000);
+        assert!(h > BOING_TESTNET_ANCHOR_ROTATION_FROM);
+        let rotation = boing_testnet_preset()
+            .anchor_rotation
+            .expect("rotation pinned");
+        assert!(h > rotation.from_height);
     }
 
     #[test]

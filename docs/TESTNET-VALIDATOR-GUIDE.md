@@ -49,7 +49,7 @@ unzip release-linux-x86_64.zip && mv boing-node-linux-x86_64 boing-node && mv bo
 Other platforms: `release-macos-aarch64.zip`, `release-windows-x86_64.zip`.
 
 > **Upgrade to `testnet-v0.1.36` before height 260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). It also refuses tx 33 from 228,000 and fixes a catch-up sync stall. The anchor rotation at 225,000 is done ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)); releases older than `testnet-v0.1.34` stopped there. The same release activates native multisig and the hardened Base bridge at block **300,000**. `testnet-v0.1.35` is superseded: it would turn them on at 260,000, so do not run it.
-> Consensus v2 was scheduled for block **210,000** but is unscheduled again (2026-12-12): the testnet runs legacy consensus. If your node runs `testnet-v0.1.31` or `testnet-v0.1.32`, upgrade or set `BOING_CONSENSUS_V2_FROM=off`, or it stays at block 209,999.
+> Consensus v2 is scheduled again for block **280,000** (`testnet-v0.1.37`, required before then). It first stalled at 210,000 on 2026-12-12 because the anchor had no key; the anchor rotation at 225,000 fixed that. If your node runs `testnet-v0.1.31` or `testnet-v0.1.32`, upgrade or set `BOING_CONSENSUS_V2_FROM=off`, or it stays at block 209,999.
 > Older releases cannot follow the chain past that height.
 
 > **Upgrade to `testnet-v0.1.18` before height 1150.** From block **1150** contract calls can carry
