@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Secured token timelock needs v3** — `referenceFungibleSecuredDeployBytecode` (and the `nativeTokenSecurity` builders) now throw when `FLAG_TRANSFER_UNLOCK` / `timelock` is used with any runtime other than secured v3: the v1/v2 runtimes apply the unlock check the wrong way round. New option `securedTemplateVersion: 'v2' | 'v3'` on `SecuredWizardBuildContext` and `buildReferenceFungibleSecuredDeployMetaTx` (v3 needs Blake3 active: `hashedTemplatesDeployable`). The secured v3 runtime constants changed with the template fix (transfers allowed from the unlock height).
+
 ### Added
 
 - **Bridge hardening (testnet-v0.1.36)** — `buildBridgeSetAttestorTransaction` (tx 50: a validator registers the separate Ed25519 key that signs its bridge claims), `bridgeEscrowAccountHex()`, `BRIDGE_ESCROW_DOMAIN`, `PayloadVariant.BridgeSetAttestor` / `ReportLivenessV2`, and `client.getBridgeStatus()` (`boing_getBridgeStatus`: claim limits, today's usage, attestor per counting validator).

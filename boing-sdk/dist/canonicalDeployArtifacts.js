@@ -218,6 +218,7 @@ export function buildReferenceFungibleSecuredDeployMetaTx(input) {
             ? buildReferenceFungibleSecuredDeployBytecodeHexFromNativeTokenSecurity(input.nativeTokenSecurity, {
                 chainHeight: input.chainContext?.chainHeight,
                 mintFirstTotalSupplyWei: input.mintFirstTotalSupplyWei,
+                securedTemplateVersion: input.securedTemplateVersion,
             })
             : resolveReferenceFungibleSecuredTemplateBytecodeHex({ extraEnvKeys: input.extraEnvKeys });
     const explicitDh = input.descriptionHashHex?.trim();

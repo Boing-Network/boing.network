@@ -28,7 +28,13 @@ export type ReferenceFungibleSecuredConfigBytes = {
  * Init bytecode only (no `0xFD` prefix), matching `reference_fungible_secured_init_bytecode`.
  */
 export declare function referenceFungibleSecuredInitBytecode(config: ReferenceFungibleSecuredConfigBytes, runtime: Uint8Array): Uint8Array;
-/** Full deploy: `0xFD || init` (init `RETURN`s runtime). */
+/**
+ * Full deploy: `0xFD || init` (init `RETURN`s runtime).
+ *
+ * Throws when `config` sets {@link FLAG_TRANSFER_UNLOCK} with any runtime other than secured v3:
+ * v1/v2 apply the unlock check the wrong way round (transfers pass only *before* the height and
+ * are refused from it on), so they must not be deployed with a transfer unlock.
+ */
 export declare function referenceFungibleSecuredDeployBytecode(config: ReferenceFungibleSecuredConfigBytes, runtime?: Uint8Array): Uint8Array;
 export declare function referenceFungibleSecuredDeployBytecodeHex(config: ReferenceFungibleSecuredConfigBytes, runtime?: Uint8Array): `0x${string}`;
 export type SecuredWizardBuildContext = {
@@ -42,6 +48,12 @@ export type SecuredWizardBuildContext = {
      * / anti-whale percentage to derive `max_wallet`.
      */
     mintFirstTotalSupplyWei?: bigint;
+    /**
+     * Runtime to deploy. Default `'v2'`. `'v3'` (hashed storage keys, correct transfer unlock) needs
+     * the Blake3 opcode active on the chain: check `hashedTemplatesDeployable`. `timelock` is refused
+     * on v2.
+     */
+    securedTemplateVersion?: 'v2' | 'v3';
 };
 /**
  * Map wizard / `boing.native_token_security.v1` fields to secured init storage (on-chain enforcement).
