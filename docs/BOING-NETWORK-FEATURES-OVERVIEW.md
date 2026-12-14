@@ -3,7 +3,7 @@
 > 👋 **Everyone:** one place that lists everything Boing Network offers today: the chain, the apps, the programs, and the tools.
 > 🛠️ **Developers / operators:** every feature that switches on at a block height lists the **exact height and network**. Section 2 has the full table.
 
-**As of:** 2026-12-12 (node release `testnet-v0.1.34`, required before testnet block 225,000). Status words used below:
+**As of:** 2026-12-14 (node release `testnet-v0.1.35`, required before testnet block 260,000). Status words used below:
 
 | Status | Meaning |
 |--------|---------|
@@ -61,7 +61,7 @@ A node switches a rule on at the first block at or above its activation height. 
 | **1,600** | Equivocation slashing (consensus-ordered) and strict VM jumps (`JUMPI` out of range faults; oversized `NATIVE_TRANSFER` reported) | `testnet-v0.1.22` | Passed |
 | **1,700** | Canonical on-chain QA policy; Unsure deploys go to the public QA review pool; `CREATE2` uses the registry's bytecode size cap | `testnet-v0.1.23` / `0.1.24` | Passed |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | `testnet-v0.1.28` (required upgrade) | Passed |
-| **225,000** | Anchor rotation: the keyless bootstrap anchor is replaced by a keyed anchor (needed before consensus v2 can return) | `testnet-v0.1.34` (required upgrade) | **Scheduled** |
+| **225,000** | Anchor rotation: the keyless bootstrap anchor is replaced by a keyed anchor (needed before consensus v2 can return) | `testnet-v0.1.34` (required upgrade) | **Done** (13 Dec 2026) |
 | ~~210,000~~ | Consensus v2: locked two-phase BFT with commit certificates | `testnet-v0.1.31`; unscheduled in `testnet-v0.1.33` (the switch stalled at 209,999: the anchor has no signing key) | **Unscheduled** |
 | **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32`; run `testnet-v0.1.33` or later (required) | **Scheduled** |
 
@@ -116,7 +116,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 - A Boing-native VM with its own bytecode and opcodes (no EVM dependency), plus an assembler and a mini-IR transpiler in `tools/`.
 - **Reference templates:** fungible tokens (v2, v4 strict), NFTs, a multi-token (shared item types, ERC-1155-style), wBOING, LP share tokens and LP vaults.
 - **On-chain registries:** linked NFT collection ↔ token registry, builder attestation registry ("Builder attested" in apps), interface registry (published contract interfaces for explorers).
-- **Testnet block 260,000** (scheduled in `testnet-v0.1.32`; run `testnet-v0.1.34` or later): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
+- **Testnet block 260,000** (scheduled in `testnet-v0.1.32`; run `testnet-v0.1.35`): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
 - **`CREATE2`** deterministic deploys; canonical deploy artifacts published for every reference contract.
 
 ### 3.4 Protocol QA — Live
@@ -222,7 +222,7 @@ Windows, macOS and Linux app (latest `desktop-hub/v0.1.39`, which runs node `tes
 - `--chain-id 6913` loads the full testnet preset, so a fresh node replays from genesis with the right rules at every height in section 2.1.
 - Official bootnode: `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`.
 - Pipelined catch-up sync, fast multi-threaded startup, one node per data folder, and daily snapshots.
-- Full guide: [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md). **Every testnet node must run `testnet-v0.1.34` or later before block 225,000.**
+- Full guide: [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md). **Every testnet node must run `testnet-v0.1.35` before block 260,000.** Bridge and multisig follow in `testnet-v0.1.36` (required before 300,000).
 
 ---
 
