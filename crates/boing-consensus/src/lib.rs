@@ -13,4 +13,6 @@ mod engine;
 
 pub use bft::{Bft, BftMembership, BftOutput, BftReject, BftSafetyState};
 pub use boing_primitives::{Block, BlockHeader, Hash};
-pub use engine::{bft_quorum, ConsensusEngine, ConsensusError, LeaderElection, V2Membership};
+pub use engine::{
+    bft_quorum, ConsensusEngine, ConsensusError, LeaderElection, V2Membership, VRF_PROOF_LOOKAHEAD,
+};

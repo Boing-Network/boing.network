@@ -1187,6 +1187,10 @@ impl BoingNode {
 
     /// Apply a verified gossiped ECVRF proof (P2P edge already verified).
     pub fn on_vrf_proof(&mut self, proof: VrfProofGossip) -> bool {
+        // Cheap round-window check before the second signature verification.
+        if !self.consensus.vrf_round_in_window(proof.round) {
+            return false;
+        }
         if !proof.verify() {
             return false;
         }
