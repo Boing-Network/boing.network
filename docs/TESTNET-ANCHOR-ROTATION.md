@@ -37,3 +37,16 @@ Tests: `boing-state` `anchor_rotation_switches_set_at_height`; `open_validator_s
 4. **Then schedule consensus v2** at a height after `R` (see [CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md)). The new anchor alone is a v2 quorum (1 of 1).
 
 **Rollback** before `R`: ship a release with `None` again. After `R`, nodes without the rotation reject the new anchor's blocks, so fix forward.
+
+## After the rotation: running the only anchor
+
+Since block 225,000 the new anchor (`0x55bc…cce4`) is the only node that can produce and commit blocks. Open validators can propose but never commit without its vote. If it is offline, the chain stops (no fork, no lost funds) until it is back.
+
+- **Back up its data folder daily**, with the node stopped or from a filesystem snapshot. Keep at least one copy off the host. The key lives only in the node's env file; back that file up separately and offline, never next to the data.
+- **Keep a cold standby, not a hot one.** A second machine may follow the chain as a plain node (no `BOING_VALIDATOR_KEY`). Never start a second node with the anchor key while the first might still be running: two nodes signing as the anchor is equivocation.
+- **Cutover to the standby:** stop the old anchor for good first (stop it, disable its restart policy, and confirm its process is gone). Check the standby is at the tip and its head hash matches the public RPC. Then restart the standby with `BOING_VALIDATOR=1` and the anchor's `BOING_VALIDATOR_KEY`.
+- **Resyncing the anchor after data loss: start it without the key first.** A node that holds the anchor key refuses catch-up blocks that name itself as proposer unless it holds its own vote for them (`ForgedOwnProposal`, `node.rs`). After data loss it holds none, so with the key set it cannot resync its own chain and the network stays halted. Instead:
+  1. Restore the newest data backup if you have one; otherwise start from the daily snapshot ([snapshot-testnet release](https://github.com/Boing-Network/boing.network/releases/tag/snapshot-testnet)) or from genesis.
+  2. Start the node **without** `BOING_VALIDATOR_KEY` (and with `BOING_VALIDATOR=0`), connected to the bootnode, and let it sync to the last committed block. Compare the head hash with the bootnode or the Oracle follower.
+  3. Stop it, put the key back, and start it as the validator. It proposes from the next height.
+- **Watch it.** The status page and the every-minute failover check alert when the height stops moving. A stalled anchor with no data problem usually recovers with a restart, which also resets a stuck view.

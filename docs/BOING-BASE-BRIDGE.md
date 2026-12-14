@@ -1,7 +1,7 @@
 # Boing ↔ Base inventory-free bridge (testnet-first)
 
 **Status:** Protocol txs, Base Sepolia contracts and a working relayer shipped in code. **Not live** on public testnet: the vault is not deployed; the testnet preset turns the bridge on at block **300,000** (testnet-v0.1.36).  
-**Preference:** No Boing-held market inventory · ~**0.5%** platform fee · Base-first · claims need **⌈2n/3⌉ of the consensus validators**, signed with each validator's registered attestor key, within per-claim and per-day caps; Base mints need ⌈2/3⌉ of the vault's attestor stake.
+**Preference:** No Boing-held market inventory · platform fee of **0.5% per chain** (Boing → Base pays the 0.5% lock fee on Boing and the vault's 0.5% mint fee on Base, about **1%** in total; Base → Boing pays the vault's 0.5% burn fee, so a round trip costs about **1.5%**) · Base-first · claims need **⌈2n/3⌉ of the consensus validators**, signed with each validator's registered attestor key, within per-claim and per-day caps; Base mints need ⌈2/3⌉ of the vault's attestor stake.
 
 ## What this is
 
