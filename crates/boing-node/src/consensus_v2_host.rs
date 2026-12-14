@@ -113,6 +113,11 @@ impl BoingNode {
             .unwrap_or_default()
     }
 
+    /// Candidate blocks executed and held at the current height (bounded; diagnostics and tests).
+    pub fn consensus_v2_candidate_count(&self) -> usize {
+        self.v2.executed.len()
+    }
+
     pub fn consensus_v2_from(&self) -> Option<u64> {
         self.v2.from
     }
@@ -202,6 +207,15 @@ impl BoingNode {
                     tracing::debug!("consensus v2: proposal rejected: {e}");
                     return Vec::new();
                 }
+                // The engine keeps one proposal per view; a different one for a view it already
+                // has is dropped there, so never spend execution (or a cache slot) on it.
+                if bft
+                    .proposal_in_view(p.view)
+                    .is_some_and(|h| h != p.block.hash())
+                {
+                    tracing::debug!("consensus v2: second proposal for view {} dropped", p.view);
+                    return Vec::new();
+                }
                 if self.v2_execute(&p.block).is_err() {
                     return Vec::new();
                 }
@@ -226,9 +240,27 @@ impl BoingNode {
             return Ok(());
         }
         if self.v2.executed.len() >= MAX_EXECUTED_CANDIDATES {
-            return Err(BlockValidationError::ExecutionFailed(
-                "too many candidate blocks at this height".into(),
-            ));
+            // Make room by dropping a candidate the engine can no longer use (not its certified
+            // block, not one it voted for, not its current view's proposal), so stale candidates
+            // from earlier views cannot keep later views from executing. A dropped body that a
+            // certificate later names is fetched again like any missing block.
+            let stale = self.v2.bft.as_ref().and_then(|b| {
+                self.v2
+                    .executed
+                    .keys()
+                    .find(|h| !b.may_need_block(h))
+                    .copied()
+            });
+            match stale {
+                Some(h) => {
+                    self.v2.executed.remove(&h);
+                }
+                None => {
+                    return Err(BlockValidationError::ExecutionFailed(
+                        "too many candidate blocks at this height".into(),
+                    ));
+                }
+            }
         }
         let (new_state, receipts) = import_block_v2(
             block,
@@ -271,15 +303,19 @@ impl BoingNode {
     fn v2_process(&mut self, outs: Vec<BftOutput>) -> Option<Hash> {
         let mut queue: std::collections::VecDeque<BftOutput> = outs.into();
         let mut committed = None;
-        let mut persisted = false;
+        // Safety state as last written in this batch. Any output (a proposal, a re-routed
+        // proposal, a timeout) can make the engine sign again, so compare before every broadcast
+        // instead of saving only once per batch.
+        let mut persisted: Option<boing_consensus::BftSafetyState> = None;
         while let Some(o) = queue.pop_front() {
             match o {
                 BftOutput::Broadcast(msg) => {
-                    if !persisted {
-                        // Persist before the first broadcast of this batch: the batch may contain
-                        // this node's own signatures.
+                    let now = self.v2.bft.as_ref().map(|b| b.safety_state());
+                    if now.is_some() && persisted.as_ref() != now {
+                        // Persist before broadcasting: the message may carry this node's own
+                        // signature, which must survive a restart.
                         self.v2_persist_safety();
-                        persisted = true;
+                        persisted = now.cloned();
                     }
                     if let ConsensusMsgV2::TimeoutCert(tc) = &msg {
                         self.note_timeout_cert(tc);
@@ -292,7 +328,7 @@ impl BoingNode {
                 BftOutput::Commit { block_hash, cert } => {
                     if let Some(h) = self.v2_commit(block_hash, cert) {
                         committed = Some(h);
-                        persisted = false;
+                        persisted = None;
                         queue.extend(self.v2_ensure());
                     }
                 }

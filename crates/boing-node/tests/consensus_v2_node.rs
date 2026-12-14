@@ -864,3 +864,101 @@ fn rotated_keyed_anchor_commits_under_v2() {
     assert_eq!(old.state.state_root(), new.state.state_root());
     assert_eq!(new.consensus.anchors(), &[new_id]);
 }
+
+/// A leader that sends many different proposals for one view gets one of them executed and
+/// held; the rest are dropped before execution, so later views still have room.
+#[test]
+fn conflicting_same_view_proposals_are_not_executed() {
+    let (mut net, user) = Net::new(4, None);
+    net.submit_everywhere(&transfer(&user, 0));
+    let l = net.leader(1, 0);
+    net.nodes[l].consensus_v2_tick();
+    let proposal = net.nodes[l]
+        .take_consensus_v2_outbox()
+        .into_iter()
+        .find_map(|m| match m {
+            ConsensusMsgV2::Proposal(p) => Some(p),
+            _ => None,
+        })
+        .expect("leader proposes");
+    let r = (0..4).find(|&i| i != l).unwrap();
+    net.nodes[r].on_consensus_v2_message(ConsensusMsgV2::Proposal(proposal.clone()));
+    assert_eq!(net.nodes[r].consensus_v2_candidate_count(), 1);
+    let leader_key = key(l as u8);
+    for i in 1..=40u64 {
+        let mut block = proposal.block.clone();
+        block.header.timestamp += i;
+        let p = boing_primitives::ProposalV2::sign(CHAIN, 0, block, None, None, &leader_key);
+        net.nodes[r].on_consensus_v2_message(ConsensusMsgV2::Proposal(Box::new(p)));
+    }
+    assert_eq!(
+        net.nodes[r].consensus_v2_candidate_count(),
+        1,
+        "second proposals for the same view must not be executed"
+    );
+}
+
+/// Every signature a validator broadcasts is in its persisted safety state, also when one batch
+/// of engine outputs signs more than once (a timeout that completes a certificate, then this
+/// node's own proposal and vote for the next view).
+#[test]
+fn safety_state_on_disk_covers_every_broadcast_signature() {
+    let dir = std::env::temp_dir().join(format!("boing-v2-persist-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (mut net, user) = Net::new(4, Some(&dir));
+    net.submit_everywhere(&transfer(&user, 0));
+    let l0 = net.leader(1, 0);
+    let l1 = net.leader(1, 1);
+    assert_ne!(l0, l1);
+    net.down[l0] = true;
+    for n in &mut net.nodes {
+        n.v2.base_timeout = Duration::ZERO;
+    }
+    // The two other live validators time out of view 0 first; only l1 hears them.
+    let others: Vec<usize> = (0..4).filter(|&i| i != l0 && i != l1).collect();
+    let mut timeouts = Vec::new();
+    for &i in &others {
+        net.nodes[i].consensus_v2_tick();
+        net.nodes[i].consensus_v2_tick();
+        timeouts.extend(net.nodes[i].take_consensus_v2_outbox());
+    }
+    assert!(!timeouts.is_empty(), "replicas time out");
+    // After every step, what l1 has broadcast so far must be covered by its saved state.
+    fn check(n: &BoingNode, step: &str) {
+        let live = n.v2.bft.as_ref().unwrap().safety_state().clone();
+        let saved = n
+            .persistence
+            .as_ref()
+            .unwrap()
+            .load_bft_safety_state()
+            .unwrap()
+            .unwrap_or_default();
+        assert_eq!(
+            saved, live,
+            "persisted safety state lags the broadcasts after {step}"
+        );
+    }
+    let mut sent = Vec::new();
+    for m in timeouts {
+        net.nodes[l1].on_consensus_v2_message(m);
+        let out = net.nodes[l1].take_consensus_v2_outbox();
+        if !out.is_empty() {
+            check(&net.nodes[l1], "a peer timeout");
+        }
+        sent.extend(out);
+    }
+    for _ in 0..2 {
+        net.nodes[l1].consensus_v2_tick();
+        let out = net.nodes[l1].take_consensus_v2_outbox();
+        if !out.is_empty() {
+            check(&net.nodes[l1], "a tick");
+        }
+        sent.extend(out);
+    }
+    assert!(
+        sent.iter()
+            .any(|m| matches!(m, ConsensusMsgV2::Proposal(p) if p.view == 1)),
+        "view-1 leader proposed: {sent:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
