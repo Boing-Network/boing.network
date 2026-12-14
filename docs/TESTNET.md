@@ -92,7 +92,7 @@ RPC: `http://127.0.0.1:8545/`. No bootnodes needed.
 
 Step-by-step guides: [Run a full node](https://docs.boing.network/nodes/run-a-node/) and [Become a validator](https://docs.boing.network/nodes/validator/) on docs.boing.network. Full reference: [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md).
 
-1. **Get a binary:** `testnet-v0.1.34` (current; **required before block 225,000**, when the anchor rotation activates, and before block 260,000, when up-front VM gas, Blake3 / fungible v3 and `blobs_root` activate) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases), or build `main` (`cargo build --release -p boing-node -p boing-cli`).
+1. **Get a binary:** `testnet-v0.1.36` (current; **required before block 260,000**, when up-front VM gas, the Blake3 opcode and `blobs_root` activate; multisig and the Base bridge activate at 300,000; `testnet-v0.1.35` is superseded) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases), or build `main` (`cargo build --release -p boing-node -p boing-cli`).
 
 2. **Start with the testnet consensus settings, P2P and the bootnode.** These four values must match the public nodes; with `BOING_CHAIN_ID=6913` the node applies the rest of the testnet preset (genesis, fee history, activation heights):
 

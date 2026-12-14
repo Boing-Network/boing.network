@@ -32,7 +32,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.34` (**2026-12-12**; **required** before block **225,000**: anchor rotation; also covers **260,000**) |
+| Latest node tag | `testnet-v0.1.36` (**2026-12-14**; **required** before block **260,000**; tx 33 refused from 228,000; multisig and the Base bridge at **300,000**; `testnet-v0.1.35` superseded) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
@@ -53,10 +53,10 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **crossed** |
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
-| **225,000** | Anchor rotation: the keyless bootstrap anchor `0x0101…01` is replaced by the keyed anchor `0x55bc…cce4` ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)) | scheduled (`testnet-v0.1.34`, required) |
+| **225,000** | Anchor rotation: the keyless bootstrap anchor `0x0101…01` is replaced by the keyed anchor `0x55bc…cce4` ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)) | **crossed** 2026-12-13 (`testnet-v0.1.34`) |
 | ~~210,000~~ | Consensus v2 (locked two-phase BFT, commit certificates) | unscheduled 2026-12-12 (stalled at 209,999: keyless anchor); legacy consensus continues |
-| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`; run `testnet-v0.1.33` or later) |
-| 228,000 (testnet-v0.1.35) | Tx 33 (BLS aggregate appeal resolve) fails in execution (audit H1; was 260,000) | pinned in the testnet preset; honest blocks never carry tx 33 (the mempool refuses it), so nodes that upgrade later only miss the protection, they do not fork |
+| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`; run `testnet-v0.1.36`) |
+| 228,000 (testnet-v0.1.35+) | Tx 33 (BLS aggregate appeal resolve) fails in execution (audit H1; was 260,000) | pinned in the testnet preset; honest blocks never carry tx 33 (the mempool refuses it), so nodes that upgrade later only miss the protection, they do not fork |
 | 300,000 (testnet-v0.1.36) | Native multisig (approvals commit to the action hash) and the Base bridge (tx 41/42/50: claim quorum = consensus validator set, registered attestor keys, per-claim and per-day claim caps). Was 260,000 in v0.1.35 | pinned in the testnet preset; **validators must run v0.1.36 before 260,000, every node before 300,000** |
 | unset | QA v2 (validator-only reviewers, 10-epoch wait); liveness slashing on v2 (5 missed views: 1% + 1,000-block jail; leaders always propose); governance consensus txs 37–39 (33.34% turnout floor, 3-day voting period, gas per account counted) | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
 | never (for now) | BLS committee flip (tx 33 refused by nodes, and in execution from 260,000, until an on-chain BLS key registry exists) | **gated off** |
@@ -221,6 +221,8 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 | 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
 | 2026-12-07 | `testnet-v0.1.26` | Pipelined catch-up sync (`BOING_SYNC_PIPELINE_MAX`, default 32); `boing_faucetValidatorGrant` RPC; same consensus rules |
 | 2026-12-07 | `testnet-v0.1.27` | Fast multi-threaded startup load with progress lines; one node process per data dir (`LOCK`); refuses to start on inconsistent saved data; same consensus rules |
+| 2026-12-14 | `testnet-v0.1.36` | **Consensus change:** native multisig (approvals commit to the action hash) and the hardened Base bridge (registered attestor keys, tx 50, claim caps) activate at block **300,000**. Includes everything in v0.1.35. Required before **260,000** |
+| 2026-12-14 | `testnet-v0.1.35` | **Superseded by v0.1.36, do not run.** Tx 33 refused in execution from **228,000**; v5 fungible template deploys with an init payload (no lazy admin); catch-up sync accepts the proposer of any view. Pinned multisig and bridge at 260,000 |
 | 2026-12-12 | `testnet-v0.1.34` | **Consensus change:** anchor rotation at block **225,000** to the keyed anchor `0x55bc…cce4` (open validator mode: consensus set, leader schedule, anchor-only quorum); `boing_getValidators.open.anchor_rotation` ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)) |
 | 2026-12-12 | `testnet-v0.1.33` | **Consensus change:** consensus v2 unscheduled on testnet (`BOING_TESTNET_CONSENSUS_V2_FROM = None`): the 210,000 switch stalled the chain at 209,999 because the only anchor has no signing key. Startup error for a keyless validator that counts toward v2 quorums ([CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md)) |
 | 2026-12-12 | `testnet-v0.1.32` | **Consensus change:** block **260,000** turns on up-front VM gas reservation, Blake3 opcode `0x20` + fungible template v3, the `blobs_root` header field, and refuses tx 33 in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). Also ships gated (no height yet) gap fixes for multisig, QA v2, liveness slashing v2 and governance consensus txs. Required upgrade |

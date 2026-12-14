@@ -37,17 +37,17 @@ function isAllowedDownloadUrl(urlString) {
 const CANONICAL_GH_REPO = 'Boing-Network/boing.network';
 
 /** Pinned testnet tag for official zips. */
-const BOING_TESTNET_DOWNLOAD_TAG = 'testnet-v0.1.34';
+const BOING_TESTNET_DOWNLOAD_TAG = 'testnet-v0.1.36';
 
 /** SHA-256 of each official zip for `BOING_TESTNET_DOWNLOAD_TAG` (refresh via `network-listings-release-sql.mjs`). */
 const BOING_ZIP_SHA = {
-  windows: 'f7b294ee9f7e58a5cbbf09ea3c5bf3802b0b6978d1049fdfdaf9d56884ad3458',
-  linux: 'dabe6e53b7aa0355286ac9a4c1fa6c834f9da0846758e28ceb794b0515073d52',
-  macos: 'ca2b3b00472784d45458b2022b3e3fd8905b4ee58fab4ce9e9fc6eeb2321f834',
+  windows: 'dbbdff35c70346b3dbd2f0d25b69f56a2173ec6822ac9f47241e5b04f72afec6',
+  linux: '4772205baff7fe2e5e86ae09cddce63637392c6c454e6b65b9da5979071c393b',
+  macos: 'b2883945e8fd84797ad5c0d449bd3bb6b02a5df5a752d21cd761312c3039b41e',
 };
 
-/** Older official tags that D1 rows may still point at (0.1.0 to 0.1.33; 0.1.20 is withdrawn; the tag before `BOING_TESTNET_DOWNLOAD_TAG`). Extend this when you bump the tag. */
-const STALE_TESTNET_TAG_RE = /\/download\/(testnet-v0\.1\.(?:\d|1\d|2\d|3[0-3]))\//;
+/** Older official tags that D1 rows may still point at (0.1.0 to 0.1.35; 0.1.20 is withdrawn; the tag before `BOING_TESTNET_DOWNLOAD_TAG`). Extend this when you bump the tag. */
+const STALE_TESTNET_TAG_RE = /\/download\/(testnet-v0\.1\.(?:\d|1\d|2\d|3[0-5]))\//;
 
 function githubBlobMain(docPath) {
   return `https://github.com/${CANONICAL_GH_REPO}/blob/main/${docPath}`;
