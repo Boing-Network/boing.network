@@ -233,6 +233,21 @@ impl Bft {
     pub fn has_proposal_in_current_view(&self) -> bool {
         self.proposal_in_view.contains_key(&self.safety.view)
     }
+    /// Block hash of the proposal this node accepted in `view`, if any (one per view; a second,
+    /// different proposal for the same view is always rejected).
+    pub fn proposal_in_view(&self, view: u64) -> Option<Hash> {
+        self.proposal_in_view.get(&view).copied()
+    }
+    /// Whether the engine may still need the executed body of `hash` at this height: its highest
+    /// certified block, a block it signed a vote for, or the proposal of its current view.
+    pub fn may_need_block(&self, hash: &Hash) -> bool {
+        self.safety
+            .high_qc
+            .as_ref()
+            .is_some_and(|q| q.block_hash == *hash)
+            || self.safety.signed.values().any(|h| h == hash)
+            || self.proposal_in_view.get(&self.safety.view) == Some(hash)
+    }
     pub fn local_id(&self) -> Option<AccountId> {
         self.me
     }
