@@ -12,7 +12,7 @@ Boing Network is an **independent Layer 1**: its own accounts, VM, consensus, an
 | Network | Chain id | Status |
 |---------|----------|--------|
 | Public testnet | **6913** (`0x1b01`) | **Live** |
-| Mainnet | **6914** (`0x1b02`) | **Planned for mid-January 2027 (beta), not live yet** |
+| Mainnet | **6914** (`0x1b02`) | **Beta postponed, no date set; not live yet** |
 
 Testnet assets are for experimentation. The testnet **may be reset** (chain state wiped and restarted), so balances, tokens and contracts on it can disappear. Nothing on testnet carries over to mainnet. Do not treat them as mainnet claims or transferable real-world value.
 
@@ -32,7 +32,7 @@ Keep deploy and setup steps scripted, store contract addresses in config, and ke
 
 ### Mainnet beta date vs TGE
 
-**Mid-January 2027** is the planned start of the **mainnet beta network** (chain id 6914). It is not a token generation event (TGE) announcement. **No TGE date is set**, which is what "No TGE date" on boing.network means. The two statements do not conflict.
+The **mainnet beta network** (chain id 6914) is postponed while security fixes continue, and **no launch date is set**. When a date is announced, it is a network date, not a token generation event (TGE) announcement. **No TGE date is set**, which is what "No TGE date" on boing.network means. The two statements do not conflict.
 
 ## Product map
 

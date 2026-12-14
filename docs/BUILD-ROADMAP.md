@@ -2,7 +2,7 @@
 
 > **Status as of 1 December 2026.** Checked against `main` of this repo, the open PRs and the npm registry on that date.
 
-> 👋 **Everyday users:** testnet is live. A **mainnet beta** (chain 6914, one validator, published limits) is targeted for **mid-January 2027**. Full mainnet is still ahead. Track phases here; day-to-day use is [wallet](https://boing.express) + [explorer](https://boing.observer).  
+> 👋 **Everyday users:** testnet is live. A **mainnet beta** (chain 6914, one validator, published limits) is **postponed** (no date set) while security fixes continue. Full mainnet is still ahead. Track phases here; day-to-day use is [wallet](https://boing.express) + [explorer](https://boing.observer).  
 > 🛠️ **Developers:** Foundation and networking crates are in-tree. Remaining work is listed by phase — do not treat TBD vision docs as shipped.  
 > 🛰️ **Operators:** since 2026-12-05 the hosted validator, public RPC, explorer, indexers, website and docs run on our own server behind Cloudflare. The Fly machine is stopped and kept for rollback ([FLY-IO.md](FLY-IO.md)).
 
@@ -14,7 +14,7 @@
 flowchart LR
   F[Foundation, networking, VM ✅] --> PoS[PoS / production 🚧]
   PoS --> T[Public testnet ✅]
-  T --> B[Mainnet beta 🚧 mid-Jan 2027]
+  T --> B[Mainnet beta 🚧 postponed]
   B --> UX[UX + automation 🚧]
   UX --> X[Cross-chain 📋]
   X --> M[Full mainnet 📋]
@@ -387,7 +387,7 @@ boing-network/
 - [x] Boing Bot slash commands in Discord: `/passport`, `/leaderboard`, `/network`, `/link` (#263)
 - [ ] Community engagement: grant programs, hackathons, educational content
 
-### 7.2 Mainnet beta (chain 6914, targeted mid-January 2027)
+### 7.2 Mainnet beta (chain 6914, postponed, no date set)
 
 - [x] Genesis spec, startup rails, Fly configs and launch runbook (#195; [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md))
 - [x] Economics locked (BN-155, 30 Nov 2026; [BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md))
