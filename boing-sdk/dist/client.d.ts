@@ -136,6 +136,11 @@ export declare class BoingClient {
         proposals?: 'open' | 'all';
     }): Promise<MultisigResult>;
     /**
+     * Boing ↔ Base bridge status (`boing_getBridgeStatus`): activation height, escrow balance, claim
+     * limits with what today's UTC window has used, and the attestor key of each counting validator.
+     */
+    getBridgeStatus(): Promise<BridgeStatusResult>;
+    /**
      * Staking reward pool (`boing_getStakingRewardPool`): balance, rules, the month in progress with
      * each validator's uptime and estimated payout, and the latest monthly settlement.
      */
@@ -432,6 +437,33 @@ export interface BoingAccountTransaction {
     error: string | null;
     gas_used: number | null;
 }
+/** `boing_getBridgeStatus` result. Amounts are base-unit decimal strings. */
+export interface BridgeStatusResult {
+    active_from_height: number | null;
+    as_of_height: number;
+    as_of_timestamp: number;
+    boing_chain_id: number | null;
+    paired_base_chain_id: number | null;
+    escrow: string;
+    escrow_balance: string;
+    claim_limits: {
+        per_claim: string;
+        per_day: string;
+        window_secs: number;
+        window: number;
+        claimed_in_window: string;
+        remaining_in_window: string;
+    } | null;
+    claim_quorum: {
+        counting: number;
+        needed: number;
+        attestors: {
+            validator: string;
+            attestor: string;
+            registered: boolean;
+        }[];
+    };
+}
 /** One multisig proposal in `boing_getMultisig`. */
 export interface MultisigProposalInfo {
     id: number;
@@ -447,6 +479,11 @@ export interface MultisigProposalInfo {
         owners: string[];
         threshold: number;
     };
+    /**
+     * `multisigActionHash(action)` (`0x` hex). Convenience only: compute the hash from the action you
+     * show the signer, so a lying node can't get an approval for a different action.
+     */
+    action_hash?: string;
     approvals: number;
     approved_by: string[];
     expires_at: number;

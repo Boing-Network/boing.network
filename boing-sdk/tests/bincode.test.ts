@@ -4,6 +4,7 @@ import {
   encodeAccessList,
   encodeSignedTransaction,
   encodeTransactionPayload,
+  multisigActionHash,
   signableTransactionHash,
   VESTING_MONTH_SECS,
 } from '../src/bincode.js';
@@ -33,7 +34,9 @@ const GOLDEN = {
   multisigCreate: '2e00000002000000000000000101010101010101010101010101010101010101010101010101010101010101020202020202020202020202020202020202020202020202020202020202020202',
   multisigProposeTransfer: '2f00000003030303030303030303030303030303030303030303030303030303030303030000000004040404040404040404040404040404040404040404040404040404040404040500000000000000000000000000000000d2496b00000000',
   multisigProposeSetOwners: '2f000000030303030303030303030303030303030303030303030303030303030303030301000000010000000000000005050505050505050505050505050505050505050505050505050505050505050100d2496b00000000',
-  multisigApprove: '3000000003030303030303030303030303030303030303030303030303030303030303030700000000000000',
+  multisigApprove:
+    '30000000030303030303030303030303030303030303030303030303030303030303030307000000000000000606060606060606060606060606060606060606060606060606060606060606',
+  multisigTransferActionHash: 'bf3c7af09bd98ba88e97a0e81a72f8c5765d82f903713ab4b77b9478a9d4de12',
   multisigAccount: '0x39907b3a3d18f446d43ce69140ecd1d6cdd7e0125fed524846dbc197233d345d',
   accessListEmpty: '00000000000000000000000000000000',
   signableHash: 'd12d13301b15a8bc8284e74e77a3f33d44c4103cdf88e6bb27742a4c475e05c4',
@@ -115,8 +118,21 @@ describe('bincode golden vectors (boing-primitives)', () => {
       ),
     ).toBe(GOLDEN.multisigProposeSetOwners);
     expect(
-      hex(encodeTransactionPayload({ kind: 'multisigApprove', multisig: acct(3), proposalId: 7n })),
+      hex(
+        encodeTransactionPayload({
+          kind: 'multisigApprove',
+          multisig: acct(3),
+          proposalId: 7n,
+          actionHash: new Uint8Array(32).fill(6),
+        }),
+      ),
     ).toBe(GOLDEN.multisigApprove);
+    expect(hex(multisigActionHash({ kind: 'transfer', to: acct(4), amount: 5n }))).toBe(
+      GOLDEN.multisigTransferActionHash,
+    );
+    expect(
+      hex(encodeTransactionPayload({ kind: 'bridgeSetAttestor', attestor: acct(7) })),
+    ).toBe('32000000' + '07'.repeat(32));
     expect(multisigAccountId('0x' + '01'.repeat(32), 7n)).toBe(GOLDEN.multisigAccount);
     expect(() =>
       encodeTransactionPayload({ kind: 'multisigCreate', owners: [acct(1), acct(1)], threshold: 1 }),

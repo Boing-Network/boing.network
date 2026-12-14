@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use clap::{CommandFactory, Parser, Subcommand};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+mod bridge;
 mod deploy;
 mod dev;
 mod iface;
@@ -116,6 +117,9 @@ enum Commands {
     /// Native vesting: show / create (locks BOING, cannot be undone) / claim
     #[command(subcommand)]
     Vesting(VestingCommands),
+    /// Boing ↔ Base bridge: status / set-attestor (register the validator's claim-signing key)
+    #[command(subcommand)]
+    Bridge(BridgeCommands),
     /// Interface registry: publish a contract interface JSON (hash + URI) as its deployer
     #[command(subcommand)]
     Iface(IfaceCommands),
@@ -610,6 +614,22 @@ struct NameSignerArgs {
     /// Show the plan and print the signed (first) transaction instead of submitting
     #[arg(long)]
     dry_run: bool,
+}
+
+#[derive(Subcommand)]
+enum BridgeCommands {
+    /// Activation, escrow, claim limits and today's usage, and the key that signs for each validator
+    Status,
+    /// Register the signer's bridge attestor key (tx 50). Sign with the validator's consensus key
+    /// (`--secret-file <validator key file>`); afterwards only the attestor key signs its claims.
+    /// Passing the validator's own public key goes back to the default.
+    SetAttestor {
+        /// Attestor Ed25519 public key (32-byte hex)
+        #[arg(long)]
+        attestor: String,
+        #[command(flatten)]
+        signer: NameSignerArgs,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1416,6 +1436,14 @@ async fn main() -> anyhow::Result<()> {
                     signer.dry_run,
                 )
                 .await
+            }
+        },
+        Commands::Bridge(cmd) => match cmd {
+            BridgeCommands::Status => bridge::status(&cli.rpc_url).await,
+            BridgeCommands::SetAttestor { attestor, signer } => {
+                let key = name_signer(&signer)?;
+                let payload = bridge::payload_set_attestor(&attestor)?;
+                vesting::send(&cli.rpc_url, &key, payload, signer.nonce, signer.dry_run).await
             }
         },
         Commands::Vesting(cmd) => match cmd {

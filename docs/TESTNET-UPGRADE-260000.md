@@ -1,6 +1,6 @@
 # Public testnet upgrade at block 260,000 (December 2026)
 
-**Status:** scheduled. Pinned in `BOING_TESTNET_UPGRADE_2026_12_FROM` (`crates/boing-node/src/network_preset.rs`), first released in `testnet-v0.1.32` (2026-12-12). **testnet-v0.1.35 adds native multisig and the Base bridge at the same height, so every testnet node must run testnet-v0.1.35 or later before block 260,000.**
+**Status:** scheduled. Pinned in `BOING_TESTNET_UPGRADE_2026_12_FROM` (`crates/boing-node/src/network_preset.rs`), first released in `testnet-v0.1.32` (2026-12-12). **Every testnet node must run testnet-v0.1.35 or later before block 260,000.** Native multisig and the Base bridge are **not** part of this upgrade any more: testnet-v0.1.36 moves them to block **300,000** with their hardening. Validators that can propose blocks must run testnet-v0.1.36 before 260,000, because a v0.1.35 proposer would include multisig and bridge txs from 260,000.
 
 One height turns on three rules, and switches one unsafe transaction off, that are built and tested but were never active on chain 6913:
 
@@ -9,8 +9,7 @@ One height turns on three rules, and switches one unsafe transaction off, that a
 | Up-front VM gas (internal review 2026-11, VM-2) | A contract call, batch or deploy runs only if the sender holds the fee for the call's full gas budget (40M gas on testnet, about 0.4 BOING at the micro fee) plus tip and value. A tx that fails after VM work pays for the gas it used. Mainnet beta runs this from genesis. | behaviour only |
 | Blake3 VM opcode `0x20` + hashed-key templates | The opcode exists, so the hashed-key templates (fungible v5, wBOING v2, secured v3, LP share v3, LP vault v4, multi-token v2) can deploy. Fungible v3 also becomes valid but is retired: deploy v5 ([HASHED-STORAGE-KEY-TEMPLATES.md](HASHED-STORAGE-KEY-TEMPLATES.md)). | `blake3_opcode_activation_height` |
 | `blobs_root` in the block header (media blobs Phase 3) | Every block header carries `blobs_root_of_transactions`; blocks without it (or with a wrong one) are rejected. | `blobsRootHeaderActivationHeight` |
-| Native multisig (testnet-v0.1.35) | `MultisigCreate` / `MultisigPropose` / `MultisigApprove` (46–48) are admitted ([BOING-NATIVE-MULTISIG.md](BOING-NATIVE-MULTISIG.md)). | behaviour only |
-| Base bridge (testnet-v0.1.35) | `BridgeLockToBase` / `BridgeClaimFromBase` (41/42) are admitted; claims need ⌈2n/3⌉ of the consensus validator set ([BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md)). | `bridge_activation_height` |
+| ~~Native multisig and Base bridge~~ | Moved to block **300,000** in testnet-v0.1.36 (see [BOING-NATIVE-MULTISIG.md](BOING-NATIVE-MULTISIG.md) and [BOING-BASE-BRIDGE.md](BOING-BASE-BRIDGE.md)). | `bridge_activation_height` |
 | BLS aggregate appeal resolve (tx 33) refused (audit 2026-12-12) | **From block 228,000 in testnet-v0.1.35** (audit 2026-12-13 H1 moved it down from 260,000; `BOING_TESTNET_TX33_REFUSED_FROM`). `ResolveSlashAppealBlsAggregate` always fails in execution. Its BLS keys travel in the tx and aren't bound to the resolvers, so a block producer could otherwise decide any slash appeal. Resolve appeals with tx 32 until an on-chain BLS key registry exists. Mainnet refuses it from genesis. | behaviour only |
 
 The heights are pinned in the testnet preset, so an operator only needs to run the release. A testnet node refuses to start if `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` or `BOING_BLOBS_ROOT_HEADER_ACTIVATION_HEIGHT` is set to a different value (PR 321), so a leftover setting can't fork it.

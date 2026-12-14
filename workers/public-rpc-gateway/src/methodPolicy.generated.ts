@@ -23,6 +23,7 @@ export const METHOD_CLASS: Readonly<Record<string, MethodClass>> = {
   "boing_getBlobSampleServeChallenge": "read",
   "boing_getBlockByHash": "read",
   "boing_getBlockByHeight": "read",
+  "boing_getBridgeStatus": "read",
   "boing_getContractCode": "read",
   "boing_getContractStorage": "read",
   "boing_getDexToken": "read",

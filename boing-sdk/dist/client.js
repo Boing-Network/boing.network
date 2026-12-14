@@ -516,6 +516,13 @@ export class BoingClient {
         return this.request('boing_getMultisig', params);
     }
     /**
+     * Boing ↔ Base bridge status (`boing_getBridgeStatus`): activation height, escrow balance, claim
+     * limits with what today's UTC window has used, and the attestor key of each counting validator.
+     */
+    async getBridgeStatus() {
+        return this.request('boing_getBridgeStatus', []);
+    }
+    /**
      * Staking reward pool (`boing_getStakingRewardPool`): balance, rules, the month in progress with
      * each validator's uptime and estimated payout, and the latest monthly settlement.
      */

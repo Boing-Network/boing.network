@@ -94,9 +94,19 @@ export const PayloadVariant = {
   MultisigCreate: 46,
   /** An owner proposes an action for a multisig (counts as their approval). */
   MultisigPropose: 47,
-  /** Another owner approves; the action runs when approvals reach the threshold. */
+  /**
+   * Another owner approves; the action runs when approvals reach the threshold. Carries
+   * `multisigActionHash(action)` of the proposal (testnet-v0.1.36).
+   */
   MultisigApprove: 48,
+  /** Consensus v2 liveness report (encode the evidence yourself; not built by this SDK). */
+  ReportLivenessV2: 49,
+  /** A validator registers the separate Ed25519 key that signs its bridge claims (testnet-v0.1.36). */
+  BridgeSetAttestor: 50,
 } as const;
+
+/** Domain of `multisigActionHash` (Rust `MULTISIG_ACTION_HASH_DOMAIN`). */
+export const MULTISIG_ACTION_HASH_DOMAIN = 'boing.multisig.action.v1\0';
 
 /** Most owners of one multisig (Rust `MULTISIG_MAX_OWNERS`). */
 export const MULTISIG_MAX_OWNERS = 16;
@@ -436,7 +446,18 @@ export type TransactionPayloadInput =
       /** Unix seconds; after the block time and at most 90 days later. */
       expiresAt: bigint;
     }
-  | { kind: 'multisigApprove'; multisig: Uint8Array; proposalId: bigint };
+  | {
+      kind: 'multisigApprove';
+      multisig: Uint8Array;
+      proposalId: bigint;
+      /** `multisigActionHash(action)` of the proposal being approved (32 bytes). */
+      actionHash: Uint8Array;
+    }
+  | {
+      kind: 'bridgeSetAttestor';
+      /** 32-byte Ed25519 public key that will sign the sender's bridge claims. */
+      attestor: Uint8Array;
+    };
 
 function checkMultisigOwners(owners: Uint8Array[], threshold: number): void {
   if (owners.length < 1 || owners.length > MULTISIG_MAX_OWNERS) {
@@ -451,6 +472,16 @@ function checkMultisigOwners(owners: Uint8Array[], threshold: number): void {
     if (seen.has(k)) throw new Error('multisig owners must be distinct');
     seen.add(k);
   }
+}
+
+/**
+ * `blake3("boing.multisig.action.v1\0" ‖ bincode(action))` (Rust `multisig_action_hash`): the
+ * hash `MultisigApprove` must carry. Compute it from the action you decoded and show the signer,
+ * so a node that lies about the proposal can't get an approval for a different action.
+ */
+export function multisigActionHash(action: MultisigActionInput): Uint8Array {
+  const domain = new TextEncoder().encode(MULTISIG_ACTION_HASH_DOMAIN);
+  return blake3(concatBytes(domain, encodeMultisigAction(action)));
 }
 
 function encodeMultisigAction(action: MultisigActionInput): Uint8Array {
@@ -830,6 +861,12 @@ export function encodeTransactionPayload(payload: TransactionPayloadInput): Uint
         writeU32Le(PayloadVariant.MultisigApprove),
         need32(payload.multisig, 'multisig'),
         writeU64Le(payload.proposalId),
+        need32(payload.actionHash, 'actionHash'),
+      );
+    case 'bridgeSetAttestor':
+      return concatBytes(
+        writeU32Le(PayloadVariant.BridgeSetAttestor),
+        need32(payload.attestor, 'attestor'),
       );
     default: {
       const _x: never = payload;

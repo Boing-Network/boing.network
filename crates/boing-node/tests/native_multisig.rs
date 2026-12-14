@@ -141,6 +141,10 @@ fn two_of_three_payout_and_follower_agree() {
             TransactionPayload::MultisigApprove {
                 multisig: ms,
                 proposal_id: 1,
+                action_hash: boing_primitives::multisig_action_hash(&MultisigAction::Transfer {
+                    to: payee,
+                    amount: 200 * B,
+                }),
             },
         ))
         .unwrap_err();
@@ -156,6 +160,10 @@ fn two_of_three_payout_and_follower_agree() {
             TransactionPayload::MultisigApprove {
                 multisig: ms,
                 proposal_id: 1,
+                action_hash: boing_primitives::multisig_action_hash(&MultisigAction::Transfer {
+                    to: payee,
+                    amount: 200 * B,
+                }),
             },
         ))
         .expect("approve admitted");
