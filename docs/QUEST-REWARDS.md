@@ -105,7 +105,7 @@ second `pay` retries only failed parts. Nothing is paid twice. Return any leftov
 Nothing is public as a promise until the rules are live. When the decisions below are made:
 
 ```bash
-node scripts/quest-rewards-rules.mjs publish --version 2.0.0 --cutoff 2027-01-04   # a Monday, UTC
+node scripts/quest-rewards-rules.mjs publish --version 2.0.0 --cutoff 2027-02-01   # a Monday, UTC
 node scripts/quest-rewards-rules.mjs check
 ```
 
@@ -118,7 +118,8 @@ announce on boing.network and Discord. After that, `prepare` uses round 1's snap
 
 ### Decisions before publishing
 
-The draft carries these values, and Nico accepted them on 2026-12-14; only the cutoff date is still open. Each is a
+The draft carries these values, and Nico accepted them on 2026-12-14, with the cutoff moved to Feb 1, 2027 so people
+who join the Discord after the announcement still qualify. Each is a
 field in the rules file.
 
 | Decision | Draft value | Field |
@@ -127,7 +128,7 @@ field in the rules file.
 | Tier weights | Users and builders 2 / 6 / 16 (Bronze / Silver / Gold); validators half (1 / 3 / 8) | `allocation.weights` |
 | Per-account cap | 20,000 BOING per round | `allocation.per_account_cap_boing` |
 | Vesting | 25% at payout, 75% over 6 monthly steps | `vesting` |
-| Activity cutoff | Set on publish day | `activity_cutoff` (via `publish --cutoff`) |
+| Activity cutoff | Monday, Feb 1, 2027 (snapshot 2027-W05); Discord server joined by Jan 2 | `activity_cutoff`, `rounds[0].snapshot_week` |
 | Linked-group cap | 0.5% of a round | `allocation.max_group_share_bps` |
 | Bronze-only ceiling | 25% of a round | `allocation.max_bronze_only_share_bps` |
 | Discord server membership | Joined at least 30 days before the cutoff | `eligibility.min_guild_member_days` |

@@ -8,13 +8,13 @@
   "payout_chain_id": 6914,
   "source_allocation": "community_quests",
   "source_snapshot": "Testnet Passport weekly snapshot (passport_snapshots), chain 6913",
-  "activity_cutoff": null,
-  "activity_cutoff_note": "Set on the day these rules are published. Activity after the cutoff does not count for round 1.",
+  "activity_cutoff": "2027-02-01",
+  "activity_cutoff_note": "Monday, February 1, 2027 (UTC). Activity after the cutoff does not count for round 1. The linked Discord account must have joined the Boing server by January 2, 2027.",
   "rounds": [
     {
       "id": "r1",
       "budget_boing": "6000000",
-      "snapshot_week": null,
+      "snapshot_week": "2027-W05",
       "appeal_days": 14,
       "status": "planned"
     }
@@ -89,7 +89,7 @@
     {
       "version": "1.3.0-draft",
       "date": "2026-12-14",
-      "notes": "Mainnet beta postponed (no date): round 1 is paid after genesis whenever it happens; quarterly rounds after that. Publishing is now one command (scripts/quest-rewards-rules.mjs publish) that refuses an inconsistent file, and mainnet payouts refuse to run unless these rules are live and list the distributor. Bot protections: the linked Discord account must have joined the Boing server at least 30 days before the cutoff, and Bronze-only accounts share at most 25% of a round."
+      "notes": "Mainnet beta postponed (no date): round 1 is paid after genesis whenever it happens; quarterly rounds after that. Publishing is now one command (scripts/quest-rewards-rules.mjs publish) that refuses an inconsistent file, and mainnet payouts refuse to run unless these rules are live and list the distributor. Bot protections: the linked Discord account must have joined the Boing server at least 30 days before the cutoff, and Bronze-only accounts share at most 25% of a round. Round 1 cutoff: 2027-02-01 (snapshot 2027-W05)."
     },
     {
       "version": "1.2.0-draft",

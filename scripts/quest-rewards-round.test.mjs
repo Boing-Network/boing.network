@@ -100,7 +100,7 @@ test('prepare → review → set → publish → pay (dry run, execute) → reco
   await addSnapshot(db, entries);
   const cli = (...args) => run(process.execPath, [SCRIPT, ...args, '--db', dbPath, '--round', 'r1'], { env: { ...process.env, BOING_DISTRIBUTOR_SECRET_HEX: SECRET } });
 
-  const prep = JSON.parse((await cli('prepare', '--budget', '1000')).stdout);
+  const prep = JSON.parse((await cli('prepare', '--budget', '1000', '--week', '2026-W50')).stdout);
   assert.equal(prep.eligible, 22);
   assert.equal(prep.held, 5);
   assert.equal(prep.ineligible, 1);
