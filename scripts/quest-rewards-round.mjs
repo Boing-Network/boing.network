@@ -8,12 +8,13 @@
  *
  * Commands (run in this order):
  *   prepare   Freeze a Passport snapshot into a draft round: eligibility, holds and amounts.
- *             [--week 2026-W50] (default: latest snapshot) [--budget 6000000] (BOING; default: rules round budget)
+ *             [--week 2026-W50] (default: the rules round's snapshot_week, else the latest snapshot) [--budget 6000000] (BOING; default: rules round budget)
  *   review    Print held accounts, Gold accounts and the 100 largest payouts as CSV for manual review.
  *   set       --account 0x… --status eligible|held|excluded [--note "why"]   (draft or published rounds only)
  *   publish   Lock the list: items Merkle root, appeal window, JSON export (--out file.json).
  *   pay       Send the round from the distributor key (BOING_DISTRIBUTOR_SECRET_HEX). Dry run unless --execute.
- *             --rpc <url>. Refuses before the appeal window ends, on the wrong chain id, or with too little balance.
+ *             --rpc <url>. Refuses before the appeal window ends, on the wrong chain id, or with too little balance;
+ *             on mainnet also unless the rules are live and list the distributor.
  *   reconcile Check every submitted tx's receipt, record schedule ids, resubmit stored bytes that were dropped.
  *   status    Round summary.
  *
@@ -79,8 +80,10 @@ function cmdPrepare(db, a) {
   const ruleRound = (REWARDS_RULES.rounds || []).find((r) => r.id === roundId);
   const budgetBoing = a.budget || ruleRound?.budget_boing;
   if (!budgetBoing) die('no budget: pass --budget or add the round to rewards-rules-v1.json');
-  const snap = a.week
-    ? db.prepare('SELECT * FROM passport_snapshots WHERE week = ?').get(a.week)
+  // Default to the snapshot week the published rules name for this round, else the latest snapshot.
+  const week = a.week || ruleRound?.snapshot_week;
+  const snap = week
+    ? db.prepare('SELECT * FROM passport_snapshots WHERE week = ?').get(week)
     : db.prepare('SELECT * FROM passport_snapshots ORDER BY week DESC LIMIT 1').get();
   if (!snap) die('snapshot not found');
   const body = JSON.parse(snap.json);
@@ -234,6 +237,14 @@ async function cmdPay(db, a) {
   const secret = process.env.BOING_DISTRIBUTOR_SECRET_HEX ? hexToBytes(process.env.BOING_DISTRIBUTOR_SECRET_HEX) : null;
   if (execute && !secret) die('BOING_DISTRIBUTOR_SECRET_HEX is not set');
   const distributor = secret ? await sdk.senderHexFromSecretKey(secret) : a.distributor;
+  // On mainnet, real BOING moves only under live rules and from a distributor recorded in them
+  // (scripts/quest-rewards-rules.mjs add-distributor). A test chain (--chain-id) skips both checks.
+  if (execute && want === REWARDS_RULES.payout_chain_id) {
+    if (!REWARDS_RULES.live) die(`rules ${REWARDS_RULES.rules_version} are not live: publish them before paying on mainnet`);
+    if (!(REWARDS_RULES.distribution?.distributor_accounts_hex || []).includes(lc(distributor))) {
+      die(`distributor ${distributor} is not in distribution.distributor_accounts_hex: add it with scripts/quest-rewards-rules.mjs add-distributor`);
+    }
+  }
 
   const stuck = db.prepare("SELECT COUNT(*) AS n FROM payout_items WHERE round_id = ? AND (immediate_status = 'submitted' OR vesting_status = 'submitted')").get(a.round).n;
   if (stuck) die(`${stuck} items have submitted txs without a receipt: run reconcile first`);

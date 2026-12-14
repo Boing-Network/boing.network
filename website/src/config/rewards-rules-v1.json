@@ -1,10 +1,10 @@
 {
   "name": "Boing Quest Rewards",
-  "rules_version": "1.2.0-draft",
+  "rules_version": "1.3.0-draft",
   "status": "draft",
   "live": false,
   "published": null,
-  "disclaimer": "Draft. This program is not live and nothing here is a promise of tokens until status is \"live\" and a round is announced on boing.network and Discord. Amounts are paid in mainnet BOING (chain 6914) from the community_quests allocation after mainnet beta launches.",
+  "disclaimer": "Draft. This program is not live and nothing here is a promise of tokens until status is \"live\" and a round is announced on boing.network and Discord. Amounts are paid in mainnet BOING (chain 6914) from the community_quests allocation after mainnet beta launches (postponed, no date set).",
   "payout_chain_id": 6914,
   "source_allocation": "community_quests",
   "source_snapshot": "Testnet Passport weekly snapshot (passport_snapshots), chain 6913",
@@ -19,6 +19,7 @@
       "status": "planned"
     }
   ],
+  "rounds_note": "Round 1 is paid after mainnet beta genesis and its appeal window. Later rounds are planned quarterly for the first year, each announced with its own budget and snapshot week; activity after round 1's cutoff can count toward them.",
   "allocation": {
     "method": "Per round, an account's share = budget x (sum of its tier weights over tracks) / (sum of weights of all eligible accounts). Shares above the per-account cap are capped and the excess is shared among the others in proportion to weight, repeated until nobody is over the cap.",
     "per_account_cap_boing": "20000",
@@ -81,6 +82,11 @@
     "distributor_accounts_hex": []
   },
   "changelog": [
+    {
+      "version": "1.3.0-draft",
+      "date": "2026-12-14",
+      "notes": "Mainnet beta postponed (no date): round 1 is paid after genesis whenever it happens; quarterly rounds after that. Publishing is now one command (scripts/quest-rewards-rules.mjs publish) that refuses an inconsistent file, and mainnet payouts refuse to run unless these rules are live and list the distributor."
+    },
     {
       "version": "1.2.0-draft",
       "date": "2026-12-10",

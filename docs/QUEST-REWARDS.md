@@ -1,12 +1,13 @@
 # Quest Rewards
 
 **Status: draft, not live.** Quest Rewards pay mainnet BOING (chain 6914) from the `community_quests` genesis allocation
-(60M BOING) to Testnet Passport holders, after mainnet beta launches. Nothing is promised until
+(60M BOING) to Testnet Passport holders, after mainnet beta launches (postponed, no date set). Nothing is promised until
 [`rewards-rules-v1.json`](../website/src/config/rewards-rules-v1.json) says `"live": true` and a round is announced.
 
 | Piece | Where |
 |---|---|
 | Rules (budget, weights, cap, vesting, eligibility) | `website/src/config/rewards-rules-v1.json`, served at `GET /api/rewards/rules` and `/testnet/passport/rewards-rules-v1.json` |
+| Checking and publishing the rules | `scripts/quest-rewards-rules.mjs` (`check`, `publish`, `add-distributor`; tested in `scripts/quest-rewards-rules.test.mjs`) |
 | Anti-farming signals | `passport_funding`, written by the credibility indexer each refresh (`computeFunding`) |
 | Eligibility and amounts | `website/functions/api/portal/_lib/rewards.js` (pure, tested in `website/scripts/rewards.test.mjs`) |
 | Rounds and items | `payout_rounds`, `payout_items` (`website/migrations/2026-12-07-quest-rewards.sql`; relay columns: `2026-12-10-quest-rewards-relay.sql`) |
@@ -67,7 +68,8 @@ node scripts/quest-rewards-round.mjs publish $R --out r1.json     # items root +
 Publish `r1.json` (the checker page and `/rewards` read the database directly). After the appeal window
 (`rounds[].appeal_days`, default 14):
 
-1. Make a fresh distributor key offline. Add its account to `distribution.distributor_accounts_hex` in the rules file.
+1. Make a fresh distributor key offline. Record its account with
+   `node scripts/quest-rewards-rules.mjs add-distributor --account 0x…`, commit and deploy.
 2. The `community_quests` custodians send exactly the round total printed by `publish`, plus about 0.01 BOING per tx for fees.
 3. Pay, dry run first:
 
@@ -79,13 +81,49 @@ node scripts/quest-rewards-round.mjs status $R
 ```
 
 `pay` refuses before the appeal window ends, if the RPC's chain id is not 6914 (`--chain-id` only for a test chain), if
-the distributor holds too little, or if earlier txs have no receipt yet. Every signed tx is stored before it is submitted.
+the distributor holds too little, or if earlier txs have no receipt yet. On mainnet, `pay --execute` also refuses
+unless the rules are live and list the distributor. Every signed tx is stored before it is submitted.
 `reconcile` records receipts and vesting schedule ids, `reconcile --resubmit` resends stored bytes that were dropped, and a
 second `pay` retries only failed parts. Nothing is paid twice. Return any leftover distributor balance to `community_quests`.
 
-## Not done yet
+## Publishing the rules
 
-- Publishing: set `activity_cutoff`, `rounds[].snapshot_week`, `published`, `status: "live"` and `live: true` as a new
-  `rules_version`, then announce it. Until then the page and bot say "draft, not live".
-- Testnet has vesting off, so `pay --execute` with vesting has only run against the fake node in the tests and a local
-  dev chain. Do one small round on a dev chain with vesting on before mainnet.
+Nothing is public as a promise until the rules are live. When the decisions below are made:
+
+```bash
+node scripts/quest-rewards-rules.mjs publish --version 2.0.0 --cutoff 2027-01-04   # a Monday, UTC
+node scripts/quest-rewards-rules.mjs check
+```
+
+`publish` sets `status: "live"`, `live: true`, the publish date, `activity_cutoff`, round 1's `snapshot_week` (the
+week that starts on or after the cutoff; the weekly snapshot is taken just after Monday 00:00 UTC, so a Monday cutoff
+means the snapshot and the cutoff are the same moment), a changelog entry and a disclaimer naming the cutoff. It refuses
+a file that fails `check` (weights that don't rise by tier, a cap above the budget, a vesting split that isn't 100%, a
+snapshot week before the cutoff, and so on). CI runs `check` on every change to the rules. Commit, deploy the site, then
+announce on boing.network and Discord. After that, `prepare` uses round 1's snapshot week by default.
+
+### Decisions before publishing
+
+The draft already carries these values; each is a field in the rules file.
+
+| Decision | Draft value | Field |
+|---|---|---|
+| Round 1 budget | 6,000,000 BOING (10% of the 60M allocation) | `rounds[0].budget_boing` |
+| Tier weights | Users and builders 2 / 6 / 16 (Bronze / Silver / Gold); validators half (1 / 3 / 8) | `allocation.weights` |
+| Per-account cap | 20,000 BOING per round | `allocation.per_account_cap_boing` |
+| Vesting | 25% at payout, 75% over 6 monthly steps | `vesting` |
+| Activity cutoff | Set on publish day | `activity_cutoff` (via `publish --cutoff`) |
+| Linked-group cap | 0.5% of a round | `allocation.max_group_share_bps` |
+| Later rounds | Quarterly in year one, each announced with its own budget | `rounds_note` |
+
+Mainnet beta has no date, so round 1 is paid after genesis whenever that is. Publishing early tells participants what
+counts; activity after round 1's cutoff can still count toward later rounds.
+
+## Rehearsal on testnet
+
+Native vesting has been on on testnet since block 177,700 (testnet-v0.1.28), so a small rehearsal round can run there
+end to end with real `VestingCreate` txs: `prepare --round t1 --budget 1000`, `publish`, then
+`pay --rpc https://testnet-rpc.boing.network/ --chain-id 6913 --skip-appeal-window` (dry run, then `--execute` from a
+testnet key holding about 1,001 testnet BOING), `reconcile`, and claim one schedule on boing.finance/vesting. Use a
+separate copy of the site database, since a rehearsal round is stored in the same tables. The `--chain-id` override
+skips the live-rules and distributor checks, which apply only to mainnet.
