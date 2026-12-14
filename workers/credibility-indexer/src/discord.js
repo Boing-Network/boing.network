@@ -69,6 +69,18 @@ async function roleCall(env, method, discordId, roleId) {
   return { ok: false, status: res.status, code: body.code || null };
 }
 
+/** When a member joined the guild (ISO), `null` if not a member, or `{ rateLimited }`. One API call. */
+async function memberJoinedAt(env, discordId) {
+  const res = await fetch(`${API}/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}`, {
+    headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+  });
+  let body = {};
+  try { body = await res.json(); } catch (_) {}
+  if (res.status === 429) return { rateLimited: Number(body.retry_after || res.headers.get('retry-after') || 5) };
+  if (res.ok && body.joined_at) return { joinedAt: new Date(body.joined_at).toISOString() };
+  return { joinedAt: null, notMember: body.code === 10007 };
+}
+
 export async function syncDiscordRoles(env, now = new Date()) {
   if (!discordSyncEnabled(env)) return { enabled: false };
   const cfg = roleConfig(env);
@@ -99,7 +111,7 @@ export async function syncDiscordRoles(env, now = new Date()) {
   if (!out.rate_limited && budget > 0) {
     const retryNotInGuild = new Date(now.getTime() - 6 * 3600000).toISOString();
     const { results: links } = await env.DB.prepare(
-      `SELECT account_id_hex, discord_id, roles_synced, in_guild, last_synced_at FROM discord_links
+      `SELECT account_id_hex, discord_id, roles_synced, in_guild, guild_joined_at, last_synced_at FROM discord_links
        WHERE in_guild != 0 OR last_synced_at IS NULL OR last_synced_at < ?
        ORDER BY (last_synced_at IS NOT NULL), last_synced_at LIMIT 25`,
     ).bind(retryNotInGuild).all();
@@ -112,6 +124,16 @@ export async function syncDiscordRoles(env, now = new Date()) {
       let inGuild = l.in_guild === 0 ? 0 : 1;
       let err = null;
       let completed = true;
+      // Join date for Quest Rewards (min_guild_member_days), read once per link.
+      let joinedAt = l.guild_joined_at || null;
+      if (!joinedAt && budget > 0) {
+        spend();
+        const m = await memberJoinedAt(env, l.discord_id);
+        if (m.rateLimited) { out.rate_limited = m.rateLimited; break; }
+        joinedAt = m.joinedAt;
+        if (m.notMember) inGuild = 0;
+        if (joinedAt) inGuild = 1;
+      }
       const ops = [...plan.add.map((r) => ['PUT', r]), ...plan.remove.map((r) => ['DELETE', r])];
       for (const [method, roleId] of ops) {
         if (budget <= 0) { completed = false; break; }
@@ -125,8 +147,8 @@ export async function syncDiscordRoles(env, now = new Date()) {
         else if (method === 'DELETE' && res.code === 10011) { synced.delete(roleId); }
         else { err = res.code === 50013 ? 'missing_permissions' : `http_${res.status}_${res.code}`; out.errors.push(`${l.discord_id.slice(-4)}: ${err}`); break; }
       }
-      await env.DB.prepare('UPDATE discord_links SET roles_synced = ?, in_guild = ?, sync_error = ?, last_synced_at = ? WHERE account_id_hex = ?')
-        .bind(JSON.stringify([...synced]), inGuild, err, completed ? nowIso : l.last_synced_at, l.account_id_hex).run();
+      await env.DB.prepare('UPDATE discord_links SET roles_synced = ?, in_guild = ?, guild_joined_at = ?, sync_error = ?, last_synced_at = ? WHERE account_id_hex = ?')
+        .bind(JSON.stringify([...synced]), inGuild, joinedAt, err, completed ? nowIso : l.last_synced_at, l.account_id_hex).run();
     }
   }
   return out;

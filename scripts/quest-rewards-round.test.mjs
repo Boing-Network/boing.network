@@ -36,7 +36,7 @@ function seed(dbPath) {
     db.prepare('INSERT INTO passport_signals (account_id_hex, tx_sent, active_days, updated_at) VALUES (?, ?, ?, ?)').run(a, 5, i === 28 ? 1 : 4, now);
     // Verified Discord link from an account made in 2020 (snowflake = ms since 2015 << 22).
     const discordId = (((BigInt(Date.parse('2020-01-01')) - 1420070400000n) << 22n) + BigInt(i)).toString();
-    db.prepare('INSERT INTO discord_links (account_id_hex, discord_id, linked_at) VALUES (?, ?, ?)').run(a, discordId, now);
+    db.prepare('INSERT INTO discord_links (account_id_hex, discord_id, linked_at, guild_joined_at) VALUES (?, ?, ?, ?)').run(a, discordId, now, '2020-06-01T00:00:00Z');
     const cluster = i >= 21 && i <= 25;
     db.prepare('INSERT INTO passport_funding (account_id_hex, first_funder, first_funder_is_faucet, updated_at) VALUES (?, ?, ?, ?)')
       .run(a, cluster ? acc(200) : '0xfaucet', cluster ? 0 : 1, now);
@@ -56,6 +56,7 @@ function fakeNode() {
   let nonce = 0;
   let nextSchedule = 1;
   const submitted = [];
+  const state = { chainId: 6914 };
   const receipts = new Map();
   const server = createServer((req, res) => {
     let body = '';
@@ -66,7 +67,7 @@ function fakeNode() {
       const err = (message) => res.end(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message } }));
       res.setHeader('content-type', 'application/json');
       switch (method) {
-        case 'boing_getNetworkInfo': return ok({ chain_id: 6914 });
+        case 'boing_getNetworkInfo': return ok({ chain_id: state.chainId });
         case 'boing_getAccount': return ok({ balance: (10n ** 30n).toString(), nonce, stake: '0' });
         case 'boing_simulateTransaction': return ok({ success: true, gas_used: 21000, return_data: '0x', access_list_covers_suggestion: true });
         case 'boing_submitTransaction': {
@@ -84,7 +85,7 @@ function fakeNode() {
       }
     });
   });
-  return { server, submitted };
+  return { server, submitted, state };
 }
 
 test('scheduleIdFromReturnData reads u64 LE', () => {
@@ -99,7 +100,7 @@ test('prepare → review → set → publish → pay (dry run, execute) → reco
   await addSnapshot(db, entries);
   const cli = (...args) => run(process.execPath, [SCRIPT, ...args, '--db', dbPath, '--round', 'r1'], { env: { ...process.env, BOING_DISTRIBUTOR_SECRET_HEX: SECRET } });
 
-  const prep = JSON.parse((await cli('prepare', '--budget', '1000')).stdout);
+  const prep = JSON.parse((await cli('prepare', '--budget', '1000', '--week', '2026-W50')).stdout);
   assert.equal(prep.eligible, 22);
   assert.equal(prep.held, 5);
   assert.equal(prep.ineligible, 1);
@@ -124,7 +125,13 @@ test('prepare → review → set → publish → pay (dry run, execute) → reco
     assert.match(dry.stdout, /Dry run/);
     assert.equal(node.submitted.length, 0);
 
-    await cli('pay', '--rpc', rpc, '--skip-appeal-window', '--execute');
+    // Mainnet (the fake node reports 6914) refuses real sends while the rules are a draft.
+    await assert.rejects(cli('pay', '--rpc', rpc, '--skip-appeal-window', '--execute'), /not live: publish them/);
+    // A test chain (here testnet, 6913, where vesting is on) skips the live-rules and distributor checks:
+    // the rehearsal round in docs/QUEST-REWARDS.md.
+    node.state.chainId = 6913;
+    await assert.rejects(cli('pay', '--rpc', rpc, '--skip-appeal-window', '--execute'), /expected 6914/);
+    await cli('pay', '--rpc', rpc, '--skip-appeal-window', '--execute', '--chain-id', '6913');
     // 22 immediate transfers → 2 batches; 22 vesting schedules.
     assert.equal(node.submitted.filter((s) => s.variant === 9).length, 2);
     assert.equal(node.submitted.filter((s) => s.variant === 44).length, 22);

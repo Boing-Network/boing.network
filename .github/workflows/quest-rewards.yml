@@ -6,7 +6,7 @@ name: Quest rewards
 on:
   pull_request:
     paths:
-      - "scripts/quest-rewards-round*.mjs"
+      - "scripts/quest-rewards-*.mjs"
       - "website/functions/api/portal/_lib/rewards*.js"
       - "website/functions/api/rewards/**"
       - "website/src/config/rewards-rules-v1.json"
@@ -17,7 +17,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "scripts/quest-rewards-round*.mjs"
+      - "scripts/quest-rewards-*.mjs"
       - "website/functions/api/portal/_lib/rewards*.js"
       - "website/src/config/rewards-rules-v1.json"
 
@@ -45,8 +45,11 @@ jobs:
         run: npm ci
         working-directory: website
 
+      - name: Rules file is consistent
+        run: node scripts/quest-rewards-rules.mjs check
+
       - name: Rewards unit tests
-        run: node --test website/scripts/rewards.test.mjs
+        run: node --test website/scripts/rewards.test.mjs scripts/quest-rewards-rules.test.mjs
 
       - name: Payout round end to end
         run: node --test scripts/quest-rewards-round.test.mjs

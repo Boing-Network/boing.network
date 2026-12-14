@@ -218,6 +218,7 @@ CREATE TABLE IF NOT EXISTS discord_links (
   discord_username TEXT,
   linked_at TEXT NOT NULL,
   in_guild INTEGER,
+  guild_joined_at TEXT,
   roles_synced TEXT NOT NULL DEFAULT '[]',
   last_synced_at TEXT,
   sync_error TEXT

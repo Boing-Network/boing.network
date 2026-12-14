@@ -158,10 +158,11 @@ export function findClusters(fundingRows, minSize = REWARDS_RULES.eligibility.fu
  * @param {Map<string,object>} p.funding account -> passport_funding row
  * @param {Set<string>} p.registered registered accounts
  * @param {Map<string,string>} p.discordOf account -> discord_id
+ * @param {Map<string,string>} [p.guildJoinedOf] account -> ISO time its Discord user joined the Boing server
  * @param {string|null} p.asOf ISO time account and Discord ages are measured at (activity cutoff or snapshot time)
  * @returns {{account_id_hex, tiers, weight, status: 'eligible'|'held'|'ineligible', reasons: string[], group: string|null}[]}
  */
-export function evaluateEligibility({ entries, signals, funding, registered, discordOf, asOf = null, rules = REWARDS_RULES }) {
+export function evaluateEligibility({ entries, signals, funding, registered, discordOf, guildJoinedOf = new Map(), asOf = null, rules = REWARDS_RULES }) {
   const el = rules.eligibility;
   const minRank = TIERS.indexOf(el.min_tier);
   const byAcct = new Map();
@@ -198,6 +199,15 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
       const born = discordCreatedMs(d);
       if (born == null || asOfMs - born < minDiscordAge * 86400000) { reasons.push('discord_too_new'); status = 'ineligible'; }
     }
+    // Joined the Boing Discord server long enough before the cutoff: bought aged Discord accounts still have to
+    // join early, and a late wave of joins is visible to moderators.
+    const minGuildDays = el.min_guild_member_days;
+    let guildUnknown = false;
+    if (d && minGuildDays && asOfMs) {
+      const joined = guildJoinedOf.get(a);
+      if (!joined) guildUnknown = true;
+      else if (asOfMs - Date.parse(joined) < minGuildDays * 86400000) { reasons.push('discord_joined_late'); status = 'ineligible'; }
+    }
     const f = funding.get(a);
     const relayBps = el.relay?.max_pass_through_bps;
     if (relayBps != null && f && !f.first_funder_is_faucet && Number(f.pass_through_bps || 0) >= relayBps) {
@@ -218,6 +228,8 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
       // Without them the age, cohort and funder-cluster checks above silently pass, so hold instead.
       const fr = funding.get(a);
       if (!fr || !fr.first_funder) { reasons.push('funding_unknown'); status = 'held'; }
+      // Not in the server, or the sync has not read the join date yet.
+      if (guildUnknown) { reasons.push('discord_join_unknown'); status = 'held'; }
       if (Object.values(tiers).includes('gold')) reasons.push('review_gold');
     }
     out.push({ account_id_hex: a, tiers, weight: status === 'ineligible' ? 0 : weight, status, reasons, group });
@@ -258,6 +270,27 @@ export function allocate(weighted, budget, cap) {
   return out;
 }
 
+/** True when every track the account qualifies in is Bronze. */
+export const isBronzeOnly = (tiers) => {
+  const t = Object.values(tiers || {});
+  return t.length > 0 && t.every((x) => x === 'bronze');
+};
+
+/**
+ * Round allocation with a ceiling on what Bronze-only accounts receive together (`limit`, base units; null for
+ * none). If the plain split gives them more, they share `limit` and everyone else shares the rest, each with the
+ * per-account cap. Bronze is the tier scripts reach most easily, so this keeps volume from outweighing depth.
+ */
+export function allocateRound(weighted, budget, cap, limit = null) {
+  const plain = allocate(weighted, budget, cap);
+  if (limit == null) return plain;
+  const bronze = weighted.filter((x) => isBronzeOnly(x.tiers));
+  const bronzeTotal = bronze.reduce((s, x) => s + (plain.get(x.account_id_hex) || 0n), 0n);
+  if (bronzeTotal <= limit) return plain;
+  const rest = weighted.filter((x) => !isBronzeOnly(x.tiers));
+  return new Map([...allocate(bronze, limit, cap), ...allocate(rest, budget - limit, cap)]);
+}
+
 /**
  * Cap what one linked group (a funding cluster or cohort) can receive in a round, even if review releases
  * it: members are scaled down in proportion so the group total is at most `groupCap`. The difference is not
@@ -295,4 +328,75 @@ export function formatBoing(base) {
   const i = b / BASE_UNITS_PER_BOING;
   const f = (b % BASE_UNITS_PER_BOING).toString().padStart(18, '0').replace(/0+$/, '').slice(0, 4);
   return f ? `${i}.${f}` : `${i}`;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_WEEK = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/;
+
+/** Monday 00:00 UTC that starts ISO week `2026-W51`. */
+export function isoWeekStartMs(week) {
+  const [y, w] = String(week).split('-W').map(Number);
+  const jan4 = Date.UTC(y, 0, 4);
+  const jan4Day = new Date(jan4).getUTCDay() || 7;
+  return jan4 - (jan4Day - 1) * 86400000 + (w - 1) * 7 * 86400000;
+}
+
+/**
+ * Problems with a rules file, as plain sentences; empty when it is consistent. A live file must also name the
+ * activity cutoff, the publish date and the snapshot week of every round that is not still planned.
+ */
+export function validateRules(rules, tracks = PASSPORT_RULES.tracks.map((t) => t.id)) {
+  const p = [];
+  const live = rules.live === true;
+  if (live !== (rules.status === 'live')) p.push('live and status disagree: live must be true exactly when status is "live"');
+  if (live && /draft/.test(String(rules.rules_version))) p.push('a live rules_version must not say draft');
+  if (!/^\d+\.\d+\.\d+(-[a-z0-9.]+)?$/.test(String(rules.rules_version))) p.push('rules_version must look like 2.0.0');
+  if (rules.changelog?.[0]?.version !== rules.rules_version) p.push('the first changelog entry must be the current rules_version');
+
+  const v = rules.vesting || {};
+  if (v.immediate_bps + v.vested_bps !== 10000) p.push('vesting immediate_bps + vested_bps must be 10000');
+  if (v.vested_bps > 0 && !(v.period_count >= 1 && v.period_secs > 0)) p.push('vested BOING needs period_count >= 1 and period_secs > 0');
+
+  const al = rules.allocation || {};
+  for (const t of tracks) {
+    const w = al.weights?.[t];
+    if (!w) { p.push(`no weights for track ${t}`); continue; }
+    const ws = ['bronze', 'silver', 'gold'].map((tier) => w[tier]);
+    if (!ws.every((x) => Number.isInteger(x) && x > 0)) p.push(`${t} weights must be whole numbers above 0`);
+    else if (!(ws[0] < ws[1] && ws[1] < ws[2])) p.push(`${t} weights must rise from bronze to silver to gold`);
+  }
+  if (!(al.max_group_share_bps > 0 && al.max_group_share_bps <= 10000)) p.push('max_group_share_bps must be 1..10000');
+  if (al.max_bronze_only_share_bps != null && !(al.max_bronze_only_share_bps > 0 && al.max_bronze_only_share_bps <= 10000)) {
+    p.push('max_bronze_only_share_bps must be 1..10000');
+  }
+  const mg = rules.eligibility?.min_guild_member_days;
+  if (mg != null && !(Number.isInteger(mg) && mg >= 0)) p.push('min_guild_member_days must be a whole number of days');
+  let cap = null;
+  try { cap = boingToBase(al.per_account_cap_boing); } catch { p.push('per_account_cap_boing must be a number'); }
+
+  const ids = new Set();
+  for (const r of rules.rounds || []) {
+    if (ids.has(r.id)) p.push(`round ${r.id} is listed twice`);
+    ids.add(r.id);
+    let budget = null;
+    try { budget = boingToBase(r.budget_boing); } catch { p.push(`round ${r.id}: budget_boing must be a number`); }
+    if (budget != null && cap != null && cap > budget) p.push(`round ${r.id}: the per-account cap is larger than the budget`);
+    if (r.snapshot_week != null && !ISO_WEEK.test(r.snapshot_week)) p.push(`round ${r.id}: snapshot_week must look like 2026-W51`);
+    if (live && r.status !== 'planned' && !r.snapshot_week) p.push(`round ${r.id}: a live round needs snapshot_week`);
+    if (rules.activity_cutoff && r.snapshot_week && ISO_WEEK.test(r.snapshot_week) && ISO_DATE.test(rules.activity_cutoff)
+      && isoWeekStartMs(r.snapshot_week) < Date.parse(`${rules.activity_cutoff}T00:00:00Z`) && r.id === rules.rounds[0].id) {
+      p.push(`round ${r.id}: the snapshot week starts before the activity cutoff, so it would miss activity that counts`);
+    }
+  }
+  if (!ids.size) p.push('no rounds');
+
+  if (rules.activity_cutoff != null && !ISO_DATE.test(rules.activity_cutoff)) p.push('activity_cutoff must be YYYY-MM-DD');
+  if (rules.published != null && !ISO_DATE.test(rules.published)) p.push('published must be YYYY-MM-DD');
+  if (live && !rules.activity_cutoff) p.push('live rules need activity_cutoff');
+  if (live && !rules.published) p.push('live rules need a published date');
+  if (rules.payout_chain_id !== 6914) p.push('payout_chain_id must be 6914 (mainnet)');
+  for (const d of rules.distribution?.distributor_accounts_hex || []) {
+    if (!/^0x[0-9a-f]{64}$/.test(d)) p.push(`distributor ${d} must be 0x + 64 lowercase hex`);
+  }
+  return p;
 }

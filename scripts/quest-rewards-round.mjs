@@ -8,12 +8,13 @@
  *
  * Commands (run in this order):
  *   prepare   Freeze a Passport snapshot into a draft round: eligibility, holds and amounts.
- *             [--week 2026-W50] (default: latest snapshot) [--budget 6000000] (BOING; default: rules round budget)
+ *             [--week 2026-W50] (default: the rules round's snapshot_week, else the latest snapshot) [--budget 6000000] (BOING; default: rules round budget)
  *   review    Print held accounts, Gold accounts and the 100 largest payouts as CSV for manual review.
  *   set       --account 0x… --status eligible|held|excluded [--note "why"]   (draft or published rounds only)
  *   publish   Lock the list: items Merkle root, appeal window, JSON export (--out file.json).
  *   pay       Send the round from the distributor key (BOING_DISTRIBUTOR_SECRET_HEX). Dry run unless --execute.
- *             --rpc <url>. Refuses before the appeal window ends, on the wrong chain id, or with too little balance.
+ *             --rpc <url>. Refuses before the appeal window ends, on the wrong chain id, or with too little balance;
+ *             on mainnet also unless the rules are live and list the distributor.
  *   reconcile Check every submitted tx's receipt, record schedule ids, resubmit stored bytes that were dropped.
  *   status    Round summary.
  *
@@ -26,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  evaluateEligibility, allocate, capGroups, splitVesting, boingToBase, formatBoing,
+  evaluateEligibility, allocateRound, capGroups, splitVesting, boingToBase, formatBoing,
 } from '../website/functions/api/portal/_lib/rewards.js';
 import { REWARDS_RULES } from '../website/functions/api/portal/_lib/rewardsRules.js';
 import { merkleRoot, snapshotLeaf } from '../website/functions/api/portal/_lib/passportScore.js';
@@ -79,8 +80,10 @@ function cmdPrepare(db, a) {
   const ruleRound = (REWARDS_RULES.rounds || []).find((r) => r.id === roundId);
   const budgetBoing = a.budget || ruleRound?.budget_boing;
   if (!budgetBoing) die('no budget: pass --budget or add the round to rewards-rules-v1.json');
-  const snap = a.week
-    ? db.prepare('SELECT * FROM passport_snapshots WHERE week = ?').get(a.week)
+  // Default to the snapshot week the published rules name for this round, else the latest snapshot.
+  const week = a.week || ruleRound?.snapshot_week;
+  const snap = week
+    ? db.prepare('SELECT * FROM passport_snapshots WHERE week = ?').get(week)
     : db.prepare('SELECT * FROM passport_snapshots ORDER BY week DESC LIMIT 1').get();
   if (!snap) die('snapshot not found');
   const body = JSON.parse(snap.json);
@@ -89,16 +92,21 @@ function cmdPrepare(db, a) {
   const signals = new Map(db.prepare('SELECT * FROM passport_signals').all().map((r) => [lc(r.account_id_hex), r]));
   const funding = new Map(db.prepare('SELECT * FROM passport_funding').all().map((r) => [lc(r.account_id_hex), { ...r, first_funder_is_faucet: !!r.first_funder_is_faucet }]));
   const registered = new Set(db.prepare('SELECT account_id_hex FROM portal_registrations').all().map((r) => lc(r.account_id_hex)));
-  const discordOf = new Map(db.prepare('SELECT account_id_hex, discord_id FROM discord_links ORDER BY linked_at').all().map((r) => [lc(r.account_id_hex), r.discord_id]));
+  const links = db.prepare('SELECT account_id_hex, discord_id, guild_joined_at FROM discord_links ORDER BY linked_at').all();
+  const discordOf = new Map(links.map((r) => [lc(r.account_id_hex), r.discord_id]));
+  const guildJoinedOf = new Map(links.filter((r) => r.guild_joined_at).map((r) => [lc(r.account_id_hex), r.guild_joined_at]));
 
   // Account age is measured at the published activity cutoff, else when the snapshot was taken.
   const asOf = REWARDS_RULES.activity_cutoff || snap.created_at;
-  const evals = evaluateEligibility({ entries, signals, funding, registered, discordOf, asOf });
+  const evals = evaluateEligibility({ entries, signals, funding, registered, discordOf, guildJoinedOf, asOf });
   // Held accounts get a provisional amount so a release after review needs no recompute; their share returns to
   // community_quests if they stay held.
   const payable = evals.filter((e) => e.status !== 'ineligible');
   const budgetBase = boingToBase(budgetBoing);
-  const allocated = allocate(payable, budgetBase, boingToBase(REWARDS_RULES.allocation.per_account_cap_boing));
+  // Bronze-only accounts share at most max_bronze_only_share_bps of the budget.
+  const bronzeBps = REWARDS_RULES.allocation.max_bronze_only_share_bps;
+  const bronzeLimit = bronzeBps == null ? null : (budgetBase * BigInt(bronzeBps)) / 10000n;
+  const allocated = allocateRound(payable, budgetBase, boingToBase(REWARDS_RULES.allocation.per_account_cap_boing), bronzeLimit);
   // A linked group gets at most max_group_share_bps of the budget even if review releases it.
   const groupBps = BigInt(REWARDS_RULES.allocation.max_group_share_bps ?? 10000);
   const amounts = capGroups(allocated, payable, (budgetBase * groupBps) / 10000n);
@@ -234,6 +242,14 @@ async function cmdPay(db, a) {
   const secret = process.env.BOING_DISTRIBUTOR_SECRET_HEX ? hexToBytes(process.env.BOING_DISTRIBUTOR_SECRET_HEX) : null;
   if (execute && !secret) die('BOING_DISTRIBUTOR_SECRET_HEX is not set');
   const distributor = secret ? await sdk.senderHexFromSecretKey(secret) : a.distributor;
+  // On mainnet, real BOING moves only under live rules and from a distributor recorded in them
+  // (scripts/quest-rewards-rules.mjs add-distributor). A test chain (--chain-id) skips both checks.
+  if (execute && want === REWARDS_RULES.payout_chain_id) {
+    if (!REWARDS_RULES.live) die(`rules ${REWARDS_RULES.rules_version} are not live: publish them before paying on mainnet`);
+    if (!(REWARDS_RULES.distribution?.distributor_accounts_hex || []).includes(lc(distributor))) {
+      die(`distributor ${distributor} is not in distribution.distributor_accounts_hex: add it with scripts/quest-rewards-rules.mjs add-distributor`);
+    }
+  }
 
   const stuck = db.prepare("SELECT COUNT(*) AS n FROM payout_items WHERE round_id = ? AND (immediate_status = 'submitted' OR vesting_status = 'submitted')").get(a.round).n;
   if (stuck) die(`${stuck} items have submitted txs without a receipt: run reconcile first`);
