@@ -2936,7 +2936,8 @@ impl BoingNode {
         }
         let Some(fixed) = boing_execution::max_vm_gas_with(&signed.tx.payload, 0) else {
             return Err(MempoolError::GasLimitInvalid(
-                "gas_limit is only allowed on contract calls, deploys and batches".into(),
+                "gas_limit is only allowed on contract calls, deploys, batches and QA pool votes"
+                    .into(),
             ));
         };
         // A limit under the fixed cost can only fail out of gas, and used to let large deploys
