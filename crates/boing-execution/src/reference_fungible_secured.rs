@@ -188,13 +188,13 @@ fn emit_skip_unless_flag(code: &mut Vec<u8>, mask: u32) -> usize {
 /// balance doubles. Use the `_v2` builders for new deployments.
 #[must_use]
 pub fn reference_fungible_secured_runtime_bytecode() -> Vec<u8> {
-    secured_runtime(false, false)
+    secured_runtime(false, false, false)
 }
 
 /// v2 runtime: identical to v1 except `transfer(to == caller)` is a no-op.
 #[must_use]
 pub fn reference_fungible_secured_runtime_bytecode_v2() -> Vec<u8> {
-    secured_runtime(true, false)
+    secured_runtime(true, false, false)
 }
 
 /// v3 runtime: v2 with **hashed, domain-separated per-account keys** (GHSA-2774-c9f3-w5xh). In v1/v2
@@ -202,9 +202,14 @@ pub fn reference_fungible_secured_runtime_bytecode_v2() -> Vec<u8> {
 /// overwrite the admin and set the pause flag. v3 keys balances, denylist entries and cooldowns as
 /// `BLAKE3(pad32(tag) ‖ account)` ([`ref_sec_v3_balance_key`] and friends); configuration slots are
 /// v2's. Needs the Blake3 opcode (testnet height 260,000).
+///
+/// v3 also enforces the transfer-unlock height as documented: with [`FLAG_TRANSFER_UNLOCK`] set,
+/// `transfer` is refused while `block_height < unlock_height` and allowed from that height on.
+/// (v1/v2 are pinned unchanged and apply the comparison the other way round: transfers pass only
+/// *before* the configured height; do not use their transfer-unlock flag.)
 #[must_use]
 pub fn reference_fungible_secured_runtime_bytecode_v3() -> Vec<u8> {
-    secured_runtime(true, true)
+    secured_runtime(true, true, true)
 }
 
 /// v3 deploy payload (`0xFD` || init returning the v3 runtime). Same init as v1/v2.
@@ -281,7 +286,9 @@ pub fn reference_fungible_secured_pinned_default_deploy_bytecode_v2() -> Vec<u8>
     )
 }
 
-fn secured_runtime(self_transfer_guard: bool, hashed: bool) -> Vec<u8> {
+/// `unlock_from_height`: transfer-unlock means "transfers allowed from the configured height"
+/// (v3). `false` keeps the pinned v1/v2 bytecode byte-for-byte.
+fn secured_runtime(self_transfer_guard: bool, hashed: bool, unlock_from_height: bool) -> Vec<u8> {
     let mut c = Vec::new();
 
     push32(&mut c, &word_u64(0));
@@ -487,6 +494,10 @@ fn secured_runtime(self_transfer_guard: bool, hashed: bool) -> Vec<u8> {
     push32(&mut c, &ref_sec_xfer_unlock_key());
     c.push(Opcode::SLoad as u8);
     c.push(Opcode::Lt as u8);
+    if unlock_from_height {
+        // Continue only when !(block_height < unlock_height), i.e. the unlock height is reached.
+        c.push(Opcode::IsZero as u8);
+    }
     let uok = c.len();
     push32(&mut c, &[0u8; 32]);
     c.push(Opcode::JumpI as u8);
@@ -1431,6 +1442,42 @@ mod tests {
         assert_eq!(t.word(&ref_sec_paused_key()), [0u8; 32]);
         assert!(t.call(HOLDER3, encode_transfer_calldata(&OTHER3, 1), h));
         assert_eq!(t.bal(&OTHER3), 1, "transfers still work");
+    }
+
+    /// v3 transfer-unlock: transfers are refused below the configured height and allowed from it
+    /// on, also after the admin role is renounced.
+    #[test]
+    fn secured_v3_transfer_unlock_allows_transfers_from_the_height() {
+        let cfg = ReferenceFungibleSecuredConfig {
+            flags: FLAG_TRANSFER_UNLOCK,
+            transfer_unlock_height: 100,
+            ..Default::default()
+        };
+        let mut t = S3::new(&cfg);
+        assert!(t.call(ADMIN3, encode_mint_first_calldata(&ADMIN3, 1_000), 20));
+        t.call(ADMIN3, encode_transfer_calldata(&HOLDER3, 10), 99);
+        assert_eq!(t.bal(&HOLDER3), 0, "locked below the unlock height");
+        let mut renounce = selector_word(SELECTOR_RENOUNCE_ADMIN).to_vec();
+        renounce.extend_from_slice(&[0u8; 64]);
+        assert!(t.call(ADMIN3, renounce, 99));
+        assert_eq!(t.word(&ref_sec_admin_key()), [0u8; 32], "admin renounced");
+        assert!(t.call(ADMIN3, encode_transfer_calldata(&HOLDER3, 10), 100));
+        assert_eq!(t.bal(&HOLDER3), 10, "unlocked at the height");
+        assert!(t.call(HOLDER3, encode_transfer_calldata(&OTHER3, 4), 150));
+        assert_eq!((t.bal(&HOLDER3), t.bal(&OTHER3)), (6, 4));
+    }
+
+    /// v1/v2 bytecode stays pinned: only v3 changed its transfer-unlock comparison.
+    #[test]
+    fn secured_v1_v2_unlock_bytecode_unchanged() {
+        assert_eq!(
+            reference_fungible_secured_runtime_bytecode_v2(),
+            secured_runtime(true, false, false)
+        );
+        assert_eq!(
+            reference_fungible_secured_runtime_bytecode_v3().len(),
+            secured_runtime(true, true, false).len() + 1
+        );
     }
 
     #[test]
