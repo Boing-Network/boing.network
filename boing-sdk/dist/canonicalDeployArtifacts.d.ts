@@ -114,6 +114,11 @@ export type BuildReferenceFungibleSecuredDeployMetaTxInput = {
         chainHeight: bigint;
     };
     /**
+     * Secured runtime to deploy with `nativeTokenSecurity` (default `'v2'`). `timelock` needs `'v3'`,
+     * which needs Blake3 active on the chain (`hashedTemplatesDeployable`).
+     */
+    securedTemplateVersion?: 'v2' | 'v3';
+    /**
      * Initial `mint_first` supply (base units) for deriving **`maxWalletPercentage`** → `max_wallet` cap.
      */
     mintFirstTotalSupplyWei?: bigint;

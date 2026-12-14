@@ -5,6 +5,7 @@
  * Runtime bytes are pinned from `defaultReferenceFungibleSecuredRuntimeBytecodeHex.ts`
  * (regenerated with `embed-reference-fungible-secured-template-hex.mjs`).
  */
+import { DEFAULT_REFERENCE_FUNGIBLE_SECURED_V3_RUNTIME_BYTECODE_HEX } from './defaultHashedTemplatesBytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_SECURED_RUNTIME_BYTECODE_HEX } from './defaultReferenceFungibleSecuredRuntimeBytecodeHex.js';
 import { bytesToHex, hexToBytes } from './hex.js';
 import { normalizeNativeTokenSecurity, } from './nativeTokenSecurity.js';
@@ -151,10 +152,29 @@ export function referenceFungibleSecuredInitBytecode(config, runtime) {
     ];
     return concatBytes(...parts);
 }
-/** Full deploy: `0xFD || init` (init `RETURN`s runtime). */
+function sameBytes(a, b) {
+    if (a.length !== b.length)
+        return false;
+    for (let i = 0; i < a.length; i++)
+        if (a[i] !== b[i])
+            return false;
+    return true;
+}
+/**
+ * Full deploy: `0xFD || init` (init `RETURN`s runtime).
+ *
+ * Throws when `config` sets {@link FLAG_TRANSFER_UNLOCK} with any runtime other than secured v3:
+ * v1/v2 apply the unlock check the wrong way round (transfers pass only *before* the height and
+ * are refused from it on), so they must not be deployed with a transfer unlock.
+ */
 export function referenceFungibleSecuredDeployBytecode(config, runtime) {
     const rt = runtime ??
         hexToBytes(DEFAULT_REFERENCE_FUNGIBLE_SECURED_RUNTIME_BYTECODE_HEX);
+    if ((config.flags & FLAG_TRANSFER_UNLOCK) !== 0 &&
+        !sameBytes(rt, hexToBytes(DEFAULT_REFERENCE_FUNGIBLE_SECURED_V3_RUNTIME_BYTECODE_HEX))) {
+        throw new Error('secured token: a transfer unlock (timelock) needs the secured v3 runtime; v1/v2 refuse transfers from the unlock height on. ' +
+            'Use securedTemplateVersion: "v3" once the chain has activated Blake3 (see hashedTemplatesDeployable).');
+    }
     const init = referenceFungibleSecuredInitBytecode(config, rt);
     return concatBytes(u8(CONTRACT_DEPLOY_INIT_CODE_MARKER), init);
 }
@@ -270,5 +290,8 @@ export function referenceFungibleSecuredConfigFromNativeTokenSecurity(input, ctx
 }
 export function buildReferenceFungibleSecuredDeployBytecodeHexFromNativeTokenSecurity(input, ctx = {}) {
     const cfg = referenceFungibleSecuredConfigFromNativeTokenSecurity(input, ctx);
-    return referenceFungibleSecuredDeployBytecodeHex(cfg);
+    const runtime = ctx.securedTemplateVersion === 'v3'
+        ? hexToBytes(DEFAULT_REFERENCE_FUNGIBLE_SECURED_V3_RUNTIME_BYTECODE_HEX)
+        : undefined;
+    return referenceFungibleSecuredDeployBytecodeHex(cfg, runtime);
 }

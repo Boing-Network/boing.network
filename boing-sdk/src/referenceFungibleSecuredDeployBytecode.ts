@@ -6,6 +6,7 @@
  * (regenerated with `embed-reference-fungible-secured-template-hex.mjs`).
  */
 
+import { DEFAULT_REFERENCE_FUNGIBLE_SECURED_V3_RUNTIME_BYTECODE_HEX } from './defaultHashedTemplatesBytecodeHex.js';
 import { DEFAULT_REFERENCE_FUNGIBLE_SECURED_RUNTIME_BYTECODE_HEX } from './defaultReferenceFungibleSecuredRuntimeBytecodeHex.js';
 import { bytesToHex, hexToBytes } from './hex.js';
 import {
@@ -186,7 +187,19 @@ export function referenceFungibleSecuredInitBytecode(
   return concatBytes(...parts);
 }
 
-/** Full deploy: `0xFD || init` (init `RETURN`s runtime). */
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Full deploy: `0xFD || init` (init `RETURN`s runtime).
+ *
+ * Throws when `config` sets {@link FLAG_TRANSFER_UNLOCK} with any runtime other than secured v3:
+ * v1/v2 apply the unlock check the wrong way round (transfers pass only *before* the height and
+ * are refused from it on), so they must not be deployed with a transfer unlock.
+ */
 export function referenceFungibleSecuredDeployBytecode(
   config: ReferenceFungibleSecuredConfigBytes,
   runtime?: Uint8Array,
@@ -194,6 +207,15 @@ export function referenceFungibleSecuredDeployBytecode(
   const rt =
     runtime ??
     hexToBytes(DEFAULT_REFERENCE_FUNGIBLE_SECURED_RUNTIME_BYTECODE_HEX);
+  if (
+    (config.flags & FLAG_TRANSFER_UNLOCK) !== 0 &&
+    !sameBytes(rt, hexToBytes(DEFAULT_REFERENCE_FUNGIBLE_SECURED_V3_RUNTIME_BYTECODE_HEX))
+  ) {
+    throw new Error(
+      'secured token: a transfer unlock (timelock) needs the secured v3 runtime; v1/v2 refuse transfers from the unlock height on. ' +
+        'Use securedTemplateVersion: "v3" once the chain has activated Blake3 (see hashedTemplatesDeployable).',
+    );
+  }
   const init = referenceFungibleSecuredInitBytecode(config, rt);
   return concatBytes(u8(CONTRACT_DEPLOY_INIT_CODE_MARKER), init);
 }
@@ -216,6 +238,12 @@ export type SecuredWizardBuildContext = {
    * / anti-whale percentage to derive `max_wallet`.
    */
   mintFirstTotalSupplyWei?: bigint;
+  /**
+   * Runtime to deploy. Default `'v2'`. `'v3'` (hashed storage keys, correct transfer unlock) needs
+   * the Blake3 opcode active on the chain: check `hashedTemplatesDeployable`. `timelock` is refused
+   * on v2.
+   */
+  securedTemplateVersion?: 'v2' | 'v3';
 };
 
 function parseDecimalU128(label: string, s: string): bigint {
@@ -344,5 +372,9 @@ export function buildReferenceFungibleSecuredDeployBytecodeHexFromNativeTokenSec
   ctx: SecuredWizardBuildContext = {},
 ): `0x${string}` {
   const cfg = referenceFungibleSecuredConfigFromNativeTokenSecurity(input, ctx);
-  return referenceFungibleSecuredDeployBytecodeHex(cfg);
+  const runtime =
+    ctx.securedTemplateVersion === 'v3'
+      ? hexToBytes(DEFAULT_REFERENCE_FUNGIBLE_SECURED_V3_RUNTIME_BYTECODE_HEX)
+      : undefined;
+  return referenceFungibleSecuredDeployBytecodeHex(cfg, runtime);
 }
