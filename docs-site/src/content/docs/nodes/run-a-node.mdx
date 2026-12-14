@@ -8,8 +8,8 @@ import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 A full node downloads every block from the network, checks it, and keeps its own copy of the chain. You can
 use it as a private RPC endpoint, and it is the first step to [becoming a validator](/nodes/validator/).
 
-<Aside type="caution" title="Required upgrade: testnet-v0.1.36 before block 260,000">
-At block 260,000 the December 2026 upgrade activates (up-front VM gas, the Blake3 opcode, `blobs_root` headers). Stop the node, replace the binaries and start it again with the same command and data folder before the chain reaches 260,000. A node older than `testnet-v0.1.34` already stopped at 224,999 (anchor rotation) and is fixed by the same upgrade. The same release activates native multisig and the Base bridge at block 300,000. Skip `testnet-v0.1.35`: it is superseded.
+<Aside type="caution" title="Required upgrade: testnet-v0.1.37 before block 260,000">
+At block 260,000 the December 2026 upgrade activates (up-front VM gas, the Blake3 opcode, `blobs_root` headers). `testnet-v0.1.37` changes how QA pool votes are charged from that block, so `testnet-v0.1.36` and older stop following the chain there. The same release switches the testnet to consensus v2 at block 280,000 and activates native multisig and the Base bridge at block 300,000. Stop the node, replace the binaries and start it again with the same command and data folder before the chain reaches 260,000. Remove `BOING_CONSENSUS_V2_FROM=off` if you set it: `testnet-v0.1.37` refuses to start with it. A node older than `testnet-v0.1.34` already stopped at 224,999 (anchor rotation) and is fixed by the same upgrade.
 </Aside>
 
 ## What you need
@@ -47,13 +47,13 @@ other people.
    </TabItem>
    <TabItem label="Release zip">
 
-   Use **`testnet-v0.1.36`** (current; required before block 260,000) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
+   Use **`testnet-v0.1.37`** (current; required before block 260,000) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
    Older releases fork from the chain at one of the activation heights (see [Troubleshooting](/nodes/troubleshooting/)).
 
    ```bash
-   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.36/release-linux-x86_64.zip
+   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.37/release-linux-x86_64.zip
    sha256sum release-linux-x86_64.zip
-   # testnet-v0.1.36 linux: 4772205baff7fe2e5e86ae09cddce63637392c6c454e6b65b9da5979071c393b
+   # testnet-v0.1.37 linux: 2aaa40d59ffb92ff11e50226bb322df10bd83429efbbdef2559b6f91cd0a0b9f
    unzip release-linux-x86_64.zip
    mv boing-node-linux-x86_64 boing-node
    mv boing-linux-x86_64 boing
