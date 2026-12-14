@@ -11,6 +11,10 @@ use boing_primitives::{
     Block, Hash, VrfOutput,
 };
 
+/// Rounds ahead of the local round for which gossiped VRF proofs are kept (see
+/// [`ConsensusEngine::vrf_round_in_window`]).
+pub const VRF_PROOF_LOOKAHEAD: u64 = 16;
+
 /// How the round leader is chosen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LeaderElection {
@@ -286,9 +290,20 @@ impl ConsensusEngine {
         self.vrf_proofs.clear();
     }
 
+    /// Whether a VRF proof for `round` is worth keeping: the previous round, the current one, or
+    /// at most [`VRF_PROOF_LOOKAHEAD`] rounds ahead (peers that committed a little earlier already
+    /// publish for their next round). Anything else is dropped before any signature check.
+    pub fn vrf_round_in_window(&self, round: u64) -> bool {
+        round >= self.round.saturating_sub(1)
+            && round <= self.round.saturating_add(VRF_PROOF_LOOKAHEAD)
+    }
+
     /// Insert a verified ECVRF proof for VRF leader election. Returns `true` if stored.
     pub fn insert_vrf_proof(&mut self, validator: AccountId, round: u64, vrf: VrfOutput) -> bool {
         if self.leader_election != LeaderElection::Vrf {
+            return false;
+        }
+        if !self.vrf_round_in_window(round) {
             return false;
         }
         if !self.validators.contains(&validator) {
@@ -1000,6 +1015,40 @@ mod tests {
         std::env::set_var("BOING_ALLOW_STUB_VRF", "1");
         assert!(boing_primitives::verify_vrf_output(1, &vrf1, None));
         std::env::remove_var("BOING_ALLOW_STUB_VRF");
+    }
+
+    /// Proofs for rounds far from the local round are dropped before verification and never
+    /// stored, so a validator cannot grow the proof map without bound.
+    #[test]
+    fn vrf_proofs_outside_the_round_window_are_not_kept() {
+        use ed25519_dalek::SigningKey;
+
+        let keys: Vec<SigningKey> = (1u8..=3)
+            .map(|i| SigningKey::from_bytes(&[i; 32]))
+            .collect();
+        let validators: Vec<AccountId> = keys
+            .iter()
+            .map(|k| AccountId(k.verifying_key().to_bytes()))
+            .collect();
+        let mut engine = ConsensusEngine::new(validators);
+        engine.set_leader_election(LeaderElection::Vrf);
+        engine.sync_round(100);
+        for r in [0u64, 98, 100 + VRF_PROOF_LOOKAHEAD + 1, 10_000, u64::MAX] {
+            let g = boing_primitives::VrfProofGossip::prove(r, &keys[0]).unwrap();
+            assert!(
+                !engine.insert_vrf_proof(g.validator, g.round, g.vrf),
+                "round {r}"
+            );
+        }
+        assert!(engine.vrf_proofs.is_empty());
+        for r in [99u64, 100, 101, 100 + VRF_PROOF_LOOKAHEAD] {
+            let g = boing_primitives::VrfProofGossip::prove(r, &keys[0]).unwrap();
+            assert!(
+                engine.insert_vrf_proof(g.validator, g.round, g.vrf),
+                "round {r}"
+            );
+        }
+        assert_eq!(engine.vrf_proofs.len(), 4);
     }
 
     #[test]
