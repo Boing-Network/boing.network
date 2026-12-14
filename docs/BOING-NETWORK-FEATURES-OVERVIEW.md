@@ -157,7 +157,7 @@ The 500M BOING staking reserve sits in a keyless pool account. Each month the ch
 
 ### 3.12 Boing ↔ Base bridge — Off
 
-Inventory-free bridge: lock BOING on Boing (0.5% fee to the treasury), validators attest with ⌈2/3⌉ of bonded stake, and bBOING is minted on Base; burns on Base unlock escrowed BOING. Base Sepolia contracts and protocol transactions (41, 42) are shipped; not active on any network.
+Inventory-free bridge: lock BOING on Boing (0.5% fee to the treasury, plus the Base vault's own 0.5% when it mints, so about 1% each way to Base and 0.5% back), validators attest with ⌈2/3⌉ of bonded stake, and bBOING is minted on Base; burns on Base unlock escrowed BOING. Base Sepolia contracts and protocol transactions (41, 42) are shipped; not active on any network.
 
 ---
 

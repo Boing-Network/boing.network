@@ -33,9 +33,9 @@ The testnet has one hosted anchor validator (on our own server since 2026-12-05;
 2. **Pin it.** Set `BOING_TESTNET_CONSENSUS_V2_FROM = Some(H)` in `network_preset.rs`, update the `consensus_v2_defaults` test expectation, and ship a testnet release (see [TESTNET.md](TESTNET.md) section 9).
 3. **Deploy the validator first** (the hosted validator on our server), then the bootnode (`bootnode.boing.network`) and any public RPC nodes. Check `boing_getNetworkInfo.consensus.consensus_v2_activation_height == H` on each.
 4. **Watch the crossing.** At `H`, the validator log shows v2 proposals and commits, `chain/commit_certs/H.bin` appears, and the height keeps growing with faucet traffic. A follower started from an empty data dir must sync past `H` (this also exercises issue #190's bootnode fix).
-5. **Rollback** (only before `H`): ship a release with `None` again, or set `BOING_CONSENSUS_V2_FROM=off` on every node. After `H`, rolling back would fork nodes that have v2 on, so fix forward.
+5. **Rollback** (only before `H`): ship a release with `None` again (an env override no longer works once a height is pinned). After `H`, rolling back would fork nodes that have v2 on, so fix forward.
 
-An operator can override the pinned height per node with `BOING_CONSENSUS_V2_FROM` (a height, or `off`). Do not do this on a validator unless every validator uses the same value.
+On the public testnet a node refuses to start when `BOING_CONSENSUS_V2_FROM` differs from the height pinned in its release. While v2 is unscheduled, `off` matches the pin and is accepted. **Before a release schedules v2 again, remove `BOING_CONSENSUS_V2_FROM=off` from the hosted validator, its follower and the bootnode**, or they will refuse to start on the new release. Devnets (other chain ids) can still override the height per node.
 
 ## Not needed for the switch
 

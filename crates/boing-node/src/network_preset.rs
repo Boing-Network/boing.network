@@ -281,18 +281,46 @@ pub fn block_sigs_from(history: Option<&ExecutionHistory>) -> u64 {
 pub const BOING_TESTNET_CONSENSUS_V2_FROM: Option<u64> = None;
 
 pub fn consensus_v2_from(history: Option<&ExecutionHistory>) -> Result<Option<u64>, String> {
-    let from = match std::env::var("BOING_CONSENSUS_V2_FROM") {
-        Ok(raw) => {
+    resolve_consensus_v2_from(
+        history,
+        std::env::var("BOING_CONSENSUS_V2_FROM").ok().as_deref(),
+    )
+}
+
+/// [`consensus_v2_from`] with the env value passed in (testable without touching the process env).
+///
+/// On the public testnet the env value may not differ from the release pin
+/// ([`BOING_TESTNET_CONSENSUS_V2_FROM`]): a node with a different height (or `off` once a height is
+/// pinned) silently keeps legacy consensus, or switches early, and forks. `off` stays accepted while
+/// the pin is `None`, because that is the same thing (audit 2026-12-13, L1).
+pub fn resolve_consensus_v2_from(
+    history: Option<&ExecutionHistory>,
+    env: Option<&str>,
+) -> Result<Option<u64>, String> {
+    let from = match env {
+        Some(raw) => {
             let v = raw.trim();
-            if v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("none") {
+            let parsed = if v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("none") {
                 None
             } else {
                 Some(v.parse::<u64>().map_err(|e| {
                     format!("BOING_CONSENSUS_V2_FROM must be a block height or `off`: {e}")
                 })?)
+            };
+            if matches!(history, Some(h) if h.chain_id == BOING_TESTNET_CHAIN_ID)
+                && parsed != BOING_TESTNET_CONSENSUS_V2_FROM
+            {
+                let pin = BOING_TESTNET_CONSENSUS_V2_FROM
+                    .map(|h| h.to_string())
+                    .unwrap_or_else(|| "off (not scheduled)".into());
+                return Err(format!(
+                    "BOING_CONSENSUS_V2_FROM is `{v}`, but chain {BOING_TESTNET_CHAIN_ID} pins consensus v2 \
+                     at {pin} in this release: a different value forks this node. Unset it."
+                ));
             }
+            parsed
         }
-        Err(_) => match history {
+        None => match history {
             // Mainnet runs v2 from genesis; other networks with history (the public testnet)
             // switch at a height scheduled in a release.
             Some(h) if h.chain_id == BOING_MAINNET_CHAIN_ID => Some(0),
@@ -826,6 +854,47 @@ mod sign_for_chain_tests {
             Ok(Some(0)),
             "mainnet: from genesis"
         );
+    }
+
+    #[test]
+    fn testnet_refuses_consensus_v2_env_that_differs_from_the_pin() {
+        let testnet = boing_testnet_history();
+        let pin = BOING_TESTNET_CONSENSUS_V2_FROM;
+        // Unset: the pin.
+        assert_eq!(resolve_consensus_v2_from(Some(&testnet), None), Ok(pin));
+        // A height other than the pin forks the node.
+        let other = pin.map(|h| h + 1).unwrap_or(260_000).to_string();
+        assert!(resolve_consensus_v2_from(Some(&testnet), Some(&other)).is_err());
+        match pin {
+            // Unscheduled: `off` is the same as the pin and stays accepted.
+            None => {
+                assert_eq!(
+                    resolve_consensus_v2_from(Some(&testnet), Some("off")),
+                    Ok(None)
+                );
+                assert_eq!(
+                    resolve_consensus_v2_from(Some(&testnet), Some(" NONE ")),
+                    Ok(None)
+                );
+            }
+            // Scheduled: `off` would keep legacy consensus and fork; the same height is fine.
+            Some(h) => {
+                assert!(resolve_consensus_v2_from(Some(&testnet), Some("off")).is_err());
+                assert_eq!(
+                    resolve_consensus_v2_from(Some(&testnet), Some(&h.to_string())),
+                    Ok(Some(h))
+                );
+            }
+        }
+        // Devnets and new chains keep the per-node override.
+        let mut devnet = boing_testnet_history();
+        devnet.chain_id = 777;
+        assert_eq!(
+            resolve_consensus_v2_from(Some(&devnet), Some("123")),
+            Ok(Some(123))
+        );
+        assert_eq!(resolve_consensus_v2_from(None, Some("off")), Ok(None));
+        assert!(resolve_consensus_v2_from(Some(&testnet), Some("soon")).is_err());
     }
 
     /// Node-signed txs (faucet) must pass the node's own admission policy after the v2 activation.
