@@ -46,6 +46,20 @@ Since rules 1.2.0-draft, aimed at a patient bot that spreads activity over 3 day
 - **Group cap:** a linked group (any funding cluster or cohort) receives at most 0.5% of a round's budget in total
   (`allocation.max_group_share_bps`), even if review releases it. The difference stays in `community_quests`.
 
+Since rules 1.3.0-draft, aimed at bought aged Discord accounts and scripted volume:
+
+- **Server membership age:** the linked Discord account must have joined the Boing Discord server at least 30 days
+  before the cutoff (`eligibility.min_guild_member_days`). The credibility indexer's Discord sync records the join date
+  (`discord_links.guild_joined_at`, migration `2026-12-14-discord-guild-joined-at.sql`). Accounts whose join date is
+  not known (not in the server, or not synced yet) are held. A bot buying aged Discord accounts still has to join the
+  server early, and a wave of joins is visible to moderators.
+- **Bronze-only ceiling:** accounts that are Bronze in every track share at most 25% of a round
+  (`allocation.max_bronze_only_share_bps`). If the plain split gives them more, they share 25% and everyone else shares
+  the rest, each still under the per-account cap. Bronze is the tier scripts reach most easily.
+
+As of the Dec 5 copy of the Passport database, 6,651 accounts were registered (about 600 a day, around the clock, for two
+weeks) and only one had a verified Discord link, so almost none of that volume can be paid.
+
 What still gets through: a bot operator with many aged Discord accounts, funding each address from the faucet at
 different times and acting on different days. The per-account cap (20,000 BOING), manual review of Gold and the 100
 largest payouts, and the appeal window are the remaining checks; reviewing the `review` CSV for look-alike accounts
@@ -104,7 +118,8 @@ announce on boing.network and Discord. After that, `prepare` uses round 1's snap
 
 ### Decisions before publishing
 
-The draft already carries these values; each is a field in the rules file.
+The draft carries these values, and Nico accepted them on 2026-12-14; only the cutoff date is still open. Each is a
+field in the rules file.
 
 | Decision | Draft value | Field |
 |---|---|---|
@@ -114,7 +129,12 @@ The draft already carries these values; each is a field in the rules file.
 | Vesting | 25% at payout, 75% over 6 monthly steps | `vesting` |
 | Activity cutoff | Set on publish day | `activity_cutoff` (via `publish --cutoff`) |
 | Linked-group cap | 0.5% of a round | `allocation.max_group_share_bps` |
+| Bronze-only ceiling | 25% of a round | `allocation.max_bronze_only_share_bps` |
+| Discord server membership | Joined at least 30 days before the cutoff | `eligibility.min_guild_member_days` |
 | Later rounds | Quarterly in year one, each announced with its own budget | `rounds_note` |
+
+Run the migration on the site database and deploy the credibility indexer at least a few days before publishing, so join
+dates are filled in. Tell people in the announcement to link Discord on their Passport and join the server.
 
 Mainnet beta has no date, so round 1 is paid after genesis whenever that is. Publishing early tells participants what
 counts; activity after round 1's cutoff can still count toward later rounds.

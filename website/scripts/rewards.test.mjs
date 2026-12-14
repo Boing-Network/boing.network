@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeFunding, findClusters, findCohorts, evaluateEligibility, allocate, capGroups, splitVesting, accountWeight, boingToBase, formatBoing,
-  discordCreatedMs,
+  discordCreatedMs, allocateRound, isBronzeOnly,
 } from '../functions/api/portal/_lib/rewards.js';
 import { REWARDS_RULES } from '../functions/api/portal/_lib/rewardsRules.js';
 import { PASSPORT_RULES } from '../functions/api/portal/_lib/quests.js';
@@ -16,6 +16,8 @@ let h = 0;
 /** Discord snowflake for an account created at `iso`. */
 const snowflake = (iso, n = 0) => (((BigInt(Date.parse(iso)) - 1420070400000n) << 22n) + BigInt(n)).toString();
 const linked = (accts) => new Map(accts.map((a, i) => [a, snowflake('2020-01-01T00:00:00Z', i)]));
+/** Every account's Discord user joined the Boing server long ago. */
+const joined = (accts) => new Map(accts.map((a) => [a, '2026-01-01T00:00:00Z']));
 const tx = (o) => ({ success: true, block_height: ++h, tx_index: 0, ...o });
 
 test('rules draft is not live and the vesting split adds up', () => {
@@ -137,7 +139,7 @@ test('rules 1.1: relay hops are ineligible, seed chains cluster, new accounts wa
     [C, { account_id_hex: C, first_funder: FAUCET, first_funder_is_faucet: true, pass_through_bps: 9960, first_funded_at: '2026-11-01T00:00:00Z' }],
     [D, { account_id_hex: D, first_funder: FAUCET, first_funder_is_faucet: true, pass_through_bps: 0, first_funded_at: '2026-12-09T00:00:00Z' }],
   ]);
-  const res = evaluateEligibility({ entries, signals, funding, registered: new Set([A, C, D]), discordOf: linked([A, C, D]), asOf: '2026-12-10T00:00:00Z' });
+  const res = evaluateEligibility({ entries, signals, funding, registered: new Set([A, C, D]), discordOf: linked([A, C, D]), guildJoinedOf: joined([A, C, D]), asOf: '2026-12-10T00:00:00Z' });
   const by = Object.fromEntries(res.map((r) => [r.account_id_hex, r]));
   assert.deepEqual(by[A].reasons, ['relay_account']);
   assert.equal(by[A].status, 'ineligible');
@@ -160,7 +162,7 @@ test('rules 1.2: verified, aged Discord required; cohorts held; group cap', () =
   }]));
   const discordOf = linked(wave);
   discordOf.set(p1, snowflake('2026-11-25T00:00:00Z')); // Discord made two weeks ago
-  const res = evaluateEligibility({ entries, signals, funding, registered: new Set(accts), discordOf, asOf: '2026-12-10T00:00:00Z' });
+  const res = evaluateEligibility({ entries, signals, funding, registered: new Set(accts), discordOf, guildJoinedOf: joined(accts), asOf: '2026-12-10T00:00:00Z' });
   const by = Object.fromEntries(res.map((r) => [r.account_id_hex, r]));
   assert.deepEqual(by[p1].reasons, ['discord_too_new']);
   assert.deepEqual(by[p2].reasons, ['no_discord']);
@@ -188,4 +190,40 @@ test('an account whose funding history was not fully indexed is held, not paid',
   const [r] = evaluateEligibility({ entries, signals, funding, registered: new Set([X]), discordOf: linked([X]), asOf: '2026-12-20T00:00:00Z' });
   assert.equal(r.status, 'held');
   assert.ok(r.reasons.includes('funding_unknown'), JSON.stringify(r));
+});
+
+test('rules 1.3: Discord must have joined the Boing server 30 days before the cutoff', () => {
+  const [E, F, G] = [acc('e'), acc('f'), acc('1')];
+  const accts = [E, F, G];
+  const entries = accts.map((a) => ({ account_id_hex: a, track: 'user', tier: 'bronze', score: 3 }));
+  const signals = new Map(accts.map((a) => [a, { tx_sent: 5, active_days: 4 }]));
+  const funding = new Map(accts.map((a) => [a, { account_id_hex: a, first_funder: FAUCET, first_funder_is_faucet: true, first_funded_at: '2026-10-01T00:00:00Z' }]));
+  const guildJoinedOf = new Map([[E, '2026-10-01T00:00:00Z'], [F, '2026-11-20T00:00:00Z']]); // G: unknown
+  const res = evaluateEligibility({ entries, signals, funding, registered: new Set(accts), discordOf: linked(accts), guildJoinedOf, asOf: '2026-12-10T00:00:00Z' });
+  const by = Object.fromEntries(res.map((r) => [r.account_id_hex, r]));
+  assert.equal(by[E].status, 'eligible');
+  assert.deepEqual(by[F].reasons, ['discord_joined_late']);
+  assert.equal(by[F].status, 'ineligible');
+  assert.deepEqual(by[G].reasons, ['discord_join_unknown']);
+  assert.equal(by[G].status, 'held');
+});
+
+test('rules 1.3: Bronze-only accounts share at most the limit; others share the rest', () => {
+  const cap = 10n ** 30n;
+  const bronze = Array.from({ length: 90 }, (_, i) => ({ account_id_hex: acc((i % 9 + 1).toString()) + i, tiers: { user: 'bronze' }, weight: 2 }));
+  const deep = Array.from({ length: 10 }, (_, i) => ({ account_id_hex: 'g' + i, tiers: { user: 'gold' }, weight: 16 }));
+  assert.ok(isBronzeOnly({ user: 'bronze', developer: 'bronze' }));
+  assert.ok(!isBronzeOnly({ user: 'bronze', developer: 'silver' }));
+  const budget = 1_000_000n;
+  // Plain split: bronze 180 of 340 weight (53%). Limit 25%.
+  const out = allocateRound([...bronze, ...deep], budget, cap, budget / 4n);
+  const sum = (xs) => xs.reduce((s, x) => s + out.get(x.account_id_hex), 0n);
+  assert.equal(sum(bronze), 250_000n);
+  assert.equal(sum(deep), 750_000n);
+  // Under the limit nothing changes.
+  const plain = allocateRound([...bronze.slice(0, 5), ...deep], budget, cap, budget / 4n);
+  assert.equal(plain.get('g0'), allocateRound([...bronze.slice(0, 5), ...deep], budget, cap, null).get('g0'));
+  // The per-account cap still holds; what nobody can take stays unallocated.
+  const capped = allocateRound([...bronze, ...deep], budget, 50_000n, budget / 4n);
+  assert.equal(capped.get('g0'), 50_000n);
 });

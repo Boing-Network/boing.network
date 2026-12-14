@@ -8,7 +8,7 @@ import { checkRateLimit, clientIp, rateLimitedResponse } from '../portal/_lib/ra
 import { REWARDS_RULES } from '../portal/_lib/rewardsRules.js';
 import { formatBoing } from '../portal/_lib/rewards.js';
 
-const PUBLIC_REASONS = new Set(['below_min_tier', 'not_registered', 'no_own_tx', 'few_active_days', 'duplicate_discord', 'funding_unknown', 'relay_account', 'account_too_new', 'no_discord', 'discord_too_new']);
+const PUBLIC_REASONS = new Set(['below_min_tier', 'not_registered', 'no_own_tx', 'few_active_days', 'duplicate_discord', 'funding_unknown', 'relay_account', 'account_too_new', 'no_discord', 'discord_too_new', 'discord_joined_late', 'discord_join_unknown']);
 
 /** Reasons safe to show the account owner. Cluster keys name other accounts, so they become a generic hold. */
 export function publicReasons(raw) {

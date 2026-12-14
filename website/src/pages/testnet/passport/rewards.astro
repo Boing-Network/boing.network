@@ -122,6 +122,8 @@ const nowPct = rules.vesting.immediate_bps / 100;
       account_too_new: 'First funded too recently before the cutoff',
       no_discord: 'No verified Discord link (link it on your Passport page)',
       discord_too_new: 'Linked Discord account is too new',
+      discord_joined_late: 'Joined the Boing Discord too close to the cutoff',
+      discord_join_unknown: 'Join the Boing Discord server so we can check when you joined',
     };
     var STATUS = { eligible: 'Eligible', held: 'Held for review', ineligible: 'Not eligible', excluded: 'Excluded after review', paid: 'Paid' };
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }

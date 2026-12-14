@@ -158,10 +158,11 @@ export function findClusters(fundingRows, minSize = REWARDS_RULES.eligibility.fu
  * @param {Map<string,object>} p.funding account -> passport_funding row
  * @param {Set<string>} p.registered registered accounts
  * @param {Map<string,string>} p.discordOf account -> discord_id
+ * @param {Map<string,string>} [p.guildJoinedOf] account -> ISO time its Discord user joined the Boing server
  * @param {string|null} p.asOf ISO time account and Discord ages are measured at (activity cutoff or snapshot time)
  * @returns {{account_id_hex, tiers, weight, status: 'eligible'|'held'|'ineligible', reasons: string[], group: string|null}[]}
  */
-export function evaluateEligibility({ entries, signals, funding, registered, discordOf, asOf = null, rules = REWARDS_RULES }) {
+export function evaluateEligibility({ entries, signals, funding, registered, discordOf, guildJoinedOf = new Map(), asOf = null, rules = REWARDS_RULES }) {
   const el = rules.eligibility;
   const minRank = TIERS.indexOf(el.min_tier);
   const byAcct = new Map();
@@ -198,6 +199,15 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
       const born = discordCreatedMs(d);
       if (born == null || asOfMs - born < minDiscordAge * 86400000) { reasons.push('discord_too_new'); status = 'ineligible'; }
     }
+    // Joined the Boing Discord server long enough before the cutoff: bought aged Discord accounts still have to
+    // join early, and a late wave of joins is visible to moderators.
+    const minGuildDays = el.min_guild_member_days;
+    let guildUnknown = false;
+    if (d && minGuildDays && asOfMs) {
+      const joined = guildJoinedOf.get(a);
+      if (!joined) guildUnknown = true;
+      else if (asOfMs - Date.parse(joined) < minGuildDays * 86400000) { reasons.push('discord_joined_late'); status = 'ineligible'; }
+    }
     const f = funding.get(a);
     const relayBps = el.relay?.max_pass_through_bps;
     if (relayBps != null && f && !f.first_funder_is_faucet && Number(f.pass_through_bps || 0) >= relayBps) {
@@ -218,6 +228,8 @@ export function evaluateEligibility({ entries, signals, funding, registered, dis
       // Without them the age, cohort and funder-cluster checks above silently pass, so hold instead.
       const fr = funding.get(a);
       if (!fr || !fr.first_funder) { reasons.push('funding_unknown'); status = 'held'; }
+      // Not in the server, or the sync has not read the join date yet.
+      if (guildUnknown) { reasons.push('discord_join_unknown'); status = 'held'; }
       if (Object.values(tiers).includes('gold')) reasons.push('review_gold');
     }
     out.push({ account_id_hex: a, tiers, weight: status === 'ineligible' ? 0 : weight, status, reasons, group });
@@ -256,6 +268,27 @@ export function allocate(weighted, budget, cap) {
     open = open.filter((x) => !capped.has(x.a));
   }
   return out;
+}
+
+/** True when every track the account qualifies in is Bronze. */
+export const isBronzeOnly = (tiers) => {
+  const t = Object.values(tiers || {});
+  return t.length > 0 && t.every((x) => x === 'bronze');
+};
+
+/**
+ * Round allocation with a ceiling on what Bronze-only accounts receive together (`limit`, base units; null for
+ * none). If the plain split gives them more, they share `limit` and everyone else shares the rest, each with the
+ * per-account cap. Bronze is the tier scripts reach most easily, so this keeps volume from outweighing depth.
+ */
+export function allocateRound(weighted, budget, cap, limit = null) {
+  const plain = allocate(weighted, budget, cap);
+  if (limit == null) return plain;
+  const bronze = weighted.filter((x) => isBronzeOnly(x.tiers));
+  const bronzeTotal = bronze.reduce((s, x) => s + (plain.get(x.account_id_hex) || 0n), 0n);
+  if (bronzeTotal <= limit) return plain;
+  const rest = weighted.filter((x) => !isBronzeOnly(x.tiers));
+  return new Map([...allocate(bronze, limit, cap), ...allocate(rest, budget - limit, cap)]);
 }
 
 /**
@@ -333,6 +366,11 @@ export function validateRules(rules, tracks = PASSPORT_RULES.tracks.map((t) => t
     else if (!(ws[0] < ws[1] && ws[1] < ws[2])) p.push(`${t} weights must rise from bronze to silver to gold`);
   }
   if (!(al.max_group_share_bps > 0 && al.max_group_share_bps <= 10000)) p.push('max_group_share_bps must be 1..10000');
+  if (al.max_bronze_only_share_bps != null && !(al.max_bronze_only_share_bps > 0 && al.max_bronze_only_share_bps <= 10000)) {
+    p.push('max_bronze_only_share_bps must be 1..10000');
+  }
+  const mg = rules.eligibility?.min_guild_member_days;
+  if (mg != null && !(Number.isInteger(mg) && mg >= 0)) p.push('min_guild_member_days must be a whole number of days');
   let cap = null;
   try { cap = boingToBase(al.per_account_cap_boing); } catch { p.push('per_account_cap_boing must be a number'); }
 

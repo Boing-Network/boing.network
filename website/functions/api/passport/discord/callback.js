@@ -70,6 +70,7 @@ export async function onRequestGet({ env, request }) {
      VALUES (?, ?, ?, ?, NULL, '[]', NULL, NULL)
      ON CONFLICT(account_id_hex) DO UPDATE SET discord_id=excluded.discord_id, discord_username=excluded.discord_username, linked_at=excluded.linked_at,
        in_guild = CASE WHEN discord_links.discord_id = excluded.discord_id THEN discord_links.in_guild ELSE NULL END,
+       guild_joined_at = CASE WHEN discord_links.discord_id = excluded.discord_id THEN discord_links.guild_joined_at ELSE NULL END,
        roles_synced = CASE WHEN discord_links.discord_id = excluded.discord_id THEN discord_links.roles_synced ELSE '[]' END,
        last_synced_at = NULL, sync_error = NULL`,
   ).bind(account, me.id, username, nowIso));
