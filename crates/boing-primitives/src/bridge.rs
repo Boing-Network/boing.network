@@ -25,6 +25,51 @@ pub const BRIDGE_LOCK_TO_BASE_TX_INDEX: u32 = 41;
 /// Bincode / payload index for [`crate::TransactionPayload::BridgeClaimFromBase`].
 pub const BRIDGE_CLAIM_FROM_BASE_TX_INDEX: u32 = 42;
 
+/// Bincode / payload index for [`crate::TransactionPayload::BridgeSetAttestor`].
+pub const BRIDGE_SET_ATTESTOR_TX_INDEX: u32 = 50;
+
+/// One BOING in base units (18 decimals).
+const BOING: u128 = 1_000_000_000_000_000_000;
+
+/// Chain-side claim limits, the Boing mirror of the Base vault's `maxPerMint` / `maxTotalSupply`
+/// (independent audit 2026-12-13, M1). With one anchor, one leaked attestor key could otherwise
+/// unlock the whole escrow in a single claim; these bound the loss to one day's limit while the
+/// guardian pauses the vault and the operator rotates the key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BridgeClaimCaps {
+    /// Largest `amount` of a single claim (base units).
+    pub per_claim: u128,
+    /// Most BOING unlocked by all claims in one UTC day of block time (base units).
+    pub per_day: u128,
+}
+
+/// Seconds in one claim-cap window (a UTC day of block timestamps).
+pub const BRIDGE_CLAIM_WINDOW_SECS: u64 = 86_400;
+
+/// Claim limits of a Boing chain: mainnet 25,000 BOING per claim and 100,000 per day; every other
+/// chain (testnet, devnets) 10,000 per claim and 50,000 per day. Consensus: changing them needs a
+/// release with an activation height once the bridge is live.
+#[must_use]
+pub fn bridge_claim_caps(boing_chain_id: u64) -> BridgeClaimCaps {
+    if boing_chain_id == BOING_MAINNET_CHAIN_ID {
+        BridgeClaimCaps {
+            per_claim: 25_000 * BOING,
+            per_day: 100_000 * BOING,
+        }
+    } else {
+        BridgeClaimCaps {
+            per_claim: 10_000 * BOING,
+            per_day: 50_000 * BOING,
+        }
+    }
+}
+
+/// Claim-cap window index of a block timestamp.
+#[must_use]
+pub fn bridge_claim_window(block_timestamp: u64) -> u64 {
+    block_timestamp / BRIDGE_CLAIM_WINDOW_SECS
+}
+
 /// Env var for the height at which bridge txs are admitted (`None` / empty / `never` / `off` → off).
 pub const BRIDGE_ACTIVATION_ENV: &str = "BOING_BRIDGE_ACTIVATION_HEIGHT";
 
@@ -233,6 +278,39 @@ pub fn bridge_claim_consumed_key(claim_id: &[u8; 32]) -> [u8; 32] {
     *h.finalize().as_bytes()
 }
 
+/// Storage key (under the escrow) of the total claimed in window `window` (u128 word).
+#[must_use]
+pub fn bridge_claim_window_total_key(window: u64) -> [u8; 32] {
+    let mut h = hasher();
+    h.update(b"BOING_BRIDGE_CLAIM_WINDOW_V1");
+    h.update(&window.to_le_bytes());
+    *h.finalize().as_bytes()
+}
+
+/// Storage key (under the escrow) of `validator`'s registered attestor key. All zero = none: the
+/// validator's own key signs.
+#[must_use]
+pub fn bridge_attestor_key(validator: &AccountId) -> [u8; 32] {
+    let mut h = hasher();
+    h.update(b"BOING_BRIDGE_ATTESTOR_V1");
+    h.update(validator.0.as_slice());
+    *h.finalize().as_bytes()
+}
+
+/// A registrable attestor key: a valid Ed25519 public key, not zero, not the keyless escrow.
+pub fn check_bridge_attestor_key(attestor: &AccountId) -> Result<(), String> {
+    if attestor.0 == [0u8; 32] {
+        return Err("bridge attestor key is zero".into());
+    }
+    if *attestor == bridge_escrow_account() {
+        return Err("bridge attestor key is a keyless system account".into());
+    }
+    if VerifyingKey::from_bytes(&attestor.0).is_err() {
+        return Err("bridge attestor key is not a valid Ed25519 public key".into());
+    }
+    Ok(())
+}
+
 #[must_use]
 pub fn bridge_lock_nonce_key(user: &AccountId) -> [u8; 32] {
     let mut h = hasher();
@@ -389,6 +467,34 @@ mod tests {
             bad_sig.verify_stake_quorum(&electorate),
             Err(BridgeError::BadSignature(_))
         ));
+    }
+
+    #[test]
+    fn claim_caps_per_chain() {
+        let main = bridge_claim_caps(BOING_MAINNET_CHAIN_ID);
+        let test = bridge_claim_caps(6913);
+        assert_eq!(main.per_claim, 25_000 * BOING);
+        assert_eq!(main.per_day, 100_000 * BOING);
+        assert_eq!(test.per_claim, 10_000 * BOING);
+        assert_eq!(test.per_day, 50_000 * BOING);
+        assert!(test.per_claim <= test.per_day && main.per_claim <= main.per_day);
+        assert_eq!(bridge_claim_window(86_399), 0);
+        assert_eq!(bridge_claim_window(86_400), 1);
+        assert_ne!(
+            bridge_claim_window_total_key(1),
+            bridge_claim_window_total_key(2)
+        );
+    }
+
+    #[test]
+    fn set_attestor_wire_index() {
+        let p = crate::TransactionPayload::BridgeSetAttestor {
+            attestor: AccountId([7; 32]),
+        };
+        assert_eq!(
+            bincode::serialize(&p).unwrap()[..4],
+            BRIDGE_SET_ATTESTOR_TX_INDEX.to_le_bytes()
+        );
     }
 
     #[test]

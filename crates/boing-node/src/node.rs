@@ -2441,6 +2441,29 @@ impl BoingNode {
                         "BridgeClaimFromBase evidence digest mismatch".into(),
                     ));
                 }
+                let caps = boing_primitives::bridge_claim_caps(boing_chain_id);
+                if *amount > caps.per_claim {
+                    return Err(MempoolError::MediaBlobRejected(format!(
+                        "BridgeClaimFromBase amount {amount} is over the per-claim limit {}",
+                        caps.per_claim
+                    )));
+                }
+            }
+            TransactionPayload::BridgeSetAttestor { attestor } => {
+                let next = self.chain.height().saturating_add(1);
+                if !self.executor.vm().bridge_active(next) {
+                    return Err(MempoolError::MediaBlobRejected(format!(
+                        "BridgeSetAttestor not active until height {}",
+                        self.executor
+                            .vm()
+                            .bridge_from()
+                            .map(|h| h.to_string())
+                            .unwrap_or_else(|| "never".into())
+                    )));
+                }
+                if let Err(e) = boing_primitives::check_bridge_attestor_key(attestor) {
+                    return Err(MempoolError::MediaBlobRejected(e));
+                }
             }
             TransactionPayload::ReportLivenessV2 { evidence } => {
                 let next = self.chain.height().saturating_add(1);

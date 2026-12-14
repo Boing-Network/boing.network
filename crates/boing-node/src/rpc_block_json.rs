@@ -485,8 +485,16 @@ fn payload_json(payload: &TransactionPayload, include_code: bool) -> Value {
         TransactionPayload::MultisigApprove {
             multisig,
             proposal_id,
+            action_hash,
         } => json!({
-            "MultisigApprove": { "multisig": account_json(multisig), "proposal_id": proposal_id }
+            "MultisigApprove": {
+                "multisig": account_json(multisig),
+                "proposal_id": proposal_id,
+                "action_hash": hex0x(action_hash),
+            }
+        }),
+        TransactionPayload::BridgeSetAttestor { attestor } => json!({
+            "BridgeSetAttestor": { "attestor": account_json(attestor) }
         }),
         TransactionPayload::BridgeClaimFromBase {
             amount,

@@ -264,6 +264,21 @@ pub fn decode_multisig_action(bytes: &[u8]) -> Option<MultisigAction> {
     bincode::deserialize(bytes).ok()
 }
 
+/// Domain of [`multisig_action_hash`].
+pub const MULTISIG_ACTION_HASH_DOMAIN: &[u8] = b"boing.multisig.action.v1\0";
+
+/// Hash an approver commits to in [`crate::TransactionPayload::MultisigApprove`]:
+/// `blake3(domain ‖ bincode(action))`. Execution refuses an approval whose hash does not match the
+/// stored proposal, so an owner can only approve the action their wallet decoded and showed, even
+/// if the RPC it read the proposal from lied (independent audit 2026-12-13, W-M1).
+#[must_use]
+pub fn multisig_action_hash(action: &MultisigAction) -> [u8; 32] {
+    let mut h = hasher();
+    h.update(MULTISIG_ACTION_HASH_DOMAIN);
+    h.update(&encode_multisig_action(action));
+    *h.finalize().as_bytes()
+}
+
 /// Largest encoded action (a 16-owner `SetOwners` is ~540 bytes).
 pub const MULTISIG_MAX_ACTION_BYTES: usize = 1024;
 
@@ -436,7 +451,8 @@ mod tests {
         assert_eq!(
             idx(&TransactionPayload::MultisigApprove {
                 multisig: acct(9),
-                proposal_id: 1
+                proposal_id: 1,
+                action_hash: [0; 32],
             }),
             MULTISIG_APPROVE_TX_INDEX.to_le_bytes()
         );
@@ -530,14 +546,24 @@ mod sdk_golden_vectors {
         let approve = TransactionPayload::MultisigApprove {
             multisig: AccountId([3; 32]),
             proposal_id: 7,
+            action_hash: [6; 32],
         };
         assert_eq!(
             hex_of(&approve),
             concat!(
                 "30000000",
                 "0303030303030303030303030303030303030303030303030303030303030303",
-                "0700000000000000"
+                "0700000000000000",
+                "0606060606060606060606060606060606060606060606060606060606060606"
             )
+        );
+        // Action hash vector for the SDK's `multisigActionHash` (the Transfer action above).
+        assert_eq!(
+            hex::encode(crate::multisig_action_hash(&MultisigAction::Transfer {
+                to: AccountId([4; 32]),
+                amount: 5,
+            })),
+            "bf3c7af09bd98ba88e97a0e81a72f8c5765d82f903713ab4b77b9478a9d4de12"
         );
     }
 }

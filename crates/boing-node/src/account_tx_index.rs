@@ -78,6 +78,7 @@ pub fn touched_accounts(tx: &Transaction, log_topics: &[[u8; 32]]) -> Vec<Accoun
             out.extend(action.touched_accounts());
         }
         TransactionPayload::MultisigApprove { multisig, .. } => out.push(*multisig),
+        TransactionPayload::BridgeSetAttestor { attestor } => out.push(*attestor),
         _ => {}
     }
     for t in log_topics {
@@ -469,10 +470,16 @@ fn payload_json(p: &TransactionPayload) -> serde_json::Value {
         TransactionPayload::MultisigApprove {
             multisig,
             proposal_id,
+            action_hash,
         } => json!({
             "kind":"multisig_approve",
             "multisig":hex0x(&multisig.0),
             "proposal_id":proposal_id,
+            "action_hash":hex0x(action_hash),
+        }),
+        TransactionPayload::BridgeSetAttestor { attestor } => json!({
+            "kind":"bridge_set_attestor",
+            "attestor":hex0x(&attestor.0),
         }),
         TransactionPayload::BridgeClaimFromBase {
             amount,

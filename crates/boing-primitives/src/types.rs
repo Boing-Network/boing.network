@@ -159,6 +159,7 @@ impl Transaction {
             TransactionPayload::MultisigApprove {
                 multisig,
                 proposal_id,
+                ..
             } => format!(
                 "Approve proposal {proposal_id} of multisig {}",
                 hex::encode(&multisig.0[..8])
@@ -416,6 +417,10 @@ impl Transaction {
                 "Bridge claim {amount} from chain {source_chain_id} to {}",
                 hex::encode(&recipient.0[..8])
             ),
+            TransactionPayload::BridgeSetAttestor { attestor } => format!(
+                "Set bridge attestor key to {}",
+                hex::encode(&attestor.0[..8])
+            ),
             TransactionPayload::GovernancePropose { target_key, .. } => {
                 format!("Governance propose ({target_key})")
             }
@@ -567,6 +572,10 @@ impl Transaction {
                     vec![self.sender, escrow, *recipient],
                     vec![self.sender, escrow, *recipient],
                 )
+            }
+            TransactionPayload::BridgeSetAttestor { .. } => {
+                let escrow = crate::bridge_escrow_account();
+                AccessList::new(vec![self.sender, escrow], vec![self.sender, escrow])
             }
             TransactionPayload::GovernancePropose { .. }
             | TransactionPayload::GovernanceVote { .. }
@@ -947,15 +956,25 @@ pub enum TransactionPayload {
         expires_at: u64,
     },
     /// An owner approves an open proposal (index **48**). When approvals reach the threshold the
-    /// action runs in the same tx. Returns `[1]` if it ran, `[0]` otherwise.
+    /// action runs in the same tx. Returns `[1]` if it ran, `[0]` otherwise. `action_hash` must be
+    /// [`crate::multisig_action_hash`] of the proposal's action, so the signature commits to what
+    /// the owner was shown.
     MultisigApprove {
         multisig: AccountId,
         proposal_id: u64,
+        action_hash: [u8; 32],
     },
     /// Consensus v2 liveness report (index **49**): timeout certificates for views led by one
     /// validator. Admitted only from the liveness-slash activation height on consensus v2.
     ReportLivenessV2 {
         evidence: crate::LivenessEvidenceV2,
+    },
+    /// Register the sender's bridge attestor key (index **50**). From then on, when the sender is
+    /// a counting validator, only `attestor` signs its `BridgeClaimFromBase` attestations, so the
+    /// relayer never needs the consensus key. Sending the sender's own id restores the default.
+    /// Same activation height as the bridge.
+    BridgeSetAttestor {
+        attestor: AccountId,
     },
 }
 

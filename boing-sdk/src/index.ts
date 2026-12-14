@@ -41,6 +41,7 @@ export type {
   VestingSchedule,
   VestingScheduleResult,
   MultisigResult,
+  BridgeStatusResult,
   MultisigProposalInfo,
   StakingRewardPoolPayout,
   StakingRewardPoolSettlement,
@@ -638,6 +639,8 @@ export {
   VESTING_MONTH_SECS,
   MULTISIG_MAX_OWNERS,
   MULTISIG_MAX_PROPOSAL_LIFETIME_SECS,
+  MULTISIG_ACTION_HASH_DOMAIN,
+  multisigActionHash,
   VESTING_MAX_PERIODS,
 } from './bincode.js';
 export type { TransactionInput, TransactionPayloadInput, BatchCallInput, MultisigActionInput } from './bincode.js';
@@ -668,6 +671,9 @@ export {
   buildMultisigCreateTransaction,
   buildMultisigProposeTransaction,
   buildMultisigApproveTransaction,
+  buildBridgeSetAttestorTransaction,
+  bridgeEscrowAccountHex,
+  BRIDGE_ESCROW_DOMAIN,
   multisigAccountId,
   MULTISIG_ACCOUNT_DOMAIN,
   vestingEscrowAccountHex,

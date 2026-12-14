@@ -90,9 +90,18 @@ export declare const PayloadVariant: {
     readonly MultisigCreate: 46;
     /** An owner proposes an action for a multisig (counts as their approval). */
     readonly MultisigPropose: 47;
-    /** Another owner approves; the action runs when approvals reach the threshold. */
+    /**
+     * Another owner approves; the action runs when approvals reach the threshold. Carries
+     * `multisigActionHash(action)` of the proposal (testnet-v0.1.36).
+     */
     readonly MultisigApprove: 48;
+    /** Consensus v2 liveness report (encode the evidence yourself; not built by this SDK). */
+    readonly ReportLivenessV2: 49;
+    /** A validator registers the separate Ed25519 key that signs its bridge claims (testnet-v0.1.36). */
+    readonly BridgeSetAttestor: 50;
 };
+/** Domain of `multisigActionHash` (Rust `MULTISIG_ACTION_HASH_DOMAIN`). */
+export declare const MULTISIG_ACTION_HASH_DOMAIN = "boing.multisig.action.v1\0";
 /** Most owners of one multisig (Rust `MULTISIG_MAX_OWNERS`). */
 export declare const MULTISIG_MAX_OWNERS = 16;
 /** Longest a multisig proposal may stay open, in seconds (Rust `MULTISIG_MAX_PROPOSAL_LIFETIME_SECS`). */
@@ -403,7 +412,19 @@ export type TransactionPayloadInput = {
     kind: 'multisigApprove';
     multisig: Uint8Array;
     proposalId: bigint;
+    /** `multisigActionHash(action)` of the proposal being approved (32 bytes). */
+    actionHash: Uint8Array;
+} | {
+    kind: 'bridgeSetAttestor';
+    /** 32-byte Ed25519 public key that will sign the sender's bridge claims. */
+    attestor: Uint8Array;
 };
+/**
+ * `blake3("boing.multisig.action.v1\0" ‖ bincode(action))` (Rust `multisig_action_hash`): the
+ * hash `MultisigApprove` must carry. Compute it from the action you decoded and show the signer,
+ * so a node that lies about the proposal can't get an approval for a different action.
+ */
+export declare function multisigActionHash(action: MultisigActionInput): Uint8Array;
 export declare function encodeTransactionPayload(payload: TransactionPayloadInput): Uint8Array;
 export interface TransactionInput {
     nonce: bigint;

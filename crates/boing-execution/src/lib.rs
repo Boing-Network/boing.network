@@ -302,9 +302,10 @@ pub use reference_token_v3::{
 };
 pub use scheduler::TransactionScheduler;
 pub use vm::{
-    apply_due_qa_governance, apply_media_blob_block_housekeeping, canonical_qa_policy,
-    canonical_qa_policy_at, canonical_qa_policy_for_network, insert_genesis_vesting_schedule,
-    max_vm_gas, max_vm_gas_declared, max_vm_gas_with, multisig_reserved_accounts, read_multisig,
+    apply_due_qa_governance, apply_media_blob_block_housekeeping, bridge_attestor_of,
+    bridge_counting_validators, canonical_qa_policy, canonical_qa_policy_at,
+    canonical_qa_policy_for_network, insert_genesis_vesting_schedule, max_vm_gas,
+    max_vm_gas_declared, max_vm_gas_with, multisig_reserved_accounts, read_multisig,
     read_multisig_proposal, read_vesting_schedule, report_liveness_v2_gas,
     settle_expired_serve_challenges, vesting_reserved_accounts, vesting_schedule_count,
     LivenessV2Schedule, MultisigAccount, MultisigProposal, TransferState, VestingSchedule, Vm,
