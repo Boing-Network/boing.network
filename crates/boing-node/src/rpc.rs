@@ -1024,6 +1024,67 @@ fn parse_hash32_hex(s: &str) -> Result<Hash, String> {
     Hash::from_slice(&bytes).ok_or_else(|| "invalid hash".into())
 }
 
+/// JSON for `boing_getBridgeStatus`: activation, claim limits and today's usage at the head block
+/// time, escrow balance, and which key signs claims for each counting validator.
+fn bridge_status_json(n: &BoingNode) -> serde_json::Value {
+    let head = n.chain.height();
+    let now = n
+        .chain
+        .get_block_by_height(head)
+        .map(|b| b.header.timestamp)
+        .unwrap_or(0);
+    let escrow = boing_primitives::bridge_escrow_account();
+    let hex_id = |a: &AccountId| format!("0x{}", hex::encode(a.0));
+    let chain_id = n.executor.vm().bridge_chain_id();
+    let limits = chain_id.map(|c| {
+        let caps = boing_primitives::bridge_claim_caps(c);
+        let window = boing_primitives::bridge_claim_window(now);
+        let claimed = boing_primitives::u128_from_storage_word(&n.state.get_contract_storage(
+            &escrow,
+            &boing_primitives::bridge_claim_window_total_key(window),
+        ));
+        serde_json::json!({
+            "per_claim": caps.per_claim.to_string(),
+            "per_day": caps.per_day.to_string(),
+            "window_secs": boing_primitives::BRIDGE_CLAIM_WINDOW_SECS,
+            "window": window,
+            "claimed_in_window": claimed.to_string(),
+            "remaining_in_window": caps.per_day.saturating_sub(claimed).to_string(),
+        })
+    });
+    let counting = boing_execution::bridge_counting_validators(
+        &n.state,
+        n.consensus.validators(),
+        head.saturating_add(1),
+    );
+    let attestors: Vec<serde_json::Value> = counting
+        .iter()
+        .map(|v| {
+            let a = boing_execution::bridge_attestor_of(&n.state, v);
+            serde_json::json!({
+                "validator": hex_id(v),
+                "attestor": hex_id(&a),
+                "registered": a != *v,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "active_from_height": n.bridge_activation_height(),
+        "as_of_height": head,
+        "as_of_timestamp": now,
+        "boing_chain_id": chain_id,
+        "paired_base_chain_id": chain_id.map(boing_primitives::bridge_paired_base_chain_id),
+        "escrow": hex_id(&escrow),
+        "escrow_balance": n.state.get(&escrow).map(|a| a.balance).unwrap_or(0).to_string(),
+        "claim_limits": limits,
+        "claim_quorum": {
+            "counting": attestors.len(),
+            "needed": attestors.len().saturating_mul(2).div_ceil(3),
+            "attestors": attestors,
+        },
+    })
+}
+
 /// Most proposals `boing_getMultisig` returns in one response (newest first).
 const MULTISIG_RPC_MAX_PROPOSALS: u64 = 256;
 /// Most proposal ids `boing_getMultisig` reads per call (newest first). Without it an "open only"
@@ -1071,13 +1132,18 @@ fn multisig_json(n: &BoingNode, ms: &AccountId, include_closed: bool) -> serde_j
                 "open"
             };
             if include_closed || status == "open" {
-                let approved_by: Vec<String> = m
-                    .owners
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| p.meta.approvals & (1u16 << i) != 0)
-                    .map(|(_, o)| hex_id(o))
-                    .collect();
+                // A voided proposal's approval bits index the owners it was made under, not the
+                // current ones (multisig re-audit 2026-12-13), so name nobody for it.
+                let approved_by: Vec<String> = if stale {
+                    Vec::new()
+                } else {
+                    m.owners
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| p.meta.approvals & (1u16 << i) != 0)
+                        .map(|(_, o)| hex_id(o))
+                        .collect()
+                };
                 let action = match &p.action {
                     boing_primitives::MultisigAction::Transfer { to, amount } => {
                         serde_json::json!({
@@ -1099,6 +1165,11 @@ fn multisig_json(n: &BoingNode, ms: &AccountId, include_closed: bool) -> serde_j
                     "id": p.id,
                     "status": status,
                     "action": action,
+                    // Convenience only: a wallet must hash the action it decoded and shows.
+                    "action_hash": format!(
+                        "0x{}",
+                        hex::encode(boing_primitives::multisig_action_hash(&p.action))
+                    ),
                     "approvals": p.meta.approvals.count_ones(),
                     "approved_by": approved_by,
                     "expires_at": p.meta.expires_at,
@@ -1224,6 +1295,7 @@ const BOING_RPC_SUPPORTED_METHODS: &[&str] = &[
     "boing_getValidators",
     "boing_getVestingSchedule",
     "boing_getMultisig",
+    "boing_getBridgeStatus",
     "boing_getStakingRewardPool",
     "boing_getStakingRewardPoolSettlement",
     "boing_getAccountTransactions",
@@ -5300,6 +5372,10 @@ async fn dispatch_jsonrpc_request(
             };
             let n = node.read().await;
             rpc_ok(id, multisig_json(&n, &ms, include_closed))
+        }
+        "boing_getBridgeStatus" => {
+            let n = node.read().await;
+            rpc_ok(id, bridge_status_json(&n))
         }
         "boing_getStakingRewardPool" => {
             let n = node.read().await;

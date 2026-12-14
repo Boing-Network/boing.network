@@ -101,6 +101,13 @@ pub const BOING_TESTNET_QA_V2_MIN_VOTER_STAKE: u128 = 100;
 /// leaves about 12 days after that for operators to upgrade. Pinned here (not env) so every node
 /// that runs the release agrees. ONE-WAY once reached.
 pub const BOING_TESTNET_UPGRADE_2026_12_FROM: u64 = 260_000;
+/// Testnet activation of native multisig (46–48) and the Base bridge (41/42 and the attestor key
+/// tx 50). testnet-v0.1.35 pinned both at [`BOING_TESTNET_UPGRADE_2026_12_FROM`]; testnet-v0.1.36
+/// moves them here (chosen 2026-12-13) because its hardening changes their rules: chain-side claim
+/// caps, registered attestor keys, and the action hash in `MultisigApprove`. Every validator that
+/// can propose must run v0.1.36 before 260,000 (a v0.1.35 proposer would include these txs from
+/// 260,000), and every node before this height. ONE-WAY once reached.
+pub const BOING_TESTNET_BRIDGE_MULTISIG_FROM: u64 = 300_000;
 /// Testnet height from which tx 33 (`ResolveSlashAppealBlsAggregate`) fails in execution (audit
 /// 2026-12-13, H1). Its BLS keys travel in the tx, so below this a block producer could decide any
 /// slash appeal; the mempool already refuses it, but block import does not run the mempool check.
@@ -211,8 +218,8 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         contract_call_gas_limit: None,
         // Native vesting from testnet-v0.1.28 (`BOING_VESTING_ACTIVATION_HEIGHT` overrides).
         vesting_from: Some(BOING_TESTNET_VESTING_FROM),
-        // Native multisig from the 2026-12 upgrade height (chosen 2026-12-13 for testnet-v0.1.35).
-        multisig_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
+        // Native multisig: 300,000 from testnet-v0.1.36 (was 260,000 in v0.1.35).
+        multisig_from: Some(BOING_TESTNET_BRIDGE_MULTISIG_FROM),
         // QA v2 rules (blocklist prefix match, scam patterns at instruction boundaries, stricter
         // default review pool): off until a release after v0.1.28 sets a height
         // (`BOING_QA_V2_ACTIVATION_HEIGHT` for rehearsals).
@@ -413,9 +420,9 @@ pub fn boing_testnet_preset() -> NetworkPreset {
         account_tree_v3_from: Some(BOING_TESTNET_ACCOUNT_TREE_V3_FROM),
         blake3_opcode_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
         blobs_root_header_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
-        // Bridge (claim quorum = consensus validator set, #349) from the same upgrade height
-        // (chosen 2026-12-13 for testnet-v0.1.35).
-        bridge_from: Some(BOING_TESTNET_UPGRADE_2026_12_FROM),
+        // Bridge (claim quorum = consensus validator set, #349; caps and attestor keys in
+        // v0.1.36): 300,000 from testnet-v0.1.36 (was 260,000 in v0.1.35).
+        bridge_from: Some(BOING_TESTNET_BRIDGE_MULTISIG_FROM),
         anchor_rotation: BOING_TESTNET_ANCHOR_ROTATION.map(|(from_height, anchor)| {
             boing_state::AnchorRotation {
                 from_height,
@@ -984,11 +991,14 @@ mod vm_hardening_gate_tests {
         assert!(!h.bls_aggregate_resolve_refused(BOING_TESTNET_TX33_REFUSED_FROM - 1));
         assert!(h.bls_aggregate_resolve_refused(BOING_TESTNET_TX33_REFUSED_FROM));
         assert!(h.bls_aggregate_resolve_refused(BOING_TESTNET_UPGRADE_2026_12_FROM));
-        // testnet-v0.1.35: multisig and the bridge switch on at the same height.
-        assert_eq!(h.multisig_from, Some(BOING_TESTNET_UPGRADE_2026_12_FROM));
-        assert!(!h.multisig_active(BOING_TESTNET_UPGRADE_2026_12_FROM - 1));
-        assert!(h.multisig_active(BOING_TESTNET_UPGRADE_2026_12_FROM));
-        assert_eq!(p.bridge_from, Some(BOING_TESTNET_UPGRADE_2026_12_FROM));
+        // testnet-v0.1.36: multisig and the bridge switch on together at 300,000, after the
+        // 2026-12 upgrade.
+        const { assert!(BOING_TESTNET_BRIDGE_MULTISIG_FROM > BOING_TESTNET_UPGRADE_2026_12_FROM) };
+        assert_eq!(h.multisig_from, Some(BOING_TESTNET_BRIDGE_MULTISIG_FROM));
+        assert!(!h.multisig_active(BOING_TESTNET_UPGRADE_2026_12_FROM));
+        assert!(!h.multisig_active(BOING_TESTNET_BRIDGE_MULTISIG_FROM - 1));
+        assert!(h.multisig_active(BOING_TESTNET_BRIDGE_MULTISIG_FROM));
+        assert_eq!(p.bridge_from, Some(BOING_TESTNET_BRIDGE_MULTISIG_FROM));
         // Still off until its own release.
         assert_eq!(h.qa_v2_from, None);
     }
@@ -1000,14 +1010,18 @@ mod vm_hardening_gate_tests {
         // Same value as the pin is allowed.
         let mut same = [None; 7];
         same[4] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM);
-        same[6] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM);
+        same[6] = Some(BOING_TESTNET_BRIDGE_MULTISIG_FROM);
         assert!(refuse_pinned_gate_overrides(&p, same).is_ok());
         // A different Blake3, blobs_root or bridge height would fork the node.
-        for i in [4usize, 5, 6] {
+        for i in [4usize, 5] {
             let mut cfg = [None; 7];
             cfg[i] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM + 1);
             let e = refuse_pinned_gate_overrides(&p, cfg).unwrap_err();
             assert!(e.contains("pins it at 260000"), "{e}");
         }
+        let mut cfg = [None; 7];
+        cfg[6] = Some(BOING_TESTNET_UPGRADE_2026_12_FROM);
+        let e = refuse_pinned_gate_overrides(&p, cfg).unwrap_err();
+        assert!(e.contains("pins it at 300000"), "{e}");
     }
 }

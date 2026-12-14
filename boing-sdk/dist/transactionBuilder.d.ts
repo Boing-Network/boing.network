@@ -141,6 +141,25 @@ export declare function buildMultisigApproveTransaction(input: {
     senderHex: string;
     multisigHex: string;
     proposalId: bigint;
+    /**
+     * The proposal's action, as shown to the signer. Its `multisigActionHash` goes into the payload,
+     * and the chain refuses the approval if the stored proposal's action differs.
+     */
+    action: MultisigActionHexInput;
+}): TransactionInput;
+/** Domain of the bridge escrow account (Rust `BRIDGE_ESCROW_DOMAIN`). */
+export declare const BRIDGE_ESCROW_DOMAIN = "BOING_BRIDGE_ESCROW_V1";
+/** Keyless account holding escrowed BOING behind bridged supply (Rust `bridge_escrow_account`). */
+export declare function bridgeEscrowAccountHex(): string;
+/**
+ * `BridgeSetAttestor` (tx 50): the sender (a validator, signing once with its consensus key)
+ * registers the Ed25519 key that signs its bridge claims. Pass the sender's own id to go back to
+ * the default.
+ */
+export declare function buildBridgeSetAttestorTransaction(input: {
+    nonce: bigint;
+    senderHex: string;
+    attestorHex: string;
 }): TransactionInput;
 /**
  * `true` when `boing_health.rpc_surface` advertises native batch support. Older nodes omit the

@@ -14,6 +14,7 @@ import {
   signableTransactionHashV2,
   signableTransactionHashWithTip,
   signableTransactionHashFull,
+  multisigActionHash,
   type TransactionInput,
 } from './bincode.js';
 import { bytesToHex, hexToAccountId, validateHex32 } from './hex.js';
@@ -304,14 +305,52 @@ export function buildMultisigApproveTransaction(input: {
   senderHex: string;
   multisigHex: string;
   proposalId: bigint;
+  /**
+   * The proposal's action, as shown to the signer. Its `multisigActionHash` goes into the payload,
+   * and the chain refuses the approval if the stored proposal's action differs.
+   */
+  action: MultisigActionHexInput;
 }): TransactionInput {
   const sender = validateHex32(input.senderHex);
   const ms = validateHex32(input.multisigHex);
   return {
     nonce: input.nonce,
     sender: hexToAccountId(sender),
-    payload: { kind: 'multisigApprove', multisig: hexToAccountId(ms), proposalId: input.proposalId },
+    payload: {
+      kind: 'multisigApprove',
+      multisig: hexToAccountId(ms),
+      proposalId: input.proposalId,
+      actionHash: multisigActionHash(multisigActionFromHex(input.action)),
+    },
     accessList: { read: accountVec([sender, ms]), write: accountVec([sender, ms]) },
+  };
+}
+
+/** Domain of the bridge escrow account (Rust `BRIDGE_ESCROW_DOMAIN`). */
+export const BRIDGE_ESCROW_DOMAIN = 'BOING_BRIDGE_ESCROW_V1';
+
+/** Keyless account holding escrowed BOING behind bridged supply (Rust `bridge_escrow_account`). */
+export function bridgeEscrowAccountHex(): string {
+  return validateHex32(bytesToHex(blake3(new TextEncoder().encode(BRIDGE_ESCROW_DOMAIN))));
+}
+
+/**
+ * `BridgeSetAttestor` (tx 50): the sender (a validator, signing once with its consensus key)
+ * registers the Ed25519 key that signs its bridge claims. Pass the sender's own id to go back to
+ * the default.
+ */
+export function buildBridgeSetAttestorTransaction(input: {
+  nonce: bigint;
+  senderHex: string;
+  attestorHex: string;
+}): TransactionInput {
+  const sender = validateHex32(input.senderHex);
+  const escrow = bridgeEscrowAccountHex();
+  return {
+    nonce: input.nonce,
+    sender: hexToAccountId(sender),
+    payload: { kind: 'bridgeSetAttestor', attestor: hexToAccountId(validateHex32(input.attestorHex)) },
+    accessList: { read: accountVec([sender, escrow]), write: accountVec([sender, escrow]) },
   };
 }
 

@@ -220,8 +220,14 @@
       },
       {
         "name": "boing_getMultisig",
-        "summary": "Native multisig by account: owners, threshold, epoch, balance and proposals (newest first, open only unless { proposals: \"all\" }) with status, action and who approved.",
+        "summary": "Native multisig by account: owners, threshold, epoch, balance and proposals (newest first, open only unless { proposals: \"all\" }) with status, action, action hash and who approved.",
         "params": { "type": "array", "minItems": 1, "maxItems": 2 },
+        "result": { "type": "object" }
+      },
+      {
+        "name": "boing_getBridgeStatus",
+        "summary": "Boing ↔ Base bridge: activation height, escrow balance, per-claim and per-day claim limits with today's usage, and the attestor key that signs claims for each counting validator.",
+        "params": { "type": "array", "maxItems": 0 },
         "result": { "type": "object" }
       },
       {
