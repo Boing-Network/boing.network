@@ -113,7 +113,7 @@ export const CHECKS = [
     group: "boing.finance",
     description: "Aggregator, analytics and points API",
     kind: "http",
-    target: "https://boing-api-prod.nico-chikuji.workers.dev/api/aggregator/bridge-config",
+    target: "https://api.boing.finance/api/aggregator/bridge-config",
   },
   {
     id: "dex-directory",
@@ -121,6 +121,6 @@ export const CHECKS = [
     group: "boing.finance",
     description: "Pool and token directory behind the Pools page",
     kind: "http",
-    target: "https://boing-native-dex-indexer.nico-chikuji.workers.dev/v1/directory/pools?limit=1",
+    target: "https://dex-directory.boing.network/v1/directory/pools?limit=1",
   },
 ];
