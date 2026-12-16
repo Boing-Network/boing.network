@@ -1,6 +1,7 @@
 //! Mainnet beta (chain 6914): a node started from the pinned genesis spec gets the locked
 //! allocations in base units, commits the v12-only QA registry at height 0, and refuses to deploy
-//! native CP pool templates v1–v11 while v12 still deploys.
+//! native CP pool templates v1–v11 while v12 still deploys. Blake3 is on from genesis, so the
+//! hashed-key token templates (reference fungible v5, secured v3) deploy and run.
 
 use boing_execution::{
     constant_product_pool_bytecode_v10, constant_product_pool_bytecode_v11,
@@ -58,13 +59,23 @@ fn deploy(
     nonce: u64,
     bytecode: Vec<u8>,
 ) -> Option<boing_primitives::ExecutionReceipt> {
+    deploy_as(node, key, nonce, bytecode, "dapp")
+}
+
+fn deploy_as(
+    node: &mut BoingNode,
+    key: &SigningKey,
+    nonce: u64,
+    bytecode: Vec<u8>,
+    purpose: &str,
+) -> Option<boing_primitives::ExecutionReceipt> {
     let sender = AccountId(key.verifying_key().to_bytes());
     let tx = Transaction {
         nonce,
         sender,
         payload: TransactionPayload::ContractDeployWithPurpose {
             bytecode,
-            purpose_category: "dapp".into(),
+            purpose_category: purpose.into(),
             description_hash: None,
             create2_salt: None,
         },
@@ -205,6 +216,37 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
     )
     .expect("v12 admitted");
     assert!(r.success, "v12 pool deploys: {r:?}");
+    nonce += 1;
+
+    // Blake3 is on from genesis, so the fixed token templates deploy: reference fungible v5
+    // (GHSA-rc7f-6m44-f4j9) and secured v3 (GHSA-2774-c9f3-w5xh). Without it the beta could only
+    // deploy the XOR-keyed v2/v4 and secured v1/v2 templates.
+    assert_eq!(preset.blake3_opcode_from, Some(0));
+    let supply: u128 = 1_000_000;
+    let v5 = boing_execution::reference_fungible_deploy_bytecode(5, &treasury, supply).unwrap();
+    let token = boing_primitives::nonce_derived_contract_address(&treasury, nonce);
+    let r = deploy_as(&mut node, &treasury_key, nonce, v5, "token").expect("v5 admitted");
+    assert!(r.success, "fungible v5 deploys: {r:?}");
+    nonce += 1;
+    let mut want = [0u8; 32];
+    want[16..].copy_from_slice(&supply.to_be_bytes());
+    assert_eq!(
+        node.state.get_contract_storage(
+            &token,
+            &boing_execution::ref_fungible_v5_balance_key(&treasury)
+        ),
+        want,
+        "supply minted under the hashed balance key"
+    );
+    let r = deploy_as(
+        &mut node,
+        &treasury_key,
+        nonce,
+        boing_execution::reference_fungible_secured_pinned_default_deploy_bytecode_v3(),
+        "token",
+    )
+    .expect("secured v3 admitted");
+    assert!(r.success, "secured v3 deploys: {r:?}");
 
     // The staking reserve is the keyless reward pool. The hook ran in every block above, but the
     // team-run genesis validator is excluded, so nothing is tracked and nothing is paid.

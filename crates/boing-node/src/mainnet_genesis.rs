@@ -68,6 +68,7 @@ pub const MAINNET_PINNED_GATE_ENVS: &[&str] = &[
     "BOING_QA_CANONICAL_ACTIVATION_HEIGHT",
     "BOING_STORAGE_TREE_V2_ACTIVATION_HEIGHT",
     "BOING_ACCOUNT_TREE_V3_ACTIVATION_HEIGHT",
+    "BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT",
     "BOING_CONSENSUS_V2_FROM",
     "BOING_VESTING_ACTIVATION_HEIGHT",
     "BOING_MULTISIG_ACTIVATION_HEIGHT",
@@ -515,7 +516,11 @@ pub fn mainnet_preset(g: &MainnetGenesis) -> NetworkPreset {
         media_blobs_phase7_cap_from: None,
         storage_tree_v2_from: Some(0),
         account_tree_v3_from: Some(0),
-        blake3_opcode_from: None,
+        // Blake3 from genesis: the fixed token templates (reference fungible v5, secured v3) key
+        // storage by BLAKE3 and cannot run without it. With it off, the beta could only deploy the
+        // XOR-keyed v2/v4 and secured v1/v2 templates (GHSA-rc7f-6m44-f4j9, GHSA-2774-c9f3-w5xh).
+        // Live on testnet since 260,000.
+        blake3_opcode_from: Some(0),
         blobs_root_header_from: None,
         // Beta rails refuse the bridge.
         bridge_from: None,
@@ -534,7 +539,6 @@ pub struct BetaRailsInput {
     pub p2p_without_sync_trusted_peers: bool,
     pub liveness_slash_from: Option<u64>,
     pub governance_consensus_from: Option<u64>,
-    pub blake3_opcode_from: Option<u64>,
     pub bridge_from: Option<u64>,
     pub media_blobs_from: Option<u64>,
     /// Pinned gate env vars / CLI flags that are set (names, for the error message).
@@ -570,7 +574,6 @@ pub fn check_mainnet_beta_rails(g: &MainnetGenesis, cfg: &BetaRailsInput) -> Res
     for (name, v) in [
         ("liveness slashing", cfg.liveness_slash_from),
         ("governance consensus txs", cfg.governance_consensus_from),
-        ("Blake3 opcode", cfg.blake3_opcode_from),
         ("Base bridge", cfg.bridge_from),
         ("media blobs", cfg.media_blobs_from),
     ] {
@@ -972,7 +975,6 @@ mod tests {
             p2p_without_sync_trusted_peers: true,
             liveness_slash_from: Some(1),
             governance_consensus_from: Some(1),
-            blake3_opcode_from: Some(1),
             bridge_from: Some(1),
             media_blobs_from: Some(1),
             gate_overrides: vec!["BOING_EQUIVOCATION_SLASH_ACTIVATION_HEIGHT".into()],
@@ -986,7 +988,6 @@ mod tests {
             "BOING_SYNC_TRUSTED_PEERS",
             "liveness slashing",
             "governance",
-            "Blake3",
             "Base bridge",
             "media blobs",
             "BOING_EQUIVOCATION_SLASH_ACTIVATION_HEIGHT",

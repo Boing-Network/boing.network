@@ -36,7 +36,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 - [x] Public origin gate live (`BOING_ORIGIN_GATE_TOKEN` / `X-Boing-Origin-Gate`) — naked `*.fly.dev` JSON-RPC **401** (H5 closed via companion gate + Access break-glass)
 - [x] Stake-mode **liveness evidence** tx (H2) shipped activation-gated ([LIVENESS-SLASH-ACTIVATION.md](LIVENESS-SLASH-ACTIVATION.md)) — Closed 2026-11-12
 - [x] Second validator / dual-proposer soak (H10) — not BFT HA (`n ≥ 4`); see [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) — Closed 2026-11-12
-- [x] M6 Blake3 / governance **deferred past genesis** (null heights; owner Nico) ([BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md)) — Closed 2026-11-12
+- [x] M6 governance **deferred past genesis** (null height; owner Nico) ([BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md)) — Closed 2026-11-12. **Blake3 changed 2026-12-16 (Nico): on from mainnet genesis**, because the fixed token templates (fungible v5, secured v3) need it
 - [x] M9 ACL-in-SMT accepted as best-effort privacy (Nico, 2026-11-30; disclosed in the launch post, runbook §9)
 - [x] Upgrade / emergency path named for mainnet: Nico is halt/upgrade owner, backup to be named before the freeze (runbook §6)
 
@@ -48,7 +48,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 | **H5** | Fly origin bypass | **Closed** (2026-11-08) — origin gate + Access break-glass |
 | **H6** | Permissionless `register_pair` | Uniqueness on-chain; no owner/bond — product may accept for launch |
 | **H10** | Single hosted validator residual | **Closed** (2026-11-12) as second validator live / dual-proposer soak — **not** BFT HA until `n ≥ 4`; [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) |
-| **M6** | Governance / Blake3 activation heights | **Closed** (2026-11-12) deferred past genesis / null until Nico height; [BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md) |
+| **M6** | Governance / Blake3 activation heights | Governance: **Closed** (2026-11-12) deferred past genesis / null until Nico height. Blake3: **on from mainnet genesis** (2026-12-16, Nico) for the fixed token templates; [BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md) |
 | **M8** | Download-proof nonce cache | Process-local only (restart resets) |
 | **M9** | ACL not in account SMT | Best-effort privacy until designed |
 | **M11** | Indexer `/` + `/stats` RPC amplification | Soft RPM limit shipped on Worker; prefer D1 `/v1/directory/*` |

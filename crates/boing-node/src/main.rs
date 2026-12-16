@@ -530,6 +530,10 @@ async fn run(args: Args) -> anyhow::Result<()> {
                 "--account-tree-v3-activation-height",
                 args.account_tree_v3_activation_height.is_some(),
             ),
+            (
+                "--blake3-opcode-activation-height",
+                args.blake3_opcode_activation_height.is_some(),
+            ),
         ] {
             if set {
                 gate_overrides.push(flag.to_string());
@@ -550,7 +554,6 @@ async fn run(args: Args) -> anyhow::Result<()> {
                 p2p_without_sync_trusted_peers: args.p2p_listen.is_some() && !sync_trusted_set,
                 liveness_slash_from,
                 governance_consensus_from,
-                blake3_opcode_from: blake3_from,
                 bridge_from,
                 media_blobs_from,
                 gate_overrides,
@@ -558,7 +561,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
         )
         .map_err(|e| anyhow::anyhow!(e))?;
         tracing::info!(
-            "Mainnet beta: genesis file blake3=0x{} validator={} allocations={} (rails: single validator, v12-only DEX QA registry, slashing/bridge/blobs/governance off)",
+            "Mainnet beta: genesis file blake3=0x{} validator={} allocations={} (rails: single validator, v12-only DEX QA registry, slashing/bridge/blobs/governance off, Blake3 from genesis)",
             hex::encode(genesis.file_hash),
             hex::encode(genesis.validator.0),
             genesis.allocations.len()

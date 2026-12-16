@@ -8,8 +8,9 @@
  *   1. Gateway health (`/__gateway/health`) answers 200 — catches Worker outages and the Free-plan
  *      daily request cliff (Cloudflare error 1027 returns HTML, not JSON).
  *   2. `boing_health`: ok, chain_id 6914, at least MIN_PEERS peers (the hot standby).
- *   3. Beta rails have not drifted: liveness slash / bridge / governance txs / Blake3 opcode null,
- *      equivocation slashing never (null or the u64::MAX sentinel).
+ *   3. Beta rails have not drifted: liveness slash / bridge / governance txs null, equivocation
+ *      slashing never (null or the u64::MAX sentinel), Blake3 opcode on from genesis (0; the fixed
+ *      token templates need it).
  *   4. Head height is not below MAINNET_PROBE_MIN_HEIGHT (set it after launch; catches a validator
  *      that restarted from an empty data dir).
  *
@@ -64,9 +65,11 @@ export function healthProblems(h, { minPeers: mp = 1, minHeight: mh = 0 } = {}) 
     'liveness_slash_activation_height',
     'bridge_activation_height',
     'governance_consensus_tx_activation_height',
-    'blake3_opcode_activation_height',
   ]) {
     if (h?.[k] != null) out.push(`rail drift: ${k} = ${h[k]} (must be null during the beta)`);
+  }
+  if (h?.blake3_opcode_activation_height !== 0) {
+    out.push(`rail drift: blake3_opcode_activation_height = ${h?.blake3_opcode_activation_height} (must be 0: on from genesis)`);
   }
   const eq = h?.equivocation_slash_activation_height;
   if (eq != null && !(Number(eq) >= 1e18)) out.push(`rail drift: equivocation slashing activates at ${eq}`);

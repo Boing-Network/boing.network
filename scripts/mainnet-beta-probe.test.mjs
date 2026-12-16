@@ -10,7 +10,7 @@ const healthy = {
   liveness_slash_activation_height: null,
   bridge_activation_height: null,
   governance_consensus_tx_activation_height: null,
-  blake3_opcode_activation_height: null,
+  blake3_opcode_activation_height: 0,
   equivocation_slash_activation_height: 18446744073709551615,
 };
 
@@ -24,6 +24,8 @@ test('flags identity, peers, drift and height regressions', () => {
   assert.match(healthProblems({ ...healthy, peer_count: 0 }).join(), /peer_count/);
   assert.match(healthProblems({ ...healthy, bridge_activation_height: 5 }).join(), /bridge_activation_height/);
   assert.match(healthProblems({ ...healthy, equivocation_slash_activation_height: 100 }).join(), /equivocation/);
+  assert.match(healthProblems({ ...healthy, blake3_opcode_activation_height: null }).join(), /blake3/);
+  assert.match(healthProblems({ ...healthy, blake3_opcode_activation_height: 5 }).join(), /blake3/);
   assert.match(healthProblems(healthy, { minHeight: 11 }).join(), /head_height/);
   assert.match(healthProblems({ ...healthy, ok: false }).join(), /ok/);
 });
