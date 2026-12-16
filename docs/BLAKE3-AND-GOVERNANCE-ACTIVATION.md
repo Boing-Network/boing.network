@@ -1,7 +1,8 @@
 # Blake3 + governance consensus-tx activation (M6) — deferred past genesis
 
 **Status:** Both features are **implemented and gated off forever** until heights are set.  
-**Update 2026-12-12:** Nico set the **public testnet** Blake3 height to **260,000** (pinned in the testnet preset, see [TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). Governance consensus txs and mainnet stay `null`.  
+**Update 2026-12-12:** Nico set the **public testnet** Blake3 height to **260,000** (pinned in the testnet preset, see [TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). Governance consensus txs stay `null`.  
+**Update 2026-12-16:** Nico set **mainnet (chain 6914)** Blake3 to **0**: on from genesis, pinned in `mainnet_preset()`, with the env var and CLI flag refused on 6914. The fixed token templates (reference fungible **v5**, secured **v3**; GHSA-rc7f-6m44-f4j9, GHSA-2774-c9f3-w5xh) key storage by BLAKE3, so with the opcode off the beta could only deploy the vulnerable XOR-keyed templates. Mainnet `boing_health` reports `blake3_opcode_activation_height: 0`. Governance stays `null` on both chains.  
 **Disposition (2026-11-12):** **Closed as deferred past genesis / null activation** — owner **Nico**; revisit before enabling. Do **not** invent activation heights.  
 **RPC:** Keep publishing `null` / `null` until Nico names an explicit height.
 
