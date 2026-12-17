@@ -13,7 +13,7 @@ import { type BoingRouteHop } from './boingRouter.js';
  * (failed `transfer_from` or unmeetable `min_out`); ledger-only v1..v7 pools silently `STOP` (success).
  */
 export declare const BOING_CUSTODY_POOL_PROBE_CALLDATA_HEX: string;
-/** Pools known to be custody (v9) pools, so discovery does not need to probe them. */
+/** Pools known to be custody (v9 / v12) pools, so discovery does not need to probe them. */
 export declare const BOING_KNOWN_CUSTODY_POOLS_HEX: readonly string[];
 /**
  * `true` when the pool is a custody (v8/v9) pool. Uses an unsigned `boing_simulateContractCall` (no state change):

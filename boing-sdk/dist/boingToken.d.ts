@@ -165,6 +165,12 @@ export declare function transferBoingToken(client: BoingClient | null, secretKey
 } & BoingTokenSendOptions): Promise<BoingTokenSignedTx>;
 /** `boing token balance`: read a holder's balance via `boing_getContractStorage` (pass `5` for v5 tokens). */
 export declare function getBoingTokenBalance(client: BoingClient, tokenHex: string, holderHex: string, version?: BoingTokenVersion): Promise<bigint>;
+/**
+ * Balance for a token whose template you don't know: reads the hashed v5 slot (fungible v5, wBOING v2)
+ * and falls back to the XOR slot (v2 / v4, wBOING v1). For display; pass the version to
+ * {@link getBoingTokenBalance} when you know it.
+ */
+export declare function getBoingTokenBalanceAnyLayout(client: BoingClient, tokenHex: string, holderHex: string): Promise<bigint>;
 /** `boing token approve` (v2): let `spenderHex` pull up to `amount` (overwrites). */
 export declare function approveBoingToken(client: BoingClient | null, secretKey32: Ed25519SecretKey32, input: {
     tokenHex: string;

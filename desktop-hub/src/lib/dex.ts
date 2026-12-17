@@ -1,8 +1,11 @@
 import {
   discoverBoingCustodyPools,
-  getBoingTokenBalance,
+  getBoingTokenBalanceAnyLayout,
   type BoingClient,
   type BoingCustodyPool,
+  LEGACY_CANONICAL_BOING_TESTNET_BOING_TOKEN_HEX,
+  LEGACY_CANONICAL_BOING_TESTNET_USDC_TOKEN_HEX,
+  LEGACY_CANONICAL_BOING_TESTNET_WBOING_V1_HEX,
 } from "@boing-network/boing-sdk";
 import { WBOING_HEX } from "../config";
 
@@ -27,8 +30,8 @@ export const isNativeBoingId = (id: string | null | undefined): boolean => norm(
 /** Fallback labels for canonical testnet tokens when the directory has no metadata. */
 export const KNOWN_TOKENS: Record<string, { symbol: string; name: string; native?: boolean; decimals?: number }> = {
   [WBOING_HEX]: { symbol: "BOING", name: "Boing (native)", native: true, decimals: BOING_DECIMALS },
-  "0x6676f971ade3982406efa3e2cdb0477923f8f2a15624c4b6ad3a432817a75e93": { symbol: "USDC", name: "USD Coin (test)" },
-  "0x6fce9d3e3f13df9fc17e3fd947148a4e6ce6966538b7dd9bf2a891d3b9699c6b": { symbol: "tBOING", name: "Boing Token (test)" },
+  "0x9e706286bd09cfbdcc665ff13977ef53e2c2a99ab3f7eb9c05983b22b3c32014": { symbol: "USDC", name: "USD Coin (test)" },
+  "0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3": { symbol: "tBOING", name: "Boing Token (test)" },
 };
 
 /** Directory labels are often synthetic ("0x6676f971…a75e9"); never show those. */
@@ -177,9 +180,20 @@ export function slippageToBps(percent: number): bigint {
 
 export type DexMarket = { pools: DexPool[]; tokens: DexToken[] };
 
+/** Retired 2026-10 tokens (XOR-keyed storage, GHSA-rc7f-6m44-f4j9): pools holding them are not offered. */
+const RETIRED_TOKENS = new Set(
+  [
+    LEGACY_CANONICAL_BOING_TESTNET_WBOING_V1_HEX,
+    LEGACY_CANONICAL_BOING_TESTNET_USDC_TOKEN_HEX,
+    LEGACY_CANONICAL_BOING_TESTNET_BOING_TOKEN_HEX,
+  ].map((h) => h.toLowerCase()),
+);
+
 /** Swappable pools and their tokens, with directory labels for tokens the light listing leaves unnamed. */
 export async function loadDexMarket(client: BoingClient): Promise<DexMarket> {
-  const pools = await discoverBoingCustodyPools(client);
+  const pools = (await discoverBoingCustodyPools(client)).filter(
+    (p) => !RETIRED_TOKENS.has(p.tokenAHex.toLowerCase()) && !RETIRED_TOKENS.has(p.tokenBHex.toLowerCase()),
+  );
   const missing = tokensNeedingMetadata(pools).slice(0, 25);
   const directory = (
     await Promise.all(
@@ -200,5 +214,5 @@ export async function tokenBalance(client: BoingClient, token: DexToken, holderH
     const acct = await client.getAccount(holderHex);
     return BigInt(acct.balance);
   }
-  return getBoingTokenBalance(client, token.id, holderHex);
+  return getBoingTokenBalanceAnyLayout(client, token.id, holderHex);
 }

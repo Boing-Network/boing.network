@@ -580,6 +580,21 @@ export async function getBoingTokenBalance(
   return decodeBoingTokenBalanceWord(word.value);
 }
 
+/**
+ * Balance for a token whose template you don't know: reads the hashed v5 slot (fungible v5, wBOING v2)
+ * and falls back to the XOR slot (v2 / v4, wBOING v1). For display; pass the version to
+ * {@link getBoingTokenBalance} when you know it.
+ */
+export async function getBoingTokenBalanceAnyLayout(
+  client: BoingClient,
+  tokenHex: string,
+  holderHex: string,
+): Promise<bigint> {
+  const v5 = await getBoingTokenBalance(client, tokenHex, holderHex, 5);
+  if (v5 > 0n) return v5;
+  return getBoingTokenBalance(client, tokenHex, holderHex, 4);
+}
+
 /** `boing token approve` (v2): let `spenderHex` pull up to `amount` (overwrites). */
 export async function approveBoingToken(
   client: BoingClient | null,

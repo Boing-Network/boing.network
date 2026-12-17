@@ -13,7 +13,7 @@ export const CHAIN_RPC_URL: string =
  */
 export const WBOING_HEX: string = (
   (import.meta.env.VITE_WBOING as string | undefined) ??
-  "0x35555ffee114ba1698dcb6cd5f6d0ce56bf264dc6f386991c00cab22020d9c55"
+  "0x49684ab3d12775ff7cb6d0dbf96c70a6e78534d2deb7a7e0babd12d94988f799"
 ).toLowerCase();
 
 /** Custody router for token/token pool swaps (canonical testnet router; override with VITE_CUSTODY_ROUTER). */
