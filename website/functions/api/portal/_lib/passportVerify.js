@@ -55,8 +55,9 @@ function calledContracts(tx) {
 /** Pure checks over a tx list (newest first). Returns { verified, evidence? }. */
 export const CHECKS = {
   faucet(ctx) {
-    const f = lc(PASSPORT_RULES.verification.faucet_account_hex);
-    const tx = ctx.txs.find((t) => t.success && lc(t.sender) === f && t.payload?.kind === 'transfer' && lc(t.payload.to) === ctx.account);
+    const v = PASSPORT_RULES.verification;
+    const faucets = new Set([v.faucet_account_hex, ...(v.faucet_accounts_hex || [])].filter(Boolean).map(lc));
+    const tx = ctx.txs.find((t) => t.success && faucets.has(lc(t.sender)) && t.payload?.kind === 'transfer' && lc(t.payload.to) === ctx.account);
     return tx ? { verified: true, evidence: tx.tx_id } : { verified: false };
   },
   first_tx(ctx) {

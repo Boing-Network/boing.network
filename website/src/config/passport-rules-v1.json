@@ -43,6 +43,9 @@
   },
   "verification": {
     "faucet_account_hex": "0x1e1a11f9eb8612aee66bdf0286dbb29ca662cadf7d76e384ac19449d62433615",
+    "faucet_accounts_hex": [
+      "0xa4f008fb1b312ba1316fa3ad8bb3a3f64e4d6fca65d69ada04bfdaa84340ec63"
+    ],
     "dex_contracts_hex": [
       "0x7322ccec1ffdbf25d3f60384db0f9a38f8d6121233daccd48d4477d6036aff2a",
       "0x371b4cd7e3b88e06e6b89bdc86214918a7e7ec73b62deb7f9975e4166736d54d",

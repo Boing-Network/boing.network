@@ -45,6 +45,14 @@ test('activity verifies matching quests', async () => {
   assert.equal(r.results.validator_connect.verified, false, 'failed tx must not count');
 });
 
+test('the retired and the current faucet both count', async () => {
+  const NEW_FAUCET = '0xa4f008fb1b312ba1316fa3ad8bb3a3f64e4d6fca65d69ada04bfdaa84340ec63';
+  const r = await verifyAccount(ME, ['faucet'], {
+    fetchImpl: mockFetch([{ tx_id: 'n1', sender: NEW_FAUCET, success: true, payload: { kind: 'transfer', to: ME } }]),
+  });
+  assert.equal(r.results.faucet.evidence, 'n1');
+});
+
 test('validator set membership verifies validator_connect', async () => {
   const r = await verifyAccount(ME, ['validator_connect'], { fetchImpl: mockFetch([], { validators: [{ id: ME, status: 'active' }] }) });
   assert.equal(r.results.validator_connect.verified, true);

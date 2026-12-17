@@ -80,10 +80,13 @@ Single reference for the `BOING_*` environment variables read by the Rust worksp
 | `BOING_ORIGIN_GATE_TOKEN` | unset | Companion HTTP gate for the validator origin. **When set**, every HTTP request except Fly health `GET\|HEAD /live` (`/live.json`) must send matching `X-Boing-Origin-Gate` or the node returns **401**. Leave unset to keep open `*.fly.dev` HTTP. The **public gateway** (`testnet-rpc`) sets the same Worker secret and attaches the header on its single-hop Fly upstream. Cloudflare Access on `origin-testnet.boing.network` is break-glass only (not the hot path). Compared in constant time. |
 | `BOING_BLOB_GET_REQUIRE_AUTH` | auto | `1`/`true` forces on; `0`/`false` forces off. When **unset**, enables if `BOING_BLOB_DOWNLOAD_TOKENS` is non-empty **or** `BOING_BLOB_ACL_ACTIVATION_HEIGHT` is set (aligns `boing_getBlob` / `boing_getBlobDasSample` / `boing_getBlobDasLightClientBatch` with private HTTP downloads). |
 | `BOING_BLOB_DOWNLOAD_TOKENS` | unset | Comma-separated shared secrets accepted by `GET /v1/media/blob`. |
-| `BOING_FAUCET_MAX_PER_MINUTE` | `30` (`0` = unlimited) | Testnet faucet rate limit (faucet itself needs `--faucet-enable`; **never on mainnet** - the faucet key is public; with chain id 6914 `--faucet-enable` makes the node refuse to start). |
+| `BOING_FAUCET_MAX_PER_MINUTE` | `30` (`0` = unlimited) | Testnet faucet rate limit (faucet itself needs `--faucet-enable`; **never on mainnet**; with chain id 6914 `--faucet-enable` makes the node refuse to start). |
 | `BOING_SYNC_PIPELINE_MAX` | `32` (max `256`; `1` = one block at a time) | How many blocks a catching-up node requests at once (testnet-v0.1.26+). Higher values help on long round trips. |
 | `BOING_PERSIST_LOAD_THREADS` | machine parallelism (max `16`) | Threads used to load the saved chain at startup (testnet-v0.1.27+). |
 | `BOING_SKIP_STATE_CHECK` | unset | `1` makes the startup check for saved state that does not match the chain tip warn instead of refusing to start (testnet-v0.1.27+). Not recommended. |
+| `BOING_FAUCET_SECRET_KEY_FILE` | unset | File holding the faucet's secret Ed25519 key (32 bytes hex). Required with `--faucet-enable` on chain 6913. Keep it only on the faucet node. |
+| `BOING_FAUCET_SECRET_KEY_HEX` | unset | The faucet key as hex, when a file can't be mounted (the file wins). |
+| `BOING_FAUCET_ALLOW_PUBLIC_SEED` | unset | `1` lets chain 6913 sign with the public-seed genesis faucet key (anyone can drain it; not recommended). Other chain ids fall back to it without this. |
 | `BOING_FAUCET_COOLDOWN_SECS` | `86400` (24 h; `0` = disabled) | Per-address faucet cooldown (`boing_faucetRequest`). |
 | `BOING_FAUCET_MAX_PER_HOUR` | `120` (`0` = unlimited) | Node-wide faucet budget per rolling hour: bounds farming with many fresh addresses. |
 | `BOING_FAUCET_VALIDATOR_GRANT` | `102` | Whole BOING an account is topped up to by the one-time validator grant (`boing_faucetValidatorGrant`): the 100 BOING bond plus fees. |

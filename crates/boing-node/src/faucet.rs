@@ -1,10 +1,17 @@
-//! Testnet faucet: deterministic key and account for boing_faucetRequest RPC.
+//! Testnet faucet: signing key and account for the boing_faucetRequest RPC.
 //! **Use only on testnet.** Do not enable on mainnet.
+//!
+//! The faucet signs with a secret key from [`FAUCET_SECRET_KEY_FILE_ENV`] (or
+//! [`FAUCET_SECRET_KEY_HEX_ENV`]). The genesis faucet key ([`testnet_faucet_signing_key`]) is derived
+//! from a public seed, so anyone can spend from its account; the public testnet refuses to sign with
+//! it unless [`FAUCET_ALLOW_PUBLIC_SEED_ENV`] is set (local devnets fall back to it).
 
 use boing_primitives::{hash::hasher, AccountId};
 use ed25519_dalek::SigningKey;
 
-/// Deterministic testnet faucet key (from seed). Same account everywhere for testnet.
+/// Genesis faucet key, derived from a **public** seed: anyone can compute it. Its account is funded in
+/// the testnet genesis and reserved on mainnet. Only local devnets should sign with it; see
+/// [`resolve_faucet_signing_key`].
 pub fn testnet_faucet_signing_key() -> SigningKey {
     let mut h = hasher();
     h.update(b"boing-testnet-faucet-v1");
@@ -13,10 +20,77 @@ pub fn testnet_faucet_signing_key() -> SigningKey {
     SigningKey::from_bytes(&bytes)
 }
 
-/// Faucet account ID (public key of the testnet faucet key).
+/// Account of the genesis (public-seed) faucet key.
 pub fn testnet_faucet_account_id() -> AccountId {
     let key = testnet_faucet_signing_key();
     AccountId(key.verifying_key().to_bytes())
+}
+
+/// File holding the faucet's secret key: 32 bytes as hex (`0x` optional, whitespace ignored).
+pub const FAUCET_SECRET_KEY_FILE_ENV: &str = "BOING_FAUCET_SECRET_KEY_FILE";
+/// The faucet's secret key as hex, when a file can't be mounted. Prefer the file.
+pub const FAUCET_SECRET_KEY_HEX_ENV: &str = "BOING_FAUCET_SECRET_KEY_HEX";
+/// `1` lets the public testnet faucet sign with the public-seed genesis key (not recommended).
+pub const FAUCET_ALLOW_PUBLIC_SEED_ENV: &str = "BOING_FAUCET_ALLOW_PUBLIC_SEED";
+
+/// Account a faucet key pays from.
+pub fn faucet_account_of(key: &SigningKey) -> AccountId {
+    AccountId(key.verifying_key().to_bytes())
+}
+
+fn parse_secret_hex(raw: &str, source: &str) -> Result<SigningKey, String> {
+    let t: String = raw.split_whitespace().collect();
+    let t = t.trim_start_matches("0x");
+    let bytes = hex::decode(t).map_err(|e| format!("{source}: invalid hex ({e})"))?;
+    let arr: [u8; 32] = bytes
+        .as_slice()
+        .try_into()
+        .map_err(|_| format!("{source}: expected 32 bytes, got {}", bytes.len()))?;
+    let key = SigningKey::from_bytes(&arr);
+    if key.verifying_key() == testnet_faucet_signing_key().verifying_key() {
+        return Err(format!(
+            "{source}: this is the public-seed genesis faucet key; generate a new random key"
+        ));
+    }
+    Ok(key)
+}
+
+/// Faucet signing key from the environment. Order: [`FAUCET_SECRET_KEY_FILE_ENV`], then
+/// [`FAUCET_SECRET_KEY_HEX_ENV`]. Without either, the public-seed genesis key is used only off the
+/// public testnet (`chain_id` other than 6913) or when [`FAUCET_ALLOW_PUBLIC_SEED_ENV`] is `1`.
+/// Returns `(key, uses_public_seed)`.
+pub fn resolve_faucet_signing_key(chain_id: Option<u64>) -> Result<(SigningKey, bool), String> {
+    let get = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+    resolve_faucet_signing_key_with(
+        chain_id,
+        get(FAUCET_SECRET_KEY_FILE_ENV),
+        get(FAUCET_SECRET_KEY_HEX_ENV),
+        get(FAUCET_ALLOW_PUBLIC_SEED_ENV).is_some_and(|v| v.trim() == "1"),
+    )
+}
+
+fn resolve_faucet_signing_key_with(
+    chain_id: Option<u64>,
+    file: Option<String>,
+    hex_value: Option<String>,
+    allow_public_seed: bool,
+) -> Result<(SigningKey, bool), String> {
+    if let Some(path) = file {
+        let raw = std::fs::read_to_string(path.trim())
+            .map_err(|e| format!("{FAUCET_SECRET_KEY_FILE_ENV}={path}: {e}"))?;
+        return parse_secret_hex(&raw, FAUCET_SECRET_KEY_FILE_ENV).map(|k| (k, false));
+    }
+    if let Some(v) = hex_value {
+        return parse_secret_hex(&v, FAUCET_SECRET_KEY_HEX_ENV).map(|k| (k, false));
+    }
+    if chain_id == Some(crate::network_preset::BOING_TESTNET_CHAIN_ID) && !allow_public_seed {
+        return Err(format!(
+            "--faucet-enable on the public testnet needs a secret faucet key: set {FAUCET_SECRET_KEY_FILE_ENV} \
+             (or {FAUCET_SECRET_KEY_HEX_ENV}). The genesis faucet key is derived from a public seed, so anyone \
+             can spend from its account ({FAUCET_ALLOW_PUBLIC_SEED_ENV}=1 overrides)."
+        ));
+    }
+    Ok((testnet_faucet_signing_key(), true))
 }
 
 /// Initial balance for the faucet account when created (testnet only).
@@ -101,6 +175,79 @@ impl ValidatorGrantLedger {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    const TESTNET: Option<u64> = Some(crate::network_preset::BOING_TESTNET_CHAIN_ID);
+
+    #[test]
+    fn public_testnet_refuses_the_public_seed_key() {
+        let err = resolve_faucet_signing_key_with(TESTNET, None, None, false).unwrap_err();
+        assert!(err.contains(FAUCET_SECRET_KEY_FILE_ENV), "{err}");
+        let (k, public) = resolve_faucet_signing_key_with(TESTNET, None, None, true).unwrap();
+        assert!(public);
+        assert_eq!(faucet_account_of(&k), testnet_faucet_account_id());
+        // Local devnets keep working without configuration.
+        let (_, public) = resolve_faucet_signing_key_with(Some(31337), None, None, false).unwrap();
+        assert!(public);
+        let (_, public) = resolve_faucet_signing_key_with(None, None, None, false).unwrap();
+        assert!(public);
+    }
+
+    #[test]
+    fn secret_key_from_hex_or_file() {
+        let secret = [0x5au8; 32];
+        let want = faucet_account_of(&SigningKey::from_bytes(&secret));
+        let (k, public) = resolve_faucet_signing_key_with(
+            TESTNET,
+            None,
+            Some(format!("0x{}", hex::encode(secret))),
+            false,
+        )
+        .unwrap();
+        assert!(!public);
+        assert_eq!(faucet_account_of(&k), want);
+        assert_ne!(want, testnet_faucet_account_id());
+
+        let path = std::env::temp_dir().join(format!("boing-faucet-key-{}", std::process::id()));
+        std::fs::write(&path, format!("{}\n", hex::encode(secret))).unwrap();
+        let (k, _) = resolve_faucet_signing_key_with(
+            TESTNET,
+            Some(path.display().to_string()),
+            Some("00".into()),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            faucet_account_of(&k),
+            want,
+            "the file wins over the hex variable"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rejects_bad_or_public_secrets() {
+        assert!(
+            resolve_faucet_signing_key_with(TESTNET, None, Some("abcd".into()), false).is_err()
+        );
+        assert!(
+            resolve_faucet_signing_key_with(TESTNET, None, Some("zz".repeat(32)), false).is_err()
+        );
+        let public = hex::encode(testnet_faucet_signing_key().to_bytes());
+        let err = resolve_faucet_signing_key_with(TESTNET, None, Some(public), false).unwrap_err();
+        assert!(err.contains("public-seed"), "{err}");
+        assert!(resolve_faucet_signing_key_with(
+            TESTNET,
+            Some("/nonexistent/boing-faucet".into()),
+            None,
+            false
+        )
+        .is_err());
     }
 }
 

@@ -13,7 +13,7 @@
  *   STATUS_HOST      address to bind (default 127.0.0.1; put a reverse proxy or tunnel in front)
  *   STATUS_DB        SQLite file (default ./status.db)
  *   STATUS_INTERVAL  seconds between checks (default 120)
- *   FAUCET_ACCOUNT   testnet faucet account id (default: the public faucet account)
+ *   FAUCET_ACCOUNT   testnet faucet account id (default: the current faucet account)
  */
 import http from "node:http";
 import { buildStatus, runChecks } from "./monitor.mjs";
@@ -24,8 +24,8 @@ const PORT = Number(process.env.STATUS_PORT ?? 8790);
 const HOST = process.env.STATUS_HOST ?? "127.0.0.1";
 const DB_PATH = process.env.STATUS_DB ?? "status.db";
 const INTERVAL = Number(process.env.STATUS_INTERVAL ?? 120);
-// Public key of the intentionally public testnet faucet key (docs/TESTNET.md).
-const FAUCET_ACCOUNT = process.env.FAUCET_ACCOUNT ?? "0x1e1a11f9eb8612aee66bdf0286dbb29ca662cadf7d76e384ac19449d62433615";
+// Testnet faucet account (secret key since 2026-12-17; the public-seed genesis account 0x1e1a11f9…3615 is retired).
+const FAUCET_ACCOUNT = process.env.FAUCET_ACCOUNT ?? "0xa4f008fb1b312ba1316fa3ad8bb3a3f64e4d6fca65d69ada04bfdaa84340ec63";
 
 const db = openStore(DB_PATH);
 

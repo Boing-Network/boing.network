@@ -150,8 +150,9 @@ curl -s -X POST http://127.0.0.1:8545/ -H "Content-Type: application/json" \
 **Notes:**
 
 - Only nodes started with `--faucet-enable` support this. **Do not use on mainnet.**
-- The faucet signing key is **intentionally public** (derived from `hash("boing-testnet-faucet-v1")`). Anyone can derive it and submit transfers; treat the faucet as shared testnet infrastructure, not a secret. **Mainnet must never reuse this scheme** (the node refuses `--faucet-enable` on chain id 6914).
-- The faucet account is funded at genesis with 10,000,000 testnet BOING; each request sends **20** (`FAUCET_DISPENSE_AMOUNT`); the RPC response `amount` reports the amount actually sent.
+- The faucet signs with a **secret** key: `BOING_FAUCET_SECRET_KEY_FILE` (a file with the 32-byte key as hex) or `BOING_FAUCET_SECRET_KEY_HEX`. On the public testnet (chain 6913) the node refuses `--faucet-enable` without one. Keep the key only on the faucet node; never commit it.
+- The genesis faucet key is derived from a public seed (`hash("boing-testnet-faucet-v1")`, account `0x1e1a11f9…3615`), so anyone can spend from that account. It was retired on 2026-12-17 and its balance moved to the secret-key account. Local devnets (any other chain id) still fall back to it; `BOING_FAUCET_ALLOW_PUBLIC_SEED=1` forces it on 6913. **Mainnet never runs a faucet** (the node refuses `--faucet-enable` on chain id 6914, and the genesis faucet account is reserved).
+- Each request sends **20** (`FAUCET_DISPENSE_AMOUNT`); the RPC response `amount` reports the amount actually sent.
 - If you get "Faucet cooldown", wait until the time in the message (24 hours per address by default) and try again.
 
 ### 5.2 Public faucet page
