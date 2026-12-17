@@ -41,7 +41,7 @@ use tower_http::LatencyUnit;
 use tracing::info;
 use tracing::Level;
 
-use crate::faucet::{self, testnet_faucet_account_id};
+use crate::faucet;
 use crate::mempool::MempoolError;
 use crate::node::{BoingNode, QaPoolVoteResult};
 use crate::security::{IpRateLimiter, RateLimitConfig};
@@ -6396,7 +6396,7 @@ async fn dispatch_jsonrpc_request(
 
             // Serialize per-node faucet work *before* cooldown / window checks so two concurrent
             // requests for the same address cannot both pass the cooldown (issue #61 item 17).
-            let faucet_id = testnet_faucet_account_id();
+            let faucet_id = faucet::faucet_account_of(faucet_signer);
             let _faucet_gate = submit_lock.lock().await;
 
             {
@@ -6592,7 +6592,7 @@ async fn dispatch_jsonrpc_request(
                     )
                 }
             };
-            let faucet_id = testnet_faucet_account_id();
+            let faucet_id = faucet::faucet_account_of(faucet_signer);
             let _faucet_gate = submit_lock.lock().await;
 
             if faucet_grant_ledger()

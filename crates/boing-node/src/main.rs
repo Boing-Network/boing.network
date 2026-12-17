@@ -1153,8 +1153,20 @@ async fn run(args: Args) -> anyhow::Result<()> {
 
     // Testnet faucet: ensure faucet account exists and pass signer to RPC
     let faucet_signer = if args.faucet_enable {
-        let faucet_id = faucet::testnet_faucet_account_id();
-        let key = faucet::testnet_faucet_signing_key();
+        let (key, public_seed) =
+            faucet::resolve_faucet_signing_key(boing_node::network_preset::configured_chain_id())
+                .map_err(|e| anyhow::anyhow!(e))?;
+        let faucet_id = faucet::faucet_account_of(&key);
+        if public_seed {
+            tracing::warn!(
+                "Faucet signs with the public-seed genesis key (account {}): anyone can spend from it. \
+                 Set {} for a shared network.",
+                hex::encode(faucet_id.0),
+                faucet::FAUCET_SECRET_KEY_FILE_ENV
+            );
+        } else {
+            tracing::info!("Faucet account {}", hex::encode(faucet_id.0));
+        }
         let mut n = node.write().await;
         // Second check against the chain id of the installed network history (not only BOING_CHAIN_ID).
         boing_node::network_preset::check_mainnet_guards(
@@ -1163,7 +1175,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
             true,
         )
         .map_err(|e| anyhow::anyhow!(e))?;
-        if n.state.get(&faucet_id).is_none() {
+        if n.state.get(&faucet_id).is_none() && !public_seed && n.chain.height() != 0 {
+            tracing::warn!(
+                "Faucet account {} has no balance yet: fund it with a transfer before serving requests",
+                hex::encode(faucet_id.0)
+            );
+        } else if n.state.get(&faucet_id).is_none() {
             // Only fund at genesis. Mid-chain inserts change the committed state root and diverge
             // from peers that already share the tip (issue #61 item 1).
             if n.chain.height() != 0 {
