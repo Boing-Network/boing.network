@@ -2,15 +2,20 @@ import { accountIdToHex, bytesToHex, validateHex32 } from './hex.js';
 import { buildBoingTokenApproveTransaction, getBoingTokenAllowance } from './boingToken.js';
 import { boingPoolEffectiveFeeBps, boingPoolMinOutWithSlippage, getBoingPoolState, quoteBoingPoolAmountOut, } from './boingPool.js';
 import { boingRouteHop, buildBoingCustodyRouterSwapTransaction } from './boingRouter.js';
-import { CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX } from './canonicalTestnetDex.js';
+import { CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX, CANONICAL_BOING_TESTNET_WBOING_BOING_TOKEN_POOL_HEX, CANONICAL_BOING_TESTNET_WBOING_USDC_POOL_HEX, LEGACY_CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX, } from './canonicalTestnetDex.js';
 const word = (n) => n.toString(16).padStart(64, '0');
 /**
  * Probe calldata: v8/v9 `swap(dir 0, amount_in 1, min_out 2^100)`. v8+ pools **fault** on any rejection
  * (failed `transfer_from` or unmeetable `min_out`); ledger-only v1..v7 pools silently `STOP` (success).
  */
 export const BOING_CUSTODY_POOL_PROBE_CALLDATA_HEX = `0x${word(0x10n)}${word(0n)}${word(1n)}${word(1n << 100n)}`;
-/** Pools known to be custody (v9) pools, so discovery does not need to probe them. */
-export const BOING_KNOWN_CUSTODY_POOLS_HEX = [CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX.toLowerCase()];
+/** Pools known to be custody (v9 / v12) pools, so discovery does not need to probe them. */
+export const BOING_KNOWN_CUSTODY_POOLS_HEX = [
+    CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX,
+    CANONICAL_BOING_TESTNET_WBOING_USDC_POOL_HEX,
+    CANONICAL_BOING_TESTNET_WBOING_BOING_TOKEN_POOL_HEX,
+    LEGACY_CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX,
+].map((h) => h.toLowerCase());
 /**
  * `true` when the pool is a custody (v8/v9) pool. Uses an unsigned `boing_simulateContractCall` (no state change):
  * a ledger-only pool returns success for the impossible probe swap, a custody pool faults.

@@ -16,7 +16,12 @@ import {
   type BoingPoolState,
 } from './boingPool.js';
 import { boingRouteHop, buildBoingCustodyRouterSwapTransaction, type BoingRouteHop } from './boingRouter.js';
-import { CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX } from './canonicalTestnetDex.js';
+import {
+  CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX,
+  CANONICAL_BOING_TESTNET_WBOING_BOING_TOKEN_POOL_HEX,
+  CANONICAL_BOING_TESTNET_WBOING_USDC_POOL_HEX,
+  LEGACY_CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX,
+} from './canonicalTestnetDex.js';
 
 const word = (n: bigint) => n.toString(16).padStart(64, '0');
 
@@ -26,8 +31,13 @@ const word = (n: bigint) => n.toString(16).padStart(64, '0');
  */
 export const BOING_CUSTODY_POOL_PROBE_CALLDATA_HEX = `0x${word(0x10n)}${word(0n)}${word(1n)}${word(1n << 100n)}`;
 
-/** Pools known to be custody (v9) pools, so discovery does not need to probe them. */
-export const BOING_KNOWN_CUSTODY_POOLS_HEX: readonly string[] = [CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX.toLowerCase()];
+/** Pools known to be custody (v9 / v12) pools, so discovery does not need to probe them. */
+export const BOING_KNOWN_CUSTODY_POOLS_HEX: readonly string[] = [
+  CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX,
+  CANONICAL_BOING_TESTNET_WBOING_USDC_POOL_HEX,
+  CANONICAL_BOING_TESTNET_WBOING_BOING_TOKEN_POOL_HEX,
+  LEGACY_CANONICAL_BOING_TESTNET_USDC_BOING_POOL_HEX,
+].map((h) => h.toLowerCase());
 
 /**
  * `true` when the pool is a custody (v8/v9) pool. Uses an unsigned `boing_simulateContractCall` (no state change):

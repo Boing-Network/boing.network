@@ -1,4 +1,4 @@
-import { getBoingTokenBalance, type BoingClient, type DexTokenListPage } from "@boing-network/boing-sdk";
+import { getBoingTokenBalanceAnyLayout, type BoingClient, type DexTokenListPage } from "@boing-network/boing-sdk";
 import { WBOING_HEX } from "../config";
 import { KNOWN_TOKENS, cleanLabel } from "./dex";
 
@@ -101,7 +101,7 @@ export async function loadTokenHoldings(client: BoingClient, holderHex: string):
   }
 
   const ids = [...candidates];
-  const balances = await mapLimit(ids, CONCURRENCY, (id) => getBoingTokenBalance(client, id, holderHex).catch(() => null));
+  const balances = await mapLimit(ids, CONCURRENCY, (id) => getBoingTokenBalanceAnyLayout(client, id, holderHex).catch(() => null));
   const held = ids.filter((id, i) => watched.has(id) || (balances[i] ?? 0n) > 0n);
 
   // Light directory rows carry placeholder labels: fetch real metadata for the tokens we show.

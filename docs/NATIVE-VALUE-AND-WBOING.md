@@ -101,6 +101,9 @@ token -> BOING: Batch [ ContractCall(token, approve(pool, amount)),
 
 ## Testnet deployment (chain 6913)
 
+**Current (2026-12-17):** wBOING **v2** `0x49684ab3d12775ff7cb6d0dbf96c70a6e78534d2deb7a7e0babd12d94988f799` (`wrapped_boing_v2_bytecode()`, v1's selectors with fungible-v5 hashed keys) and v12 pools wBOING/USDC `0xdc67ddae…7c79` and wBOING/tBOING `0x5b28877d…d92b`; see [NATIVE-DEX-OPERATOR-DEPLOYMENT-RECORD.md](NATIVE-DEX-OPERATOR-DEPLOYMENT-RECORD.md). The v1 deployment below is **retired** (GHSA-rc7f-6m44-f4j9) and kept for history.
+
+
 Activated at height **1150** (`testnet-v0.1.18`, both public nodes upgraded before the height; faucet
 transfers crossed 1149 -> 1153 with both nodes agreeing). Deployed with `scripts/deploy-native-value-dex.mjs`
 from the DEX deployer `0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e`:

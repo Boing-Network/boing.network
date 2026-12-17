@@ -72,6 +72,28 @@ Use **real** reference-token ids for production; synthetic `0xaa…` / `0xbb…`
 - Audit: repo root `npm run audit-native-dex-testnet` ([OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md#aux-create2-predictions-factory--routers--vault--share) § Verification).
 - **LP vault + share (after deploy):** there is no dedicated “code at address” RPC in the portable surface; treat **successful `deploy-native-dex-lp-aux-contracts`** JSON (**`predictedContractHex`**) plus **`canonical-testnet-dex-predicted.json`** as the source of truth. **Wire the product path:** (1) share token **`set_minter_once`** with minter = vault account, (2) vault **`configure(pool, share_token)`** — see [NATIVE-LP-SHARE-TOKEN.md](NATIVE-LP-SHARE-TOKEN.md) “End-to-end” and tutorial **`native-lp-share-submit-contract-call`** / **`native-amm-lp-vault-submit-contract-call`**.
 
+## Current public testnet DEX set (deployed 2026-12-17, hashed-key templates)
+
+Deployed after the 260,000 Blake3 activation to replace the 2026-10-15 tokens, wBOING v1 and their pools, whose XOR-keyed storage is affected by GHSA-rc7f-6m44-f4j9 (and GHSA-93wf-cgv7-7rw6 for LP vault v2). The old contracts stay on chain; apps no longer route through them (`LEGACY_*` ids in `boing-sdk/src/canonicalTestnetDex.ts`). The liquidity in the old pools belongs to `0x8079…696e` and was not moved.
+
+Deployer and the only account allowed to create pools in factory v2: `0xcf7d8b2100f4f403b7148eb0fd431e3d9ef0d6bbd59fa6878246eea1b5516547` (key kept on the operator PC, not in git). Pools are native CP **v12** created by factory v2 (30 bps, keyless fee admin, checked with `assertMainnetBetaPool`); v12 keeps v9/v10 calldata, so the existing custody router `0x806b2462…e4c6` routes them. Every pool is listed in directory v2 and also in the old canonical directory `0x7322…ff2a`, so the current `BOING_CANONICAL_NATIVE_DEX_FACTORY` listing already returns them.
+
+| Role | AccountId | Tx (block) |
+|------|-----------|------------|
+| wBOING v2 (fungible-v5 keys) | `0x49684ab3d12775ff7cb6d0dbf96c70a6e78534d2deb7a7e0babd12d94988f799` | `0x3faaa839…2c84` (262548) |
+| USD Coin (test), fungible v5, 0 decimals, 1e9 | `0x9e706286bd09cfbdcc665ff13977ef53e2c2a99ab3f7eb9c05983b22b3c32014` | `0xc64ac932…c0b7` (262550) |
+| Boing Token (test) tBOING, fungible v5, 0 decimals, 1e9 | `0xcd38b806cb44ce38b2f19f61fbf25aec32e1988d196fee4887c759f5f8cbc2f3` | `0x5f846471…47e7` (262551) |
+| Pool factory v2 | `0x098249e00dcad32937e7f5deec9cf2a6ad4d5522258d9a581c520bb7170376bd` | `0x7f697caa…5f5e` (262553) |
+| Directory v2 | `0x6dfd8dcdbe3f189fb606284de3db814457a5a45afcb512ad416ef606d02b940b` | `0x77602891…8d36` (262554) |
+| Pool wBOING / USDC (v12) | `0xdc67ddae95fae4a2308fbb893bb6b38f5da729e9141a820bbfc57e4612b57c79` | `0x5ecace17…dbb9` (262558), seeded 9 wBOING : 900 USDC |
+| Pool wBOING / tBOING (v12) | `0x5b28877d84dc61042a80786b8f7034de1fa415a8edbd8d68e7920112cb36d92b` | `0x0a14a089…3b71` (262559), seeded 9 wBOING : 900 tBOING |
+| Pool USDC / tBOING (v12) | `0x97c6a9409904b3588db867643c89aa8696c1f9e4b20d0dfef309e621215c3158` | `0xff5d8da4…97f2` (262560), seeded 100,000 : 100,000 |
+| LP vault v4 (USDC / tBOING) | `0x17935c50d848ee4dba304adf338de1d24bb82ffafddb0be4873070de669aaada` | `0xfd8dfad9…8fe6` (262566) |
+
+Tests (all succeeded): wrap 0.1 / unwrap 0.05 BOING (`0x3c3e2a97…0b68`, `0x771787ea…c6d`); 0.05 wBOING → 4 USDC (`0xe66bc3cf…01de`); 5 tBOING → 0.0398 wBOING (`0x0d1fcf26…35cd`); 100 USDC → 98 tBOING (`0xb17135b9…2801`).
+
+The wBOING pools are thin (9 wBOING each: the deployer had one faucet drip). Anyone can add liquidity to a v12 pool. Once apps use this set, point `BOING_CANONICAL_NATIVE_DEX_FACTORY` at directory v2 so the default listing shows only these pools (the old directory accepts any registration).
+
 ## Current public testnet (verified 2026-10-15)
 
 Live `boing_getNetworkInfo.end_user` on `https://testnet-rpc.boing.network`; all deployed via CREATE2 by `0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e` at heights 2-8. Appendix A below is an older ledger snapshot kept for history.
