@@ -62,7 +62,9 @@ Memory is capped so the monitor can never crowd the bootnode.
 docker build -t boing-status ops/status-monitor
 docker network create boing-status-net
 docker run -d --name boing-status --network boing-status-net --restart unless-stopped \
-  --memory 128m --cpus 0.25 -v boing-status-data:/data boing-status
+  --memory 128m --cpus 0.25 -v boing-status-data:/data \
+  -e FAUCET_ACCOUNT=0xa4f008fb1b312ba1316fa3ad8bb3a3f64e4d6fca65d69ada04bfdaa84340ec63 \
+  boing-status
 docker run --rm --network boing-status-net curlimages/curl -s http://boing-status:8790/v1/health
 
 # HTTPS (needs: DNS-only A record status.boing.network -> this server; TCP 80 + 443 open in the
@@ -77,6 +79,9 @@ Ports on the bootnode server (Ubuntu 24.04, plain iptables): add an Oracle secur
 rule for TCP 80 and 443 from 0.0.0.0/0 in the Oracle console. Docker publishes Caddy's ports
 through its own iptables chains, so no INPUT rule is needed for them; the monitor container
 publishes nothing.
+
+`FAUCET_ACCOUNT` is passed explicitly so an image built before a faucet key change cannot
+keep checking the old account; update it here whenever the faucet account changes.
 
 Update: `git pull`, rebuild the image, then `docker rm -f boing-status` and run it again (history
 is kept in the `boing-status-data` volume). Logs: `docker logs boing-status`.
