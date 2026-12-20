@@ -126,10 +126,13 @@ impl BlockProducer {
         let vm_budget = self
             .max_block_vm_gas
             .min(MAX_BLOCK_VM_CALL_BUDGETS.saturating_mul(call_gas_limit));
-        let mut signed_txs = mempool.drain_for_block_with_vm_budget(
+        // Only txs whose nonce is the sender's next one (or follows it contiguously) are taken, so
+        // every included tx can execute against the tip state.
+        let mut signed_txs = mempool.drain_ready_for_block(
             self.max_txs_per_block,
             vm_budget,
             call_gas_limit,
+            |id| state.get(id).map(|a| a.nonce),
         );
         let parent_hash = chain.parent_hash();
         let height = chain.height() + 1;
