@@ -581,15 +581,64 @@ impl Mempool {
         vm_gas_budget: u64,
         call_gas_limit: u64,
     ) -> Vec<SignedTransaction> {
+        self.drain_ready_for_block(max, vm_gas_budget, call_gas_limit, |_| None)
+    }
+
+    /// [`Self::drain_for_block_with_vm_budget`] that only emits txs able to execute against the
+    /// tip state: for every sender with a known `account_nonce`, pending txs below it are dropped
+    /// (already consumed) and the sender is drained only while its nonces are contiguous from it.
+    /// A tx with a nonce gap stays queued until the gap is filled, so a block only carries txs
+    /// that can execute. Senders for which `account_nonce` returns `None` are drained as before.
+    /// Builder policy only: block validity is unchanged.
+    pub fn drain_ready_for_block<F>(
+        &self,
+        max: usize,
+        vm_gas_budget: u64,
+        call_gas_limit: u64,
+        account_nonce: F,
+    ) -> Vec<SignedTransaction>
+    where
+        F: Fn(&AccountId) -> Option<u64>,
+    {
         use std::cmp::Reverse;
         use std::collections::BinaryHeap;
 
-        let mut inner = self.lock_inner();
+        let mut guard = self.lock_inner();
+        let inner = &mut *guard;
+        // Expected next nonce per sender (only for senders with a known account nonce).
+        let mut expected: HashMap<AccountId, u64> = HashMap::new();
+        let senders: Vec<AccountId> = inner.by_sender.keys().copied().collect();
+        let mut stale_removed = 0usize;
+        for sender in senders {
+            let Some(next_nonce) = account_nonce(&sender) else {
+                continue;
+            };
+            expected.insert(sender, next_nonce);
+            let Some(by_nonce) = inner.by_sender.get_mut(&sender) else {
+                continue;
+            };
+            let keep = by_nonce.split_off(&next_nonce);
+            let stale = std::mem::replace(by_nonce, keep);
+            if by_nonce.is_empty() {
+                inner.by_sender.remove(&sender);
+            }
+            for (_, signed) in stale {
+                inner.by_id.remove(&signed.tx.id());
+                inner.bytes = inner.bytes.saturating_sub(pending_tx_bytes(&signed));
+                stale_removed += 1;
+            }
+        }
+        inner.len = inner.len.saturating_sub(stale_removed);
+        let ready = |sender: &AccountId, nonce: u64, expected: &HashMap<AccountId, u64>| {
+            expected.get(sender).is_none_or(|e| *e == nonce)
+        };
         // Max-heap on (tip, Reverse(nonce), Reverse(sender)): highest tip, then lowest nonce, then lowest sender.
         let mut heap: BinaryHeap<(u128, Reverse<u64>, Reverse<[u8; 32]>)> = BinaryHeap::new();
         for (sender, by_nonce) in inner.by_sender.iter() {
             if let Some((nonce, signed)) = by_nonce.iter().next() {
-                heap.push((signed.priority_tip, Reverse(*nonce), Reverse(sender.0)));
+                if ready(sender, *nonce, &expected) {
+                    heap.push((signed.priority_tip, Reverse(*nonce), Reverse(sender.0)));
+                }
             }
         }
         let mut out = Vec::with_capacity(max.min(inner.len));
@@ -620,9 +669,13 @@ impl Mempool {
                 let Some(signed) = by_nonce.remove(&nonce) else {
                     continue;
                 };
+                if let Some(e) = expected.get_mut(&sender) {
+                    *e = nonce.saturating_add(1);
+                }
                 let next = by_nonce
                     .iter()
                     .next()
+                    .filter(|(n, _)| ready(&sender, **n, &expected))
                     .map(|(n, s)| (s.priority_tip, Reverse(*n), Reverse(sender.0)));
                 if by_nonce.is_empty() {
                     inner.by_sender.remove(&sender);
@@ -1463,6 +1516,53 @@ mod tests {
                 .collect();
             assert_eq!(all, vec![0, 1, 2]);
         }
+    }
+
+    /// A tx ahead of its account nonce is never drained, a gap is respected, stale nonces are
+    /// dropped, and the gapped tx is drained once the gap is filled.
+    #[test]
+    fn drain_ready_skips_nonce_gaps_and_drops_stale() {
+        let pool = Mempool::new();
+        let ahead = SigningKey::generate(&mut OsRng);
+        let honest = SigningKey::generate(&mut OsRng);
+        let ahead_id = AccountId(ahead.verifying_key().to_bytes());
+        let honest_id = AccountId(honest.verifying_key().to_bytes());
+        pool.insert(transfer(&ahead, 1000)).unwrap();
+        pool.insert(transfer(&honest, 4)).unwrap(); // stale: account nonce is 5
+        pool.insert(transfer(&honest, 5)).unwrap();
+        pool.insert(transfer(&honest, 6)).unwrap();
+        pool.insert(transfer(&honest, 8)).unwrap(); // gap at 7
+        let nonce_of = |id: &AccountId| {
+            if *id == ahead_id {
+                Some(0)
+            } else if *id == honest_id {
+                Some(5)
+            } else {
+                None
+            }
+        };
+        let out = pool.drain_ready_for_block(100, u64::MAX, 10_000_000, nonce_of);
+        let got: Vec<(bool, u64)> = out
+            .iter()
+            .map(|s| (s.tx.sender == honest_id, s.tx.nonce))
+            .collect();
+        assert_eq!(got, vec![(true, 5), (true, 6)]);
+        // Stale nonce 4 is gone; the gapped honest tx and the far-ahead one stay queued.
+        assert_eq!(pool.len(), 2);
+        let again = pool.drain_ready_for_block(100, u64::MAX, 10_000_000, nonce_of);
+        assert!(again.is_empty(), "future nonces are never drained");
+        pool.insert(transfer(&honest, 7)).unwrap();
+        let after = |id: &AccountId| {
+            if *id == honest_id {
+                Some(7)
+            } else {
+                nonce_of(id)
+            }
+        };
+        let filled = pool.drain_ready_for_block(100, u64::MAX, 10_000_000, after);
+        let nonces: Vec<u64> = filled.iter().map(|s| s.tx.nonce).collect();
+        assert_eq!(nonces, vec![7, 8]);
+        assert_eq!(pool.len(), 1);
     }
 
     #[test]
