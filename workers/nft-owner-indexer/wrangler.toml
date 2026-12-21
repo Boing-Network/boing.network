@@ -15,8 +15,9 @@ database_name = "boing-nft-owner-index"
 database_id = "746604dc-49e5-410e-844a-29edc78d6ef0"
 migrations_dir = "migrations"
 
+# The PC runs this scheduled job. Keep Cloudflare HTTP-only on manual deploys.
 [triggers]
-crons = ["*/2 * * * *"]
+crons = []
 
 [vars]
 # Public RPC hostname (same as native-dex-indexer). The direct Fly origin now requires

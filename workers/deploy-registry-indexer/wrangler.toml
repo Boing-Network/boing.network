@@ -24,8 +24,9 @@ migrations_dir = "migrations"
 [observability]
 enabled = true
 
+# The PC runs this scheduled job. Keep Cloudflare HTTP-only on manual deploys.
 [triggers]
-crons = ["* * * * *"]
+crons = []
 
 [vars]
 DEPLOY_REGISTRY_RPC_URL = "https://testnet-rpc.boing.network"
