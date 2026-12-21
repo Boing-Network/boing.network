@@ -74,7 +74,6 @@ boing.network/
 | **Cloudflare Pages** | Static site (HTML/JS/CSS) + SPA routing | Landing, docs, developer pages |
 | **Cloudflare Workers** | API routes, serverless logic | `/api/status`, `/api/explorer`, redirects |
 | **D1 Database** | Indexed data, analytics | Block explorer index, tx/account lookups, network stats |
-| **R2 Storage** | Large assets, backups | Chain snapshots, archival data, docs PDFs |
 | **KV** | Caching, session, rate-limit state | RPC response cache, rate-limit counters |
 
 ### Tech stack (website)
@@ -109,7 +108,6 @@ Create a Cloudflare project that includes:
 |----------|---------|
 | **Cloudflare Pages** | Website (boing.network) — static + optional API routes |
 | **D1 Database** | Indexed chain data for block explorer, stats, API |
-| **R2 Storage** | Backups, archival data, large assets |
 | **KV Namespace** | Caching, rate limiting, session data |
 
 ### Step 1: Add domain to Cloudflare
@@ -142,15 +140,7 @@ node scripts/network-listings-release-sql.mjs <release-tag> --apply
 
 Use a **Cloudflare API token** with D1 write if `wrangler login` OAuth returns authentication error `10000` on `--apply`. The script downloads each zip from GitHub, hashes it, and upserts `boing-devnet`, `boing-devnet-linux`, and `boing-devnet-macos`.
 
-### Step 3: Create R2 bucket
-
-```bash
-wrangler r2 bucket create boing-network-assets
-```
-
-Add binding to `wrangler.toml`. Typical uses: chain snapshots, archived block data, large docs.
-
-### Step 4: Create KV namespace
+### Step 3: Create KV namespace
 
 ```bash
 wrangler kv:namespace create "BOING_CACHE"
@@ -159,7 +149,7 @@ wrangler kv:namespace create "BOING_CACHE" --preview
 
 Add bindings to `wrangler.toml`. Typical uses: RPC response cache, rate-limit counters, feature flags.
 
-### Step 5: Cloudflare Pages project
+### Step 4: Cloudflare Pages project
 
 **GitHub integration (recommended):**
 
@@ -185,13 +175,13 @@ The repo `website/wrangler.toml` sets `compatibility_flags = ["nodejs_compat"]` 
 
 If you see **504 Gateway Timeout** or "upstream request timeout" from the Cloudflare API, the API was temporarily overloaded. Retry the deploy in a few minutes; the GitHub Actions workflow retries up to 3 times with a 30s delay.
 
-### Step 6: Custom domain
+### Step 5: Custom domain
 
 1. **Workers & Pages** → **boing-network** → **Custom domains**
 2. Add `boing.network` and `www.boing.network`
 3. Cloudflare provisions SSL automatically
 
-### Step 6b: docs.boing.network (Starlight)
+### Step 5b: docs.boing.network (Starlight)
 
 Separate Pages project **`boing-docs`** for the left-nav docs site (Astro Starlight in `docs-site/`).
 
@@ -202,9 +192,9 @@ Separate Pages project **`boing-docs`** for the left-nav docs site (Astro Starli
 
 `docs-site` content is **authored** (codebase/RPC audit), not a copy of `docs/`. Keep the PDF pipeline (`website` `build:pdfs` + `public/pdfs/`) intact and linked from the Starlight [PDF downloads](https://docs.boing.network/resources/pdfs/) page. Details: [`docs-site/README.md`](../docs-site/README.md).
 
-### Step 7: Workers with D1 + R2 + KV (optional API)
+### Step 6: Workers with D1 + KV (optional API)
 
-For API routes (e.g. `/api/status`, `/api/blocks/:height`), create a Worker with D1/R2/KV bindings and route via **Workers Routes** to `api.boing.network` or `boing.network/api/*`.
+For API routes (e.g. `/api/status`, `/api/blocks/:height`), create a Worker with D1/KV bindings and route via **Workers Routes** to `api.boing.network` or `boing.network/api/*`.
 
 ### Wrangler config layout
 
@@ -226,18 +216,17 @@ pages_build_output_dir = "dist"
 compatibility_date = "2024-01-01"
 ```
 
-For Pages + Functions with D1/KV/R2, use the [Cloudflare adapter for Astro](https://docs.astro.build/en/guides/deploy/cloudflare/).
+For Pages + Functions with D1/KV, use the [Cloudflare adapter for Astro](https://docs.astro.build/en/guides/deploy/cloudflare/).
 
 ### Checklist
 
 - [ ] Domain `boing.network` added to Cloudflare
 - [ ] D1 database `boing-network-db` created
-- [ ] R2 bucket `boing-network-assets` created
 - [ ] KV namespace `BOING_CACHE` created
 - [ ] Pages project linked to GitHub
 - [ ] Custom domain `boing.network` on Pages
 - [ ] `PUBLIC_TESTNET_RPC_URL` and `PUBLIC_BOOTNODES` set for testnet pages
-- [ ] (Optional) Worker with D1/R2/KV bindings for API
+- [ ] (Optional) Worker with D1/KV bindings for API
 
 ---
 

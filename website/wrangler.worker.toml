@@ -1,4 +1,4 @@
-# Full config with D1, R2, KV — use when deploying a Worker or Pages with Functions.
+# Full config with D1 and KV — use when deploying a Worker or Pages with Functions.
 # Example: wrangler deploy --config wrangler.worker.toml
 # Pages static deploy uses wrangler.toml (no bindings).
 name = "boing-network"
@@ -10,10 +10,6 @@ pages_build_output_dir = "dist"
 binding = "DB"
 database_name = "boing-network-db"
 database_id = "8cafc32c-5d92-42f3-8c4e-5277b20006c5"
-
-[[r2_buckets]]
-binding = "R2_BUCKET"
-bucket_name = "boing-network-assets"
 
 [[kv_namespaces]]
 binding = "CACHE"
