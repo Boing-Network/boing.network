@@ -133,10 +133,11 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
         "validator holds no genesis allocation"
     );
 
-    // Bug bounty awards are paid at height 0: Medium / Low in full, the High award as schedule #1.
+    // Bug bounty awards are paid at height 0: Medium / Low in full, Critical / High as schedules 1-8
+    // (the first High award, GHSA-rvrw, is schedule #1).
     assert_eq!(
         node.state.get(&reporter()).unwrap().balance,
-        103_000 * BASE_UNITS_PER_BOING
+        183_000 * BASE_UNITS_PER_BOING
     );
     let bounty = g
         .allocations
@@ -145,9 +146,9 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
         .unwrap();
     assert_eq!(
         node.state.get(&bounty.account).unwrap().balance,
-        29_822_000 * BASE_UNITS_PER_BOING
+        28_862_000 * BASE_UNITS_PER_BOING
     );
-    assert_eq!(boing_execution::vesting_schedule_count(&node.state), 1);
+    assert_eq!(boing_execution::vesting_schedule_count(&node.state), 8);
     let s = boing_execution::read_vesting_schedule(&node.state, 1).expect("schedule 1");
     assert_eq!(s.beneficiary, reporter());
     assert_eq!(s.creator, bounty.account);
@@ -156,7 +157,7 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
     assert_eq!(s.terms.period_count, 36);
     assert_eq!(
         node.state.get(&escrow).unwrap().balance,
-        75_000 * BASE_UNITS_PER_BOING
+        955_000 * BASE_UNITS_PER_BOING
     );
 
     // The reporter can claim the High award's unlocked steps on chain (the first unlocked on the

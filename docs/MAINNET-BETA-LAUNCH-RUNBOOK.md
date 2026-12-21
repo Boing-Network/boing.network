@@ -40,7 +40,7 @@ Follow the Project store checklist `docs/mainnet-key-ceremony-checklist.md` (off
 | `treasury` | 190,000,000 | Offline, two custodians (pays audits, bounty top-ups and anything the operations account cannot cover) |
 | `operations` | 10,000,000 (1%, carved from the treasury) | Nico; spendable from launch for operating costs (hosting and other infra, domains, services). Every spend is listed in `docs/OPERATIONS-SPEND.md` |
 | `community_quests` | 60,000,000 | Offline |
-| `community_bug_bounty` | 30,000,000 less the `bounty_awards` paid at genesis (29,822,000 today) | Offline; pays bounty awards made after launch |
+| `community_bug_bounty` | 30,000,000 less the `bounty_awards` paid at genesis (28,862,000 today) | Offline; pays bounty awards made after launch |
 | `community_grants` | 60,000,000 | Offline |
 | `team_nico_vest_m24` / `_m36` / `_m48` | 25,000,000 each | Nico, offline |
 | `team_partner_vest_m24` / `_m36` / `_m48` | 25,000,000 each | Partner, offline |
