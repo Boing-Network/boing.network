@@ -8,7 +8,7 @@
 # Usage:
 #   chmod +x scripts/upgrade-boing-node-from-release.sh
 #   ./scripts/upgrade-boing-node-from-release.sh
-#   ./scripts/upgrade-boing-node-from-release.sh testnet-v0.1.37   # other tag: pass expected SHA via env (see below)
+#   ./scripts/upgrade-boing-node-from-release.sh testnet-v0.1.38   # other tag: pass expected SHA via env (see below)
 #
 # Optional env:
 #   BOING_EXPECT_SHA256   — required if TAG is not built into the script’s pin table
@@ -20,12 +20,16 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
-TAG="${1:-testnet-v0.1.37}"
+TAG="${1:-testnet-v0.1.38}"
 
 # Built-in SHA256 of release zips (refresh when you cut a new tag; or use BOING_EXPECT_SHA256).
 LINUX_ZIP_SHA=""
 MAC_ZIP_SHA=""
 case "$TAG" in
+  testnet-v0.1.38)
+    LINUX_ZIP_SHA="111cb8bc67c9368422c8682125b8771af8f287dd29df044bb8084f0403f441c2"
+    MAC_ZIP_SHA="d44915a0e8a06964da7375adce75e393739dc1f3c717c20d9f6b8ee218069066"
+    ;;
   testnet-v0.1.37)
     LINUX_ZIP_SHA="2aaa40d59ffb92ff11e50226bb322df10bd83429efbbdef2559b6f91cd0a0b9f"
     MAC_ZIP_SHA="1f98bcf4514e7fa996556b08d80cfb068a85678d164afed89cadba9fc7588782"

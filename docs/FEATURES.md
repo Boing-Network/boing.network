@@ -32,7 +32,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.37` (**2026-12-14**; **required** before block **260,000**; consensus v2 at **280,000**; multisig and the Base bridge at **300,000**; `testnet-v0.1.35` superseded) |
+| Latest node tag | `testnet-v0.1.38` (**2026-12-21**; **required** before block **340,000**, strict transaction nonces; carries the 260,000 / 280,000 / 300,000 heights of `testnet-v0.1.37`) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
