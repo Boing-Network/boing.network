@@ -90,6 +90,28 @@ fn stale_nonce_rejected_current_and_future_admitted() {
 }
 
 #[test]
+fn nonce_too_far_ahead_is_rejected() {
+    let mut n = node();
+    let (sk, id) = key();
+    let (_, to) = key();
+    fund(&mut n, id, 1_000_000_000_000_000_000_000, 5);
+    let max = boing_node::mempool::MAX_NONCE_AHEAD;
+    n.submit_transaction(transfer(&sk, id, 5 + max, to, 1, 0))
+        .expect("exactly MAX_NONCE_AHEAD ahead is admitted");
+    let r = n.submit_transaction(transfer(&sk, id, 5 + max + 1, to, 1, 0));
+    assert!(
+        matches!(r, Err(MempoolError::NonceTooFarAhead { expected: 5, .. })),
+        "{r:?}"
+    );
+    let r = n.submit_transaction(transfer(&sk, id, 1005, to, 1, 0));
+    assert!(
+        matches!(r, Err(MempoolError::NonceTooFarAhead { .. })),
+        "{r:?}"
+    );
+    assert_eq!(n.mempool.len(), 1);
+}
+
+#[test]
 fn balance_below_failed_tx_fee_is_rejected() {
     let mut n = node();
     let (sk, id) = key();

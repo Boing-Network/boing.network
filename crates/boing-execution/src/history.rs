@@ -111,6 +111,12 @@ pub struct ExecutionHistory {
     /// any appeal. Stays until an on-chain BLS key registry with proof of possession exists.
     /// `None` = tx 33 runs as before (dev chains with no history and blocks below the gate).
     pub bls_aggregate_resolve_refused_from: Option<u64>,
+    /// First height from which a block is invalid unless every tx's nonce is exactly its sender's
+    /// next nonce at that point in the block (block order, contiguous per sender) and the sender
+    /// exists. Before it, such a tx was included as a failed receipt that paid no fee and consumed
+    /// no nonce. `None` = old rule (dev chains with a history and blocks below the gate); no history
+    /// (new chains) and mainnet: from genesis.
+    pub strict_nonce_from: Option<u64>,
     /// Staking reward pool (monthly payouts from the genesis staking reserve by validator uptime,
     /// `boing_tokenomics::reward_pool`). `None` = the block hook never runs.
     pub reward_pool: Option<boing_tokenomics::RewardPoolRule>,
@@ -156,6 +162,10 @@ impl ExecutionHistory {
 
     pub fn vm_gas_upfront_active(&self, height: u64) -> bool {
         matches!(self.vm_gas_upfront_from, Some(f) if height >= f)
+    }
+
+    pub fn strict_nonce_active(&self, height: u64) -> bool {
+        matches!(self.strict_nonce_from, Some(f) if height >= f)
     }
 
     pub fn vesting_active(&self, height: u64) -> bool {

@@ -3369,6 +3369,22 @@ async fn dispatch_jsonrpc_request(
                                     "hint": "A transaction with this nonce has already executed. Re-read the account nonce (boing_getAccount returns `nonce`) and re-sign.",
                                 }),
                             ),
+                            Err(MempoolError::NonceTooFarAhead {
+                                expected,
+                                got,
+                                max_ahead,
+                            }) => rpc_error_with_data(
+                                id,
+                                -32000,
+                                format!("nonce too far ahead: account nonce is {expected}, tx nonce is {got} (max {max_ahead} ahead)"),
+                                serde_json::json!({
+                                    "reason": "nonce_too_far_ahead",
+                                    "expected_nonce": expected,
+                                    "got_nonce": got,
+                                    "max_ahead": max_ahead,
+                                    "hint": "Send the earlier nonces first. Re-read the account nonce (boing_getAccount returns `nonce`) and re-sign.",
+                                }),
+                            ),
                             Err(MempoolError::UnknownSender) => rpc_error_with_data(
                                 id,
                                 -32000,

@@ -1734,8 +1734,9 @@ impl BoingNode {
     ///
     /// * the sender must have an account (the VM answers `AccountNotFound` otherwise: such a tx
     ///   occupies a mempool / block slot and can neither pay a fee nor consume its nonce);
-    /// * the tx nonce must not be below the account nonce (it can never execute; future nonces stay
-    ///   admitted and queue behind earlier txs);
+    /// * the tx nonce must not be below the account nonce (it can never execute), nor more than
+    ///   [`crate::mempool::MAX_NONCE_AHEAD`] above it (it could only sit in the pool); nearer
+    ///   future nonces stay admitted and queue behind earlier txs;
     /// * once the failed-tx fee is active, the balance must cover that fee (otherwise the tx cannot
     ///   pay for a failed execution either).
     ///
@@ -1749,6 +1750,13 @@ impl BoingNode {
             return Err(MempoolError::StaleNonce {
                 expected: acct.nonce,
                 got: signed.tx.nonce,
+            });
+        }
+        if signed.tx.nonce > acct.nonce.saturating_add(crate::mempool::MAX_NONCE_AHEAD) {
+            return Err(MempoolError::NonceTooFarAhead {
+                expected: acct.nonce,
+                got: signed.tx.nonce,
+                max_ahead: crate::mempool::MAX_NONCE_AHEAD,
             });
         }
         if self.executor.redenomination_height() != Some(next)

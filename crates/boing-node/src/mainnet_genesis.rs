@@ -448,6 +448,8 @@ pub fn mainnet_history() -> ExecutionHistory {
         qa_v2_from: None,
         qa_v2_min_voter_stake: None,
         bls_aggregate_resolve_refused_from: Some(0),
+        // Strict tx nonces (a block with a wrong-nonce tx is invalid) from genesis.
+        strict_nonce_from: Some(0),
         // Staking reward pool from genesis: the 500M staking reserve sits in the keyless pool
         // account and is paid monthly by validator uptime (docs/BOING-STAKING-REWARD-POOL.md).
         // `mainnet_preset` excludes the team-run genesis validator from payouts.

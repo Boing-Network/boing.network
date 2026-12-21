@@ -65,6 +65,7 @@ A node switches a rule on at the first block at or above its activation height. 
 | ~~210,000~~ | Consensus v2: locked two-phase BFT with commit certificates | `testnet-v0.1.31`; unscheduled in `testnet-v0.1.33` (the switch stalled at 209,999: the anchor had no signing key) | Replaced by 280,000 |
 | 280,000 | Consensus v2: locked two-phase BFT with commit certificates (keyed anchor since 225,000) | `testnet-v0.1.37` | Scheduled |
 | **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32`; run `testnet-v0.1.33` or later (required) | **Scheduled** |
+| 340,000 | Strict transaction nonces: a block is invalid unless each transaction carries its sender's next nonce (mainnet: from genesis) | `testnet-v0.1.38` (required upgrade) | Scheduled |
 
 **Shipped but off on the testnet** (no height set yet; the 2026-12-12 changes listed here are merged and wait for a later height):
 
