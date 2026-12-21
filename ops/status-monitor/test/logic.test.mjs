@@ -37,6 +37,15 @@ describe("evalHttp", () => {
     assert.equal(evalHttp(301, "", 100).status, "up");
     assert.equal(evalHttp(502, "", 100).status, "down");
   });
+  it("marks successful maintenance pages degraded without matching ordinary page text", () => {
+    for (const body of ["briefly unavailable", "<title>Explorer - Briefly Unavailable</title>",
+      "<h1 class='notice'>Temporarily <span>unavailable</span></h1>", "<h1>Under maintenance</h1>"]) {
+      assert.equal(evalHttp(200, body, 20).status, "degraded");
+    }
+    assert.equal(evalHttp(200, "<title>Explorer</title><p>Previously briefly unavailable</p>", 20).status, "up");
+    assert.equal(evalHttp(200, '{"message":"temporarily unavailable"}', 20).status, "up");
+    assert.equal(evalHttp(503, "briefly unavailable", 20).status, "down");
+  });
   it("names common Cloudflare failures", () => {
     assert.match(httpFailure(502, ""), /origin did not respond/);
     assert.match(httpFailure(403, "error code: 1010"), /1010/);

@@ -41,7 +41,18 @@ export function httpFailure(status, body) {
 
 /** @returns {Result} */
 export function evalHttp(status, body, latency) {
-  if (status >= 200 && status < 400) return slowOr(latency, "up", "OK");
+  if (status >= 200 && status < 400) {
+    // Inspect page headings, not arbitrary mentions in documentation or JSON data.
+    const maintenance = /\b(?:(?:briefly|temporarily)\s+unavailable|(?:under|scheduled)\s+maintenance|maintenance mode)\b/i;
+    const text = String(body ?? "").trim();
+    const headings = text.matchAll(/<(title|h1)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi);
+    const plainNotice = !/[<>{}\[\]]/.test(text) && text.length <= 200 && maintenance.test(text);
+    if (plainNotice || Array.from(headings).some(([, , content]) =>
+      maintenance.test(content.replace(/<[^>]*>|&nbsp;/gi, " ")))) {
+      return { status: "degraded", latency_ms: latency, message: "Maintenance page served" };
+    }
+    return slowOr(latency, "up", "OK");
+  }
   return { status: "down", latency_ms: latency, message: httpFailure(status, body) };
 }
 
