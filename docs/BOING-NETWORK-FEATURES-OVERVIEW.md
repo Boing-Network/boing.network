@@ -3,7 +3,7 @@
 > 👋 **Everyone:** one place that lists everything Boing Network offers today: the chain, the apps, the programs, and the tools.
 > 🛠️ **Developers / operators:** every feature that switches on at a block height lists the **exact height and network**. Section 2 has the full table.
 
-**As of:** 2026-12-14 (node release `testnet-v0.1.37`, required before testnet block 260,000). Status words used below:
+**As of:** 2026-12-21 (node release `testnet-v0.1.38`, required before testnet block 340,000). Status words used below:
 
 | Status | Meaning |
 |--------|---------|
@@ -118,7 +118,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 - A Boing-native VM with its own bytecode and opcodes (no EVM dependency), plus an assembler and a mini-IR transpiler in `tools/`.
 - **Reference templates:** fungible tokens (v2, v4 strict), NFTs, a multi-token (shared item types, ERC-1155-style), wBOING, LP share tokens and LP vaults.
 - **On-chain registries:** linked NFT collection ↔ token registry, builder attestation registry ("Builder attested" in apps), interface registry (published contract interfaces for explorers).
-- **Testnet block 260,000** (scheduled in `testnet-v0.1.32`; run `testnet-v0.1.37`): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
+- **Testnet block 260,000** (scheduled in `testnet-v0.1.32`; run `testnet-v0.1.38`): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
 - **`CREATE2`** deterministic deploys; canonical deploy artifacts published for every reference contract.
 
 ### 3.4 Protocol QA — Live
@@ -224,7 +224,7 @@ Windows, macOS and Linux app (latest `desktop-hub/v0.1.39`, which runs node `tes
 - `--chain-id 6913` loads the full testnet preset, so a fresh node replays from genesis with the right rules at every height in section 2.1.
 - Official bootnode: `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`.
 - Pipelined catch-up sync, fast multi-threaded startup, one node per data folder, and daily snapshots.
-- Full guide: [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md). **Every testnet node must run `testnet-v0.1.37` before block 260,000.** The same release switches to consensus v2 at 280,000 and activates multisig and the Base bridge at 300,000.
+- Full guide: [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md). **Every testnet node must run `testnet-v0.1.38` before block 340,000** (strict transaction nonces). The same release switches to consensus v2 at 280,000 and activates multisig and the Base bridge at 300,000.
 
 ---
 
