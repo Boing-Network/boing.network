@@ -14,7 +14,7 @@ A small Node app with no npm dependencies (Node 22.13+: built-in `fetch` and `no
 | | Chain head | Head height from the RPC check. Blocks are produced only when there are transactions, so a head that stays put is **not** an outage; the page shows when a new block was last seen. A head that goes backwards is degraded. |
 | | Bootnode | TCP connect to `bootnode.boing.network:4001` |
 | | Faucet | `boing_getBalance` of the public faucet account: down below one 20 BOING claim, degraded below 2,000 BOING |
-| Websites | boing.network, docs.boing.network, boing.observer, boing.express | HTTP GET, 2xx/3xx |
+| Websites | boing.network, docs.boing.network, boing.observer, boing.express | HTTP GET, 2xx/3xx. A short maintenance notice or a maintenance title or main heading reports degraded. |
 | boing.finance | App, its RPC proxy (`/api/boing-rpc`), API Worker (`boing-api-prod`), native DEX directory | HTTP GET / `boing_health` |
 
 Failed probes are retried once after 2 s before they count. Responses slower than 5 s count as
