@@ -76,20 +76,20 @@ pub fn decode_bincode_limited<T: serde::de::DeserializeOwned>(
 
 /// Write `bytes` to `path` via a same-directory temp file + rename (crash-safe).
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), PersistenceError> {
-    let tmp = path.with_extension(format!(
-        "{}.tmp",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("bin")
-    ));
-    // Prefer "*.bin.tmp" style when the path already ends in .bin (matches existing callers).
-    let tmp = if path.extension().and_then(|e| e.to_str()) == Some("bin") {
-        path.with_extension("bin.tmp")
-    } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
-        path.with_extension("json.tmp")
-    } else {
-        tmp
-    };
-    std::fs::write(&tmp, bytes)?;
+    use std::io::Write;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    // A rename alone can expose a zero-length file after abrupt VM shutdown.
+    {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
     std::fs::rename(&tmp, path)?;
+    #[cfg(unix)]
+    if let Some(dir) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
     Ok(())
 }
 
@@ -575,9 +575,7 @@ impl Persistence {
         let path = self.chain_dir().join(LAST_LOCAL_VOTE_ROUND_FILE);
         let bytes = bincode::serialize(&round)
             .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-        let tmp = path.with_extension("bin.tmp");
-        std::fs::write(&tmp, bytes)?;
-        std::fs::rename(tmp, path)?;
+        write_atomic(&path, &bytes)?;
         Ok(())
     }
 
@@ -709,9 +707,7 @@ impl Persistence {
         } else {
             let ov_bytes = bincode::serialize(state.open_validators())
                 .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-            let tmp = ov_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, ov_bytes)?;
-            std::fs::rename(tmp, &ov_path)?;
+            write_atomic(&ov_path, &ov_bytes)?;
         }
         let names_path = self.state_dir().join(NAMES_FILE);
         if state.names().is_empty() {
@@ -721,9 +717,7 @@ impl Persistence {
         } else {
             let bytes = bincode::serialize(state.names())
                 .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-            let tmp = names_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, &names_path)?;
+            write_atomic(&names_path, &bytes)?;
         }
         let sample_offers_path = self.state_dir().join(SAMPLE_OFFERS_FILE);
         if state.sample_offers().is_empty() {
@@ -733,9 +727,7 @@ impl Persistence {
         } else {
             let bytes = bincode::serialize(state.sample_offers())
                 .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-            let tmp = sample_offers_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, &sample_offers_path)?;
+            write_atomic(&sample_offers_path, &bytes)?;
         }
         let sample_serve_path = self.state_dir().join(SAMPLE_SERVE_FILE);
         if state.sample_serve().is_empty() {
@@ -745,9 +737,7 @@ impl Persistence {
         } else {
             let bytes = bincode::serialize(state.sample_serve())
                 .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-            let tmp = sample_serve_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, &sample_serve_path)?;
+            write_atomic(&sample_serve_path, &bytes)?;
         }
         let slash_appeals_path = self.state_dir().join(SLASH_APPEALS_FILE);
         if state.slash_appeals().is_empty() {
@@ -756,9 +746,7 @@ impl Persistence {
             }
         } else {
             let bytes = encode_slash_appeals_v5(state.slash_appeals())?;
-            let tmp = slash_appeals_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, &slash_appeals_path)?;
+            write_atomic(&slash_appeals_path, &bytes)?;
         }
         let governance_path = self.state_dir().join(GOVERNANCE_REGISTRY_FILE);
         if state.governance().is_empty() {
@@ -767,9 +755,7 @@ impl Persistence {
             }
         } else {
             let bytes = encode_governance_registry_v1(state.governance())?;
-            let tmp = governance_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, &governance_path)?;
+            write_atomic(&governance_path, &bytes)?;
         }
         let qa_policy_path = self.state_dir().join(QA_POLICY_FILE);
         if state.qa_policy().is_empty() {
@@ -778,9 +764,7 @@ impl Persistence {
             }
         } else {
             let bytes = encode_qa_policy_v1(state.qa_policy())?;
-            let tmp = qa_policy_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, &qa_policy_path)?;
+            write_atomic(&qa_policy_path, &bytes)?;
         }
         let js_path = self.state_dir().join(OPEN_VALIDATOR_JAIL_STATS_FILE);
         if state.open_validators().last_jail.is_empty() {
@@ -790,9 +774,7 @@ impl Persistence {
         } else {
             let bytes = bincode::serialize(&state.open_validators().last_jail)
                 .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-            let tmp = js_path.with_extension("bin.tmp");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, &js_path)?;
+            write_atomic(&js_path, &bytes)?;
         }
         Ok(())
     }
@@ -861,6 +843,12 @@ impl Persistence {
             },
         )?;
 
+        if chain.height() != meta.height || chain.latest_hash() != meta.latest_hash {
+            return Err(PersistenceError::Serialization(format!(
+                "Chain tip differs from saved metadata at height {}",
+                meta.height
+            )));
+        }
         Ok(Some(chain))
     }
 
@@ -872,6 +860,11 @@ impl Persistence {
             )));
         }
         let block_bytes = read_file_limited(&block_path, MAX_PERSIST_BLOCK_FILE_BYTES)?;
+        if block_bytes.is_empty() {
+            return Err(PersistenceError::Serialization(format!(
+                "Empty block at height {height}"
+            )));
+        }
         Block::from_bincode(&block_bytes)
             .map_err(|e| PersistenceError::Serialization(e.to_string()))
     }
@@ -990,9 +983,7 @@ impl Persistence {
         });
         let bytes = serde_json::to_vec_pretty(&v)
             .map_err(|e| PersistenceError::Serialization(e.to_string()))?;
-        let tmp = self.stake_validator_set_path().with_extension("json.tmp");
-        std::fs::write(&tmp, bytes)?;
-        std::fs::rename(tmp, self.stake_validator_set_path())?;
+        write_atomic(&self.stake_validator_set_path(), &bytes)?;
         Ok(())
     }
 
@@ -1690,5 +1681,44 @@ mod qa_pending_file_tests {
         );
         assert_eq!(back.state_root_full_rebuild(), st.state_root_full_rebuild());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod durable_tests {
+    use super::*;
+
+    #[test]
+    fn durable_replace_and_failed_write_preserve_last_commit() {
+        let dir = std::env::temp_dir().join(format!("boing-atomic-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("meta.bin");
+        write_atomic(&file, b"old").unwrap();
+        write_atomic(&file, b"new").unwrap();
+        let tmp = dir.join("meta.bin.tmp");
+        assert!(!tmp.exists());
+        std::fs::create_dir(&tmp).unwrap();
+        assert!(write_atomic(&file, b"broken").is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"new");
+        std::fs::remove_dir(tmp).unwrap();
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn empty_block_reports_height() {
+        let dir = std::env::temp_dir().join(format!("boing-empty-{}", std::process::id()));
+        let store = Persistence::new(&dir);
+        store.ensure_dirs().unwrap();
+        let file = store.blocks_dir().join("123.bin");
+        std::fs::write(&file, []).unwrap();
+        assert!(store
+            .load_block_required(123)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("123"));
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

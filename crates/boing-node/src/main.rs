@@ -262,13 +262,24 @@ fn main() -> anyhow::Result<()> {
     {
         std::env::set_var("BOING_CHAIN_ID", v);
     }
-    tokio::runtime::Builder::new_multi_thread()
+    // Keep the exclusive guard through runtime teardown so no writer can start
+    // another commit after the shutdown barrier.
+    let mut shutdown_guard = None;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
-        .build()?
-        .block_on(run(args))
+        .build()?;
+    let result = runtime.block_on(run(args, &mut shutdown_guard));
+    runtime.shutdown_timeout(Duration::from_secs(5));
+    drop(shutdown_guard);
+    result
 }
 
-async fn run(args: Args) -> anyhow::Result<()> {
+async fn run(
+    args: Args,
+    shutdown_guard: &mut Option<tokio::sync::OwnedRwLockWriteGuard<node::BoingNode>>,
+) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new(
             std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()),
@@ -1289,7 +1300,22 @@ async fn run(args: Args) -> anyhow::Result<()> {
         });
     }
 
-    server.await?;
+    let shutdown = async {
+        #[cfg(unix)]
+        tokio::select! {
+            _ = terminate.recv() => {},
+            _ = tokio::signal::ctrl_c() => {},
+        }
+        #[cfg(not(unix))]
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    // Stop accepting RPC work, then wait for in-flight state writes to finish.
+    tokio::select! {
+        result = std::future::IntoFuture::into_future(server) => result?,
+        _ = shutdown => {},
+    }
+    *shutdown_guard = Some(node.write_owned().await);
+    tracing::info!("Shutdown barrier reached: node writes drained");
     Ok(())
 }
 
