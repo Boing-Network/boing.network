@@ -8,7 +8,7 @@
     { "label": "treasury", "account": "CEREMONY:treasury", "boing": 190000000 },
     { "label": "operations", "account": "CEREMONY:operations", "boing": 10000000 },
     { "label": "community_quests", "account": "CEREMONY:community_quests", "boing": 60000000 },
-    { "label": "community_bug_bounty", "account": "CEREMONY:community_bug_bounty", "boing": 29822000 },
+    { "label": "community_bug_bounty", "account": "CEREMONY:community_bug_bounty", "boing": 28972000 },
     { "label": "community_grants", "account": "CEREMONY:community_grants", "boing": 60000000 },
     { "label": "team_nico_vest_m24", "account": "CEREMONY:team_nico_vest_m24", "boing": 25000000 },
     { "label": "team_nico_vest_m36", "account": "CEREMONY:team_nico_vest_m36", "boing": 25000000 },
@@ -25,6 +25,17 @@
     { "report": "GHSA-rvrw-jpg8-jgx7", "recipient": "PENDING:jes16jupyter", "boing": 75000, "vesting": { "first_unlock": "2026-12-11", "steps": 36 } },
     { "report": "GHSA-95j2-c2vw-3m83", "recipient": "PENDING:jes16jupyter", "boing": 20000 },
     { "report": "GHSA-6fpx-vjfx-7h9j", "recipient": "PENDING:jes16jupyter", "boing": 1500 },
-    { "report": "GHSA-5rjf-qg28-h7rf", "recipient": "PENDING:jes16jupyter", "boing": 1500 }
+    { "report": "GHSA-5rjf-qg28-h7rf", "recipient": "PENDING:jes16jupyter", "boing": 1500 },
+    { "report": "GHSA-87m2-hvcj-chg3", "recipient": "PENDING:jes16jupyter", "boing": 300000, "vesting": { "first_unlock": "2026-12-21", "steps": 36 } },
+    { "report": "GHSA-rc7f-6m44-f4j9", "recipient": "PENDING:jes16jupyter", "boing": 100000, "vesting": { "first_unlock": "2026-12-21", "steps": 36 } },
+    { "report": "GHSA-2774-c9f3-w5xh", "recipient": "PENDING:jes16jupyter", "boing": 85000, "vesting": { "first_unlock": "2026-12-21", "steps": 36 } },
+    { "report": "GHSA-93wf-cgv7-7rw6", "recipient": "PENDING:jes16jupyter", "boing": 85000, "vesting": { "first_unlock": "2026-12-21", "steps": 36 } },
+    { "report": "GHSA-h6fm-c9fh-gxm5", "recipient": "PENDING:jes16jupyter", "boing": 75000, "vesting": { "first_unlock": "2026-12-21", "steps": 36 } },
+    { "report": "GHSA-mgf2-q77x-pccj", "recipient": "PENDING:jes16jupyter", "boing": 75000, "vesting": { "first_unlock": "2026-12-21", "steps": 36 } },
+    { "report": "GHSA-w9j9-8v2f-g8h3", "recipient": "PENDING:jes16jupyter", "boing": 20000 },
+    { "report": "GHSA-jcg7-9gw7-927g", "recipient": "PENDING:jes16jupyter", "boing": 20000 },
+    { "report": "GHSA-v7x4-58c7-jfc8", "recipient": "PENDING:jes16jupyter", "boing": 20000 },
+    { "report": "GHSA-3qh7-xgf8-5g6p", "recipient": "PENDING:jes16jupyter", "boing": 20000 },
+    { "report": "GHSA-m2q6-2mgj-p7g3", "recipient": "PENDING:cezo484", "boing": 50000, "vesting": { "first_unlock": "2026-12-21", "steps": 36 } }
   ]
 }
