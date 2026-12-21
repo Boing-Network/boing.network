@@ -163,6 +163,46 @@ impl BlockExecutor {
             .unwrap_or(true)
     }
 
+    /// Strict nonce rule active at `height` (see [`ExecutionHistory::strict_nonce_from`]).
+    /// No history (new chains, local) = current rules = active.
+    pub fn strict_nonce_active(&self, height: u64) -> bool {
+        self.history
+            .as_ref()
+            .map(|h| h.strict_nonce_active(height))
+            .unwrap_or(true)
+    }
+
+    /// Under the strict nonce rule, check that every tx in `txs` (block order) carries exactly its
+    /// sender's next nonce, counting earlier txs of the same sender in the block, and that the
+    /// sender exists. Every included tx with a matching nonce consumes it (success or failure), so
+    /// the expected nonce advances by one per tx. Errors make the whole block invalid.
+    pub fn check_block_nonces(
+        state: &StateStore,
+        txs: &[Transaction],
+    ) -> Result<(), ExecutionError> {
+        let mut expected: std::collections::HashMap<AccountId, u64> =
+            std::collections::HashMap::new();
+        for tx in txs {
+            let next = match expected.get(&tx.sender) {
+                Some(n) => *n,
+                None => match state.get(&tx.sender) {
+                    Some(acct) => acct.nonce,
+                    None => {
+                        return Err(ExecutionError::Vm(VmError::AccountNotFound));
+                    }
+                },
+            };
+            if tx.nonce != next {
+                return Err(ExecutionError::Vm(VmError::InvalidNonce {
+                    expected: next,
+                    got: tx.nonce,
+                }));
+            }
+            expected.insert(tx.sender, next.saturating_add(1));
+        }
+        Ok(())
+    }
+
     /// Up-front VM gas rule active at `height` (see [`ExecutionHistory::vm_gas_upfront_from`]).
     /// No history (new chains, local) = current rules = active.
     pub fn vm_gas_upfront_active(&self, height: u64) -> bool {
@@ -410,6 +450,9 @@ impl BlockExecutor {
         vm.expire_qa_pending(state, block_height, block_timestamp);
         // Ledger redenomination (whole BOING -> base units) happens once, at the start of block H.
         self.prepare_state_for_height(block_height, state);
+        if self.strict_nonce_active(block_height) {
+            Self::check_block_nonces(state, txs)?;
+        }
         let denom = self.denomination_at(block_height);
         let (fee_policy, fee_remainder) = self.fee_rule_at(block_height);
         let failed_fee = self
@@ -426,7 +469,13 @@ impl BlockExecutor {
         // (same result as the parallel path for every other batch).
         let exclude_fee_recipient = self.security_v4_active(block_height);
         let vm_gas_upfront = self.vm_gas_upfront_active(block_height);
-        let batches = self.scheduler.schedule(txs);
+        // Under the strict nonce rule, conflicting txs (same sender included) run in block order,
+        // so each sender's nonces are consumed exactly as `check_block_nonces` assumed.
+        let batches = if self.strict_nonce_active(block_height) {
+            self.scheduler.schedule_in_order(txs)
+        } else {
+            self.scheduler.schedule(txs)
+        };
         let mut total_gas = 0u64;
         let mut receipts: Vec<Option<ExecutionReceipt>> = vec![None; txs.len()];
 
@@ -1294,6 +1343,96 @@ mod tests {
             payload: TransactionPayload::Transfer { to, amount },
             access_list: AccessList::new(vec![sender, to], vec![sender, to]),
         }
+    }
+
+    /// Strict nonce rule: from its height a block whose tx nonces are not exactly each sender's next
+    /// nonce (contiguous in block order) or whose sender does not exist is invalid; below it the
+    /// same tx is only a failed receipt that pays nothing.
+    #[test]
+    fn strict_nonce_rule_rejects_gapped_stale_and_unknown() {
+        const H: u64 = 10;
+        let mut exec = BlockExecutor::new();
+        exec.set_execution_history(Some(crate::history::ExecutionHistory {
+            strict_nonce_from: Some(H),
+            ..Default::default()
+        }));
+        let a = AccountId::from_bytes([1u8; 32]);
+        let b = AccountId::from_bytes([2u8; 32]);
+        let ghost = AccountId::from_bytes([7u8; 32]);
+        let proposer = AccountId::from_bytes([9u8; 32]);
+        let fresh = || {
+            let mut st = StateStore::new();
+            st.insert(Account {
+                id: a,
+                state: AccountState {
+                    balance: 100_000 * B,
+                    nonce: 5,
+                    ..Default::default()
+                },
+            });
+            st
+        };
+        // Below the gate: a far-future nonce is a failed receipt, sender untouched.
+        let mut st = fresh();
+        let (_g, r) = exec
+            .execute_block(H - 1, 0, &[tx(a, b, 1005, 1)], &mut st, proposer)
+            .expect("old rule executes");
+        assert!(!r[0].success);
+        assert_eq!(st.get(&a).unwrap().nonce, 5);
+        assert_eq!(st.get(&a).unwrap().balance, 100_000 * B);
+        // From the gate: future, gapped, stale and unknown-sender txs make the block invalid.
+        for bad in [
+            vec![tx(a, b, 1005, 1)],
+            vec![tx(a, b, 5, 1), tx(a, b, 7, 1)],
+            vec![tx(a, b, 4, 1)],
+            vec![tx(ghost, b, 0, 1)],
+        ] {
+            let mut st = fresh();
+            let err = exec.execute_block(H, 0, &bad, &mut st, proposer);
+            assert!(err.is_err(), "block {bad:?} must be invalid");
+        }
+        // Contiguous nonces are fine, including a failing tx (it consumes its nonce).
+        let mut st = fresh();
+        let (_g, r) = exec
+            .execute_block(
+                H,
+                0,
+                &[tx(a, b, 5, 1), tx(a, b, 6, 1_000_000 * B), tx(a, b, 7, 1)],
+                &mut st,
+                proposer,
+            )
+            .expect("contiguous block is valid");
+        assert!(r[0].success && !r[1].success && r[2].success);
+        assert_eq!(st.get(&a).unwrap().nonce, 8);
+        // Access lists that omit the sender cannot reorder a sender's txs (they used to batch
+        // A n6 / n7 ahead of A n5, which then failed for free on the nonce check).
+        let c = AccountId::from_bytes([3u8; 32]);
+        let x = AccountId::from_bytes([4u8; 32]);
+        let mut st = fresh();
+        st.insert(Account {
+            id: c,
+            state: AccountState {
+                balance: 100_000 * B,
+                ..Default::default()
+            },
+        });
+        let with = |sender: AccountId, nonce: u64, acc: Vec<AccountId>| Transaction {
+            nonce,
+            sender,
+            payload: TransactionPayload::Transfer { to: x, amount: 1 },
+            access_list: AccessList::new(acc.clone(), acc),
+        };
+        let block = [
+            with(c, 0, vec![c, x]),
+            with(a, 5, vec![a, x]),
+            with(a, 6, vec![]),
+            with(a, 7, vec![]),
+        ];
+        let (_g, r) = exec
+            .execute_block(H, 0, &block, &mut st, proposer)
+            .expect("valid block");
+        assert!(r.iter().all(|r| r.success), "{r:?}");
+        assert_eq!(st.get(&a).unwrap().nonce, 8);
     }
 
     #[test]

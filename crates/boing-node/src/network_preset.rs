@@ -116,6 +116,11 @@ pub const BOING_TESTNET_BRIDGE_MULTISIG_FROM: u64 = 300_000;
 /// at or above it carries a tx 33 (check before tagging). ONE-WAY once reached.
 pub const BOING_TESTNET_TX33_REFUSED_FROM: u64 = 228_000;
 
+/// First testnet height at which a block is invalid if any tx's nonce is not its sender's next
+/// nonce (strict nonce rule, `ExecutionHistory::strict_nonce_from`). Set in `testnet-v0.1.38`;
+/// every node must run it before this height.
+pub const BOING_TESTNET_STRICT_NONCE_FROM: u64 = 340_000;
+
 /// Genesis block proposer plus the accounts funded at height 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GenesisSpec {
@@ -228,6 +233,8 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         // faucet's validator grant covers it), not the 10,000 BOING stake-set minimum.
         qa_v2_min_voter_stake: Some(BOING_TESTNET_QA_V2_MIN_VOTER_STAKE),
         bls_aggregate_resolve_refused_from: Some(BOING_TESTNET_TX33_REFUSED_FROM),
+        // Strict tx nonces from 340,000 (`testnet-v0.1.38`).
+        strict_nonce_from: Some(BOING_TESTNET_STRICT_NONCE_FROM),
         reward_pool: None,
     }
 }

@@ -9,6 +9,11 @@ use boing_qa::{check_contract_deploy_full_with_metadata, QaReject, QaResult, Rul
 
 /// Default max pending transactions per sender (matches SECURITY-STANDARDS / RateLimitConfig).
 pub const DEFAULT_MAX_PENDING_PER_SENDER: usize = 16;
+/// Admission refuses a tx whose nonce is more than this far above its sender's committed nonce:
+/// it could only sit in the pool (it is never ready before the gap is filled) and use up space.
+/// Keep `--pending-txs-per-sender` at or below this, or a busy sender (e.g. the faucet) hits this
+/// limit before the pending cap.
+pub const MAX_NONCE_AHEAD: u64 = 64;
 
 /// Legacy pending cap for **zero-tip** txs only when execution gas is fully waived (`bps == 0`).
 /// Prefer a micro base fee ([`boing_tokenomics::MICRO_FEE_EXECUTION_GAS_BPS`]) so this path stays off.
@@ -830,6 +835,13 @@ pub enum MempoolError {
     /// The tx nonce is below the sender's committed nonce, so it can never execute.
     #[error("stale nonce: account nonce is {expected}, tx nonce is {got}")]
     StaleNonce { expected: u64, got: u64 },
+    /// The tx nonce is too far above the sender's committed nonce ([`MAX_NONCE_AHEAD`]).
+    #[error("nonce too far ahead: account nonce is {expected}, tx nonce is {got} (max {max_ahead} ahead)")]
+    NonceTooFarAhead {
+        expected: u64,
+        got: u64,
+        max_ahead: u64,
+    },
     /// The sender has no account on chain (nothing to charge, nothing that could execute).
     #[error("unknown sender: account has no on-chain balance; fund it before sending")]
     UnknownSender,

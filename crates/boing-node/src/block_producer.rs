@@ -164,6 +164,28 @@ impl BlockProducer {
                 "block_producer: dropped mempool txs with already-consumed nonces"
             );
         }
+        // A tx dropped above (e.g. by the signature rule) can leave a gap in its sender's run, and
+        // under the strict nonce rule a block with a gap is invalid. Keep each sender's txs
+        // contiguous from its account nonce; put the rest back in the pool (they become ready
+        // once the gap is filled). Txs from unknown senders can never execute and are dropped.
+        {
+            let (kept, held, unknown) =
+                keep_contiguous_nonces(std::mem::take(&mut signed_txs), |id| {
+                    state.get(id).map(|a| a.nonce)
+                });
+            signed_txs = kept;
+            if !held.is_empty() || unknown > 0 {
+                tracing::debug!(
+                    held = held.len(),
+                    unknown,
+                    height,
+                    "block_producer: held back txs after a nonce gap"
+                );
+            }
+            if !held.is_empty() {
+                mempool.reinsert(held);
+            }
+        }
         if signed_txs.is_empty() && !allow_empty {
             return None;
         }
@@ -302,5 +324,113 @@ impl BlockProducer {
             receipts,
             new_state,
         })
+    }
+}
+
+/// Split block candidates (in block order) into txs that keep every sender's nonces contiguous from
+/// its account nonce (`kept`), txs after a gap in their sender's run (`held`, to go back to the
+/// pool), and the number of txs whose sender has no account (dropped).
+pub(crate) fn keep_contiguous_nonces<F>(
+    txs: Vec<boing_primitives::SignedTransaction>,
+    account_nonce: F,
+) -> (
+    Vec<boing_primitives::SignedTransaction>,
+    Vec<boing_primitives::SignedTransaction>,
+    usize,
+)
+where
+    F: Fn(&boing_primitives::AccountId) -> Option<u64>,
+{
+    let mut expected: std::collections::HashMap<boing_primitives::AccountId, u64> =
+        std::collections::HashMap::new();
+    let mut blocked: std::collections::HashSet<boing_primitives::AccountId> =
+        std::collections::HashSet::new();
+    let mut kept = Vec::with_capacity(txs.len());
+    let mut held = Vec::new();
+    let mut unknown = 0usize;
+    for s in txs {
+        let sender = s.tx.sender;
+        if blocked.contains(&sender) {
+            held.push(s);
+            continue;
+        }
+        let next = match expected.get(&sender) {
+            Some(n) => Some(*n),
+            None => account_nonce(&sender),
+        };
+        match next {
+            Some(n) if s.tx.nonce == n => {
+                expected.insert(sender, n.saturating_add(1));
+                kept.push(s);
+            }
+            Some(_) => {
+                blocked.insert(sender);
+                held.push(s);
+            }
+            None => unknown += 1,
+        }
+    }
+    (kept, held, unknown)
+}
+
+#[cfg(test)]
+mod nonce_gap_tests {
+    use super::keep_contiguous_nonces;
+    use boing_primitives::{
+        AccessList, AccountId, SignedTransaction, Transaction, TransactionPayload,
+    };
+    use ed25519_dalek::SigningKey;
+
+    fn transfer(key: &SigningKey, nonce: u64) -> SignedTransaction {
+        let sender = AccountId(key.verifying_key().to_bytes());
+        SignedTransaction::new(
+            Transaction {
+                nonce,
+                sender,
+                payload: TransactionPayload::Transfer {
+                    to: AccountId([2u8; 32]),
+                    amount: 1,
+                },
+                access_list: AccessList::default(),
+            },
+            key,
+        )
+    }
+
+    /// A tx missing from the middle of a sender's run (e.g. dropped by the signature rule) holds
+    /// back that sender's later txs; other senders are unaffected; unknown senders are dropped.
+    #[test]
+    fn gap_holds_back_later_txs_of_that_sender_only() {
+        let a = SigningKey::from_bytes(&[11u8; 32]);
+        let b = SigningKey::from_bytes(&[12u8; 32]);
+        let u = SigningKey::from_bytes(&[13u8; 32]);
+        let a_id = AccountId(a.verifying_key().to_bytes());
+        let b_id = AccountId(b.verifying_key().to_bytes());
+        // a: 3, (4 missing), 5, 6; b: 0, 1; u: unknown sender.
+        let txs = vec![
+            transfer(&a, 3),
+            transfer(&b, 0),
+            transfer(&a, 5),
+            transfer(&u, 0),
+            transfer(&b, 1),
+            transfer(&a, 6),
+        ];
+        let (kept, held, unknown) = keep_contiguous_nonces(txs, |id| {
+            if *id == a_id {
+                Some(3)
+            } else if *id == b_id {
+                Some(0)
+            } else {
+                None
+            }
+        });
+        let k: Vec<(bool, u64)> = kept
+            .iter()
+            .map(|s| (s.tx.sender == a_id, s.tx.nonce))
+            .collect();
+        assert_eq!(k, vec![(true, 3), (false, 0), (false, 1)]);
+        let h: Vec<u64> = held.iter().map(|s| s.tx.nonce).collect();
+        assert_eq!(h, vec![5, 6]);
+        assert_eq!(unknown, 1);
     }
 }
