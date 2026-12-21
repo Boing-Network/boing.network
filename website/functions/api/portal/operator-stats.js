@@ -1,79 +1,47 @@
-/**
- * GET /api/portal/operator-stats?account_id_hex=0x...
- * Return per-operator stats (blocks proposed, rank) for the Operator Hub My Dashboard.
- * Data comes from D1 `blocks` table; when an indexer is running and filling blocks,
- * stats will be real. Otherwise returns nulls so the UI shows "—".
- */
-export async function onRequestGet(context) {
-  const { env, request } = context;
-  if (!env.DB) {
-    return Response.json({ ok: false, message: 'Database not configured' }, { status: 503 });
-  }
-  const url = new URL(request.url);
-  const account_id_hex = normalizeHex(url.searchParams.get('account_id_hex') || '');
-  if (!account_id_hex || account_id_hex.length !== 66) {
-    return Response.json({ ok: false, message: 'Missing or invalid account_id_hex' }, { status: 400 });
-  }
+// All-time proposal index. The leaderboard uses a different, rolling metric.
+const HEX = /^0x[0-9a-f]{64}$/;
+const headers = { 'cache-control': 'no-store' };
 
-  try {
-    const blocksTable = await env.DB.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='blocks'"
-    ).first();
-    if (!blocksTable) {
-      return Response.json({
-        ok: true,
-        blocks_proposed: null,
-        rank: null,
-        total_operators: 0,
-        uptime_estimate: null,
-        message: 'Indexer not configured',
-      });
+export function statsFor(snapshot, account) {
+  const counts = snapshot.counts;
+  const owners = snapshot.owners;
+  const byOwner = new Map();
+  let total = 0;
+  for (const [id, row] of Object.entries(counts)) {
+    const owner = owners[id] ?? id;
+    if (!HEX.test(id) || !HEX.test(owner) || !Number.isSafeInteger(row.count) || row.count <= 0 ||
+        !Number.isFinite(Date.parse(row.first)) || !Number.isFinite(Date.parse(row.last))) {
+      throw new Error('Invalid proposer row');
     }
-
-    const countResult = await env.DB.prepare(
-      'SELECT COUNT(*) as n FROM blocks WHERE proposer = ?'
-    )
-      .bind(account_id_hex)
-      .first();
-    const blocks_proposed = countResult?.n ?? 0;
-
-    const allProposers = await env.DB.prepare(
-      'SELECT proposer, COUNT(*) as c FROM blocks GROUP BY proposer ORDER BY c DESC'
-    ).all();
-    const rows = allProposers.results || [];
-    const total_operators = rows.length;
-    let rank = null;
-    for (let i = 0; i < rows.length; i++) {
-      if ((rows[i].proposer || '').toLowerCase() === account_id_hex.toLowerCase()) {
-        rank = i + 1;
-        break;
-      }
-    }
-
-    const firstLast = await env.DB.prepare(
-      'SELECT MIN(created_at) as first_at, MAX(created_at) as last_at FROM blocks WHERE proposer = ?'
-    )
-      .bind(account_id_hex)
-      .first();
-    const uptime_estimate =
-      firstLast?.first_at && firstLast?.last_at
-        ? { first_block_at: firstLast.first_at, last_block_at: firstLast.last_at }
-        : null;
-
-    return Response.json({
-      ok: true,
-      blocks_proposed: blocks_proposed > 0 ? blocks_proposed : null,
-      rank,
-      total_operators,
-      uptime_estimate,
-    });
-  } catch (e) {
-    return Response.json({ ok: false, message: 'Server error' }, { status: 500 });
+    total += row.count;
+    const v = byOwner.get(owner) ?? { count: 0, first: row.first, last: row.last };
+    v.count += row.count;
+    if (row.first < v.first) v.first = row.first;
+    if (row.last > v.last) v.last = row.last;
+    byOwner.set(owner, v);
   }
+  if (!total || total !== snapshot.end) throw new Error('Incomplete index');
+  const entry = byOwner.get(account) ?? byOwner.get(owners[account]);
+  return {
+    ok: true, indexed_height: total, indexed_at: snapshot.updated,
+    blocks_proposed: entry?.count ?? 0,
+    rank: entry ? 1 + [...byOwner.values()].filter(v => v.count > entry.count).length : null,
+    total_operators: byOwner.size,
+    uptime_estimate: entry ? { first_block_at: entry.first, last_block_at: entry.last } : null,
+  };
 }
 
-function normalizeHex(s) {
-  if (!s || typeof s !== 'string') return '';
-  const t = s.trim().toLowerCase();
-  return t.startsWith('0x') ? t : '0x' + t;
+export async function onRequestGet({ env, request }) {
+  const raw = new URL(request.url).searchParams.get('account_id_hex')?.trim().toLowerCase() ?? '';
+  const id = raw.startsWith('0x') ? raw : '0x' + raw;
+  if (!HEX.test(id)) return Response.json({ ok: false, message: 'Invalid account' }, { status: 400, headers });
+  try {
+    const row = await env.DB.prepare('SELECT payload FROM operator_proposal_index WHERE id = 1').first();
+    const index = JSON.parse(row.payload);
+    const age = Date.now() - Date.parse(index.updated);
+    if (!Number.isFinite(age) || age < -60000 || age > 10 * 60000) throw new Error('Stale index');
+    return Response.json(statsFor(index, id), { headers });
+  } catch {
+    return Response.json({ ok: false, message: 'Operator index unavailable' }, { status: 503, headers });
+  }
 }
