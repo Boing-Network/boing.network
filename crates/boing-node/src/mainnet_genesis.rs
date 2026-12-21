@@ -952,6 +952,7 @@ mod tests {
         assert!(h.security_v4_active(0) && h.vm_hardening_active(0) && h.vm_jump_strict_active(0));
         assert!(h.qa_canonical_active(0));
         assert!(h.vesting_active(0));
+        assert!(h.strict_nonce_active(0), "strict tx nonces from genesis");
         assert!(!h.multisig_active(u64::MAX - 1));
         assert!(!h.equivocation_slash_active(u64::MAX - 1));
         assert_eq!(

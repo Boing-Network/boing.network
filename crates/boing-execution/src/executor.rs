@@ -469,7 +469,13 @@ impl BlockExecutor {
         // (same result as the parallel path for every other batch).
         let exclude_fee_recipient = self.security_v4_active(block_height);
         let vm_gas_upfront = self.vm_gas_upfront_active(block_height);
-        let batches = self.scheduler.schedule(txs);
+        // Under the strict nonce rule, conflicting txs (same sender included) run in block order,
+        // so each sender's nonces are consumed exactly as `check_block_nonces` assumed.
+        let batches = if self.strict_nonce_active(block_height) {
+            self.scheduler.schedule_in_order(txs)
+        } else {
+            self.scheduler.schedule(txs)
+        };
         let mut total_gas = 0u64;
         let mut receipts: Vec<Option<ExecutionReceipt>> = vec![None; txs.len()];
 
@@ -1397,6 +1403,35 @@ mod tests {
             )
             .expect("contiguous block is valid");
         assert!(r[0].success && !r[1].success && r[2].success);
+        assert_eq!(st.get(&a).unwrap().nonce, 8);
+        // Access lists that omit the sender cannot reorder a sender's txs (they used to batch
+        // A n6 / n7 ahead of A n5, which then failed for free on the nonce check).
+        let c = AccountId::from_bytes([3u8; 32]);
+        let x = AccountId::from_bytes([4u8; 32]);
+        let mut st = fresh();
+        st.insert(Account {
+            id: c,
+            state: AccountState {
+                balance: 100_000 * B,
+                ..Default::default()
+            },
+        });
+        let with = |sender: AccountId, nonce: u64, acc: Vec<AccountId>| Transaction {
+            nonce,
+            sender,
+            payload: TransactionPayload::Transfer { to: x, amount: 1 },
+            access_list: AccessList::new(acc.clone(), acc),
+        };
+        let block = [
+            with(c, 0, vec![c, x]),
+            with(a, 5, vec![a, x]),
+            with(a, 6, vec![]),
+            with(a, 7, vec![]),
+        ];
+        let (_g, r) = exec
+            .execute_block(H, 0, &block, &mut st, proposer)
+            .expect("valid block");
+        assert!(r.iter().all(|r| r.success), "{r:?}");
         assert_eq!(st.get(&a).unwrap().nonce, 8);
     }
 

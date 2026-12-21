@@ -11,6 +11,8 @@ use boing_qa::{check_contract_deploy_full_with_metadata, QaReject, QaResult, Rul
 pub const DEFAULT_MAX_PENDING_PER_SENDER: usize = 16;
 /// Admission refuses a tx whose nonce is more than this far above its sender's committed nonce:
 /// it could only sit in the pool (it is never ready before the gap is filled) and use up space.
+/// Keep `--pending-txs-per-sender` at or below this, or a busy sender (e.g. the faucet) hits this
+/// limit before the pending cap.
 pub const MAX_NONCE_AHEAD: u64 = 64;
 
 /// Legacy pending cap for **zero-tip** txs only when execution gas is fully waived (`bps == 0`).
