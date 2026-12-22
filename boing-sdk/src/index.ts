@@ -1233,3 +1233,5 @@ export {
   type PayoutRequest,
   type SubmittedPayout,
 } from './payoutQueue.js';
+export * from './game.js';
+export * from './gameMarket.js';

@@ -367,7 +367,13 @@ export class BoingClient {
           BATCH,
         );
       }
-      return json as JsonRpcBatchResponseItem[];
+      // JSON-RPC servers can return batch responses in any order.
+      const responses = new Map(json.map(item => [item?.id, item]));
+      if (json.length !== batchBody.length || responses.size !== batchBody.length ||
+          batchBody.some(call => !responses.has(call.id))) {
+        throw new BoingRpcError(-32000, 'Incomplete or duplicate batch response ids', undefined, BATCH);
+      }
+      return batchBody.map(call => responses.get(call.id));
     } catch (err) {
       if (err instanceof BoingRpcError) throw err;
       if (err instanceof Error && err.name === 'AbortError') {

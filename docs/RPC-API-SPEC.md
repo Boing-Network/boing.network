@@ -1311,3 +1311,7 @@ L1 media blobs (see [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) for seman
 ---
 
 *Boing Network — Quality, enforced by the protocol.*
+
+## Game integration
+
+See [Game integration](GAME-INTEGRATION.md) for instance_id, optional receipt context, finalized replay, inventory and fixed-price NFT sales.
