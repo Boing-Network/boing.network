@@ -38,7 +38,7 @@ export interface GameFrame { cursor:GameCursor; block:Block; receipts:ExecutionR
 
 export async function gameInstance(client:Reader, info?:Awaited<ReturnType<Reader['getNetworkInfo']>>) {
   const net=info??await client.getNetworkInfo();
-  if(!Number.isSafeInteger(net.chain_id)||net.chain_id==null||net.finalized_height<1)
+  if(!Number.isSafeInteger(net.chain_id)||net.chain_id==null||!Number.isSafeInteger(net.finalized_height)||net.finalized_height<1)
     throw new GameHistoryError('Waiting for identified chain and first block');
   if(net.instance_id!=null){
     if(!net.instance_id.startsWith(net.chain_id+':0x')||!/^\d+:0x[0-9a-f]{64}$/.test(net.instance_id))

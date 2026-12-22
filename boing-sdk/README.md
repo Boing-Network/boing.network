@@ -21,7 +21,7 @@ flowchart LR
 npm install @boing-network/boing-sdk
 ```
 
-Current registry latest: see the npm package page (this repo's `package.json` is **`0.7.0`**). Package page: [npmjs.com/package/@boing-network/boing-sdk](https://www.npmjs.com/package/@boing-network/boing-sdk). Do **not** install unscoped [`boing-sdk`](https://www.npmjs.com/package/boing-sdk) — that name is abandoned/locked and is not updated by this repo.
+Current registry latest: see the npm package page (this repo's `package.json` is **`0.8.0`**). Package page: [npmjs.com/package/@boing-network/boing-sdk](https://www.npmjs.com/package/@boing-network/boing-sdk). Do **not** install unscoped [`boing-sdk`](https://www.npmjs.com/package/boing-sdk) — that name is abandoned/locked and is not updated by this repo.
 
 **Monorepo / contributors** (this directory):
 
@@ -304,3 +304,21 @@ Golden vectors are tied to `cargo run -p boing-primitives --example dump_bincode
 ## Game integration
 
 See [Game integration](../docs/GAME-INTEGRATION.md) for instance_id, optional receipt context, finalized replay, inventory and fixed-price NFT sales.
+
+### Sign a purchase in Express
+
+Use `@boing-network/boing-sdk@0.8.0` or later. The seller deploys one listing per offer and approves it for a single reference V5 NFT. Use an independently confirmed order and market address. Check the connected account and wallet chain before requesting a signature. Prices are bigint base units.
+
+```ts
+import { buyGameListing, fetchNextNonce, boingSendTransaction,
+  boingTxToExpressRequest, gameInstance, verifyGameSettlement } from '@boing-network/boing-sdk'
+
+const instance = await gameInstance(client)
+const purchase = await buyGameListing(client, market, order, buyer,
+  await fetchNextNonce(client, buyer))
+const txId = await boingSendTransaction(provider, boingTxToExpressRequest(purchase))
+// On your backend, after finalization, use the original order and trusted node.
+const receipt = await verifyGameSettlement(client, instance, txId, market, order, buyer)
+```
+
+The wallet chooses the signing account and nonce. A returned transaction ID alone does not establish payment. Store the expected instance, buyer and terms before submitting and credit each finalized transaction only once. The adapter handles approvals and purchases. Deployments use a separate contract deployment flow.

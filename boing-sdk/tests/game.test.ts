@@ -1,3 +1,5 @@
+import { boingSendTransaction } from '../src/walletProvider.js';
+import { boingTxToExpressRequest } from '../src/nativeValue.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { BoingClient } from '../src/client.js';
@@ -89,6 +91,14 @@ it('builds unsigned listing, per-token approval and exact-value buy with declare
   const buy=await buyGameListing(rpc,market,terms,buyer,0n);
   expect(buy.payload).toMatchObject({kind:'contractCallWithValue',value:terms.price});
   expect(buy.accessList.write).toHaveLength(4);
+  const request=boingTxToExpressRequest(buy);
+  expect(request).toMatchObject({type:'contract_call',contract:market,value:terms.price.toString(),
+    calldata:bytesToHex(gameListing(terms).calldata),access_list:{write:[buyer,market,terms.collection,terms.seller]}});
+  const sent=await boingSendTransaction({request:async args=>{
+    expect(args).toEqual({method:'boing_sendTransaction',params:[request]});
+    return {tx_id:hash(99)};
+  }},request);
+  expect(sent).toBe(hash(99));
   revoked=true;
   await expect(buyGameListing(rpc,market,terms,buyer,0n)).rejects.toThrow(/approval/);
 });
@@ -109,12 +119,27 @@ it('binds the settlement to the deployed code, buyer, inclusion, network and sal
     .map(s=>s.slice(2)).join('')+terms.price.toString(16).padStart(64,'0')};
   const receipt={success:true,finalized:true,contract:market,sender:buyer,block_hash:hash(12),tx_id:txId,
     attached_value:String(terms.price),block_height:12,tx_index:0,logs:[log]};
+  let finalHeight:number|undefined=20;
+  const inclusion={...receipt};
   const rpc=client(({id,method,params})=>({id,jsonrpc:'2.0',result:method==='boing_getNetworkInfo'?
-    {instance_id:instance,chain_id:6913,finalized_height:20}:method==='boing_getContractCode'?
+    {instance_id:instance,chain_id:6913,finalized_height:finalHeight}:method==='boing_getContractCode'?
     {bytecode:params[0]===market?bytesToHex(sale.bytecode):DEFAULT_REFERENCE_NFT_V5_RUNTIME_BYTECODE_HEX}:
-    method==='boing_getBlockByHeight'?{hash:hash(12),header:{height:12},receipts:[receipt]}:receipt}));
+    method==='boing_getBlockByHeight'?{hash:hash(12),header:{height:12},receipts:[inclusion]}:receipt}));
   const verify=()=>verifyGameSettlement(rpc,instance,txId,market,terms,buyer);
   await expect(verify()).resolves.toEqual(receipt);
+  finalHeight=undefined;
+  await expect(verify()).rejects.toThrow();
+  finalHeight=11;
+  await expect(verify()).rejects.toThrow(/Unconfirmed/);
+  finalHeight=20;
+  inclusion.tx_index=1;
+  await expect(verify()).rejects.toThrow(/inclusion/);
+  inclusion.tx_index=0;
+  inclusion.block_height=13;
+  await expect(verify()).rejects.toThrow(/inclusion/);
+  inclusion.block_height=12;
+  await expect(verifyGameSettlement(rpc,instance,txId,market,terms,hash(66))).rejects.toThrow(/Unconfirmed/);
+  await expect(verifyGameSettlement(rpc,'6913:'+hash(2),txId,market,terms,buyer)).rejects.toThrow(/Unconfirmed/);
   receipt.success=false;
   await expect(verify()).rejects.toThrow(/Unconfirmed/);
   receipt.success=true;
