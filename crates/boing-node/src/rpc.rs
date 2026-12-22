@@ -801,6 +801,90 @@ fn access_list_to_json(al: &AccessList) -> serde_json::Value {
     })
 }
 
+fn receipt_with_context(
+    r: &ExecutionReceipt,
+    block: Option<&boing_primitives::Block>,
+    head: u64,
+) -> serde_json::Value {
+    use boing_primitives::TransactionPayload;
+    let mut out = execution_receipt_to_json(r);
+    let Some(block) = block.filter(|b| b.header.height == r.block_height) else {
+        return out;
+    };
+    let Some(tx) = block
+        .transactions
+        .get(r.tx_index as usize)
+        .filter(|t| t.id() == r.tx_id)
+    else {
+        return out;
+    };
+    out["block_hash"] = format!("0x{}", hex::encode(block.hash().0)).into();
+    out["block_timestamp"] = block.header.timestamp.into();
+    out["sender"] = format!("0x{}", hex::encode(tx.sender.0)).into();
+    out["nonce"] = tx.nonce.to_string().into();
+    out["finalized"] = (r.block_height <= head).into();
+    let call = match &tx.payload {
+        TransactionPayload::ContractCallWithValue {
+            contract, value, ..
+        } => Some((contract, *value)),
+        TransactionPayload::ContractCall { contract, .. } => Some((contract, 0)),
+        _ => None,
+    };
+    if let Some((contract, value)) = call {
+        out["contract"] = format!("0x{}", hex::encode(contract.0)).into();
+        out["attached_value"] = value.to_string().into();
+    }
+    out
+}
+
+#[cfg(test)]
+mod game_receipt_tests {
+    use super::*;
+    use boing_primitives::{AccountId, Transaction, TransactionPayload};
+    #[test]
+    fn enrich_only_matching_inclusions() {
+        let mut b = crate::chain::ChainState::genesis(AccountId([1; 32]));
+        b.header.height = 42;
+        let tx = Transaction {
+            sender: AccountId([2; 32]),
+            nonce: u64::MAX,
+            payload: TransactionPayload::ContractCallWithValue {
+                contract: AccountId([3; 32]),
+                value: u128::MAX,
+                calldata: vec![],
+            },
+            access_list: Default::default(),
+        };
+        let r = ExecutionReceipt::from_tx_outcome(
+            &tx,
+            42,
+            0,
+            false,
+            123,
+            vec![],
+            vec![],
+            Some("failed".into()),
+        );
+        b.transactions.push(tx);
+        let obj = receipt_with_context(&r, Some(&b), 42);
+        assert_eq!(obj["attached_value"], u128::MAX.to_string());
+        assert_eq!(obj["nonce"], u64::MAX.to_string());
+        assert_eq!(obj["success"], false);
+        assert_eq!(obj["finalized"], true);
+        assert_eq!(obj["block_hash"], format!("0x{}", hex::encode(b.hash().0)));
+        assert_eq!(receipt_with_context(&r, Some(&b), 41)["finalized"], false);
+        b.transactions[0].nonce = 5;
+        assert_eq!(
+            receipt_with_context(&r, Some(&b), 42),
+            execution_receipt_to_json(&r)
+        );
+        assert_eq!(
+            receipt_with_context(&r, None, 42),
+            execution_receipt_to_json(&r)
+        );
+    }
+}
+
 fn execution_receipt_to_json(r: &ExecutionReceipt) -> serde_json::Value {
     serde_json::json!({
         "tx_id": format!("0x{}", hex::encode(r.tx_id.0)),
@@ -5021,6 +5105,11 @@ async fn dispatch_jsonrpc_request(
             let chain_id = std::env::var("BOING_CHAIN_ID")
                 .ok()
                 .and_then(|s| s.trim().parse::<u64>().ok());
+            // Genesis can be identical across resets. Block one anchors the actual history.
+            let instance_id = chain_id.and_then(|cid| {
+                n.block_by_height(1)
+                    .map(|b| format!("{}:0x{}", cid, hex::encode(b.hash().0)))
+            });
             let chain_name = std::env::var("BOING_CHAIN_NAME")
                 .ok()
                 .map(|s| s.trim().to_string())
@@ -5043,6 +5132,7 @@ async fn dispatch_jsonrpc_request(
                     "bridge_activation_height": bridge_activation_json(&n),
                     "receipt_retention_blocks": receipt_retention_blocks,
                     "chain_id": chain_id,
+                    "instance_id": instance_id,
                     "chain_name": chain_name,
                     "head_height": head_height,
                     // Tip after quorum commit; not a separate finality gadget (audit #61 item 21).
@@ -5964,7 +6054,11 @@ async fn dispatch_jsonrpc_request(
                 Ok(tx_id) => {
                     let n = node.read().await;
                     match n.receipts.get(&tx_id) {
-                        Some(r) => rpc_ok(id, execution_receipt_to_json(r)),
+                        Some(r) => {
+                            let block = n.block_by_height(r.block_height);
+                            let receipt = receipt_with_context(r, block.as_ref(), n.chain.height());
+                            rpc_ok(id, receipt)
+                        }
                         None => rpc_ok(id, serde_json::Value::Null),
                     }
                 }

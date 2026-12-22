@@ -380,6 +380,7 @@ export type RpcOpenApiDocument = Record<string, unknown>;
 
 /** Result of `boing_getNetworkInfo` — dApp discovery; see RPC-API-SPEC.md. */
 export interface NetworkInfo extends BoingChainParameters {
+  instance_id?: string | null;
   /** Advisory wallet/SDK version hints; omitted by older nodes. */
   client_hints?: BoingClientHints;
   /** Present when the node process sets `BOING_CHAIN_ID` (decimal). */
@@ -490,6 +491,13 @@ export interface RpcLogEntry {
 
 /** On-chain execution result for an included transaction (`boing_getTransactionReceipt`). */
 export interface ExecutionReceipt {
+  block_hash?: string;
+  block_timestamp?: number;
+  sender?: string;
+  nonce?: string;
+  finalized?: boolean;
+  contract?: string;
+  attached_value?: string;
   tx_id: string;
   block_height: number;
   tx_index: number;

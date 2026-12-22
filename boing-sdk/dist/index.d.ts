@@ -127,4 +127,6 @@ export * from './nativeValue.js';
 export * from './mainnetBeta.js';
 export * from './nativeDexV2.js';
 export { BoingPayoutQueue, createPayoutQueue, isPendingLimitError, isStaleNonceError, type PayoutQueueOptions, type PayoutRequest, type SubmittedPayout, } from './payoutQueue.js';
+export * from './game.js';
+export * from './gameMarket.js';
 //# sourceMappingURL=index.d.ts.map

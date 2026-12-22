@@ -165,3 +165,7 @@ Build calldata for your own selectors with `encodeBoingCallTyped` / `encodeBoing
 | SDKs other than TypeScript | A [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet) for Unity, Godot and .NET (NuGet `BoingNetwork.Sdk`: signing, RPC, sends, template deploys, item and token helpers). For other languages, use raw JSON-RPC plus [Sign without the SDK](/developers/sign-without-sdk/). |
 | Media blobs on mainnet | Testnet only. Off in the mainnet beta; no date yet. |
 | `.boing` names on mainnet | Testnet only. Not configured for the mainnet beta; no date yet. See [names](/developers/names/). |
+
+## Selling an individual NFT
+
+Use the [fixed-price listing flow](/developers/build-a-game/#marketplace-and-inventory) for the reference V5 NFT. This flow does not apply to multi-token, soulbound or arbitrary custom contracts.

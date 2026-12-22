@@ -300,3 +300,7 @@ Golden vectors are tied to `cargo run -p boing-primitives --example dump_bincode
 ## Planned
 
 - CLI auto-completion, contract templates. See [DEVELOPMENT-AND-ENHANCEMENTS.md](../docs/DEVELOPMENT-AND-ENHANCEMENTS.md).
+
+## Game integration
+
+See [Game integration](../docs/GAME-INTEGRATION.md) for instance_id, optional receipt context, finalized replay, inventory and fixed-price NFT sales.

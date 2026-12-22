@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Game integration
+
+- Added fixed-price reference V5 listings, approval and purchase builders, settlement verification, inventory batching, owner page checks, finalized replay and instance detection. See the [integration guide](../docs/GAME-INTEGRATION.md).
+- Added optional receipt and network context and matched batch responses by request ID.
+
 ### Changed
 
 - **Secured token timelock needs v3** — `referenceFungibleSecuredDeployBytecode` (and the `nativeTokenSecurity` builders) now throw when `FLAG_TRANSFER_UNLOCK` / `timelock` is used with any runtime other than secured v3: the v1/v2 runtimes apply the unlock check the wrong way round. New option `securedTemplateVersion: 'v2' | 'v3'` on `SecuredWizardBuildContext` and `buildReferenceFungibleSecuredDeployMetaTx` (v3 needs Blake3 active: `hashedTemplatesDeployable`). The secured v3 runtime constants changed with the template fix (transfers allowed from the unlock height).
