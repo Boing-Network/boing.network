@@ -72,6 +72,8 @@ import {referenceNftV5OwnerStorageKey} from '../src/hashedStorageTemplates.js';
 it('builds unsigned listing, per-token approval and exact-value buy with declared writes',async()=>{
   const market=hash(85),buyer=hash(68);
   const deployed=deployGameListing(terms,0n);
+  expect(deployed.accessList.read).toHaveLength(2);
+  expect(deployed.accessList.write).toEqual(deployed.accessList.read);
   expect(deployed.payload.kind).toBe('contractDeployWithPurpose');
   let revoked=false;
   const rpc=client(({id,method,params})=>{

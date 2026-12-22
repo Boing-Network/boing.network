@@ -1,6 +1,6 @@
 # Game integration
 
-Development build only. Use this checkout of boing-sdk (npm run build) and a trusted test node. The contracts have VM tests but have not had an independent audit or a live settlement rehearsal. Never use an untrusted RPC response or a wallet preview as proof of settlement.
+Development build only. Use this checkout of boing-sdk (npm run build) and a trusted test node. The contracts have VM tests but have not had an independent audit for production use. A faucet-funded purchase on testnet 6913 finalized at block 300763. Ownership, approval clearing, payment, the event and block inclusion were checked independently on a node without the new receipt fields. Never use an untrusted RPC response or a wallet preview as proof of settlement.
 
 ## Fixed-price sales
 

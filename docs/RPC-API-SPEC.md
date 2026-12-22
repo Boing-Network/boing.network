@@ -1315,3 +1315,9 @@ L1 media blobs (see [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) for seman
 ## Game integration
 
 See [Game integration](GAME-INTEGRATION.md) for instance_id, optional receipt context, finalized replay, inventory and fixed-price NFT sales.
+
+## Game settlement fields
+
+On nodes built with game support, `boing_getNetworkInfo` returns `instance_id` as decimal chain ID, a colon and the 0x-prefixed hash of block 1. It is null when unavailable. Older nodes may omit it.
+
+For matching transactions in available blocks, `boing_getTransactionReceipt` adds `block_hash`, `block_timestamp`, `sender`, `nonce` (decimal string) and `finalized` (boolean). Contract calls can include `contract` and `attached_value` (decimal base units). These fields are optional. Embedded block receipts retain their existing shape. Check both success and finality, the expected instance, contract, buyer, price and settlement event before crediting a purchase.

@@ -83,3 +83,9 @@ Prefer **`BoingClient`** from `@boing-network/boing-sdk` for retries, typing, an
 - Spec: [RPC-API-SPEC.md](https://github.com/Boing-Network/boing.network/blob/main/docs/RPC-API-SPEC.md)
 - PDF: [RPC-API-SPEC.pdf](https://boing.network/pdfs/RPC-API-SPEC.pdf)
 - Tx encoding: [BOING-SIGNED-TRANSACTION-ENCODING.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-SIGNED-TRANSACTION-ENCODING.md)
+
+## Game settlement fields
+
+On nodes built with game support, `boing_getNetworkInfo` returns `instance_id` as decimal chain ID, a colon and the 0x-prefixed hash of block 1. It is null when unavailable. Older nodes may omit it.
+
+For matching transactions in available blocks, `boing_getTransactionReceipt` adds `block_hash`, `block_timestamp`, `sender`, `nonce` (decimal string) and `finalized` (boolean). Contract calls can include `contract` and `attached_value` (decimal base units). These fields are optional. Embedded block receipts retain their existing shape. Check both success and finality, the expected instance, contract, buyer, price and settlement event before crediting a purchase.

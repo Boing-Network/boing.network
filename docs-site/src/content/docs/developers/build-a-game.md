@@ -17,7 +17,7 @@ This page takes you from nothing to a working integration on the public testnet 
 For tokens, NFTs and in-game items, see [Tokens, NFTs & game items](/developers/tokens-and-items/).
 
 :::caution[Testnet today, mainnet later (no date set)]
-Everything here runs on the public testnet. The testnet **may be reset**, which wipes balances, tokens and contracts, and nothing on it carries over to mainnet. Keep your deploy steps scripted so you can redeploy, and store contract addresses in config rather than code. The mainnet beta (chain id **6914**) is postponed, with no launch date set. Its RPC URL is not published yet, and some features (for example [media blobs](/protocol/media-blobs/)) are off in the beta.
+The core examples target the public testnet. Check node and SDK support before using the newer marketplace helpers. The testnet **may be reset**, which wipes balances, tokens and contracts, and nothing on it carries over to mainnet. Keep your deploy steps scripted so you can redeploy, and store contract addresses in config rather than code. The mainnet beta (chain id **6914**) is postponed, with no launch date set. Its RPC URL is not published yet, and some features (for example [media blobs](/protocol/media-blobs/)) are off in the beta.
 :::
 
 :::note[Boing is not EVM]
@@ -296,6 +296,31 @@ The `*WithSimulationRetry` helpers make one simulate call (heavy read) and one s
 **Browser CORS:** if browser requests to the public RPC are blocked, send them through a same-origin proxy on your site.
 
 **Fees:** every transaction pays a fee in BOING from the sender. On testnet the faucet covers it. See [Fees & denomination](/protocol/fees/). Players need a little BOING in their wallet to send anything, because sponsored (gasless) transactions are not available yet.
+
+## Marketplace and inventory
+
+These helpers require a build from the [SDK source](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk) containing the game changes. Check your installed exports. Older nodes and wallet builds can lack the new receipt fields and previews.
+
+For fixed-price native BOING sales use the exact reference V5 NFT runtime. Create one immutable listing per sale. Each step below builds a separate unsigned transaction. Sign and submit it with the correct account and wait for successful finalization before advancing.
+
+1. The seller calls `deployGameListing(order, nonce)`. The order includes collection, seller, tokenId, positive bigint price in base units and inclusive bigint lastHeight.
+2. Obtain the deployed listing address. Use `approveGameListing(client, market, order, nonce)` with the seller's next nonce. Grant permission for that token alone.
+3. The buyer supplies independently agreed terms to `buyGameListing(client, market, order, buyer, nonce)`. The builder checks the deployed code and approval. Compare the wallet preview with the order. Reject price mismatches or unexpected approvals. A preview decodes input and cannot authenticate a contract.
+4. The purchase transfers ownership and pays the seller atomically. Failed transactions may still incur fees. Verify the finalized purchase with `verifyGameSettlement(client, instance, txId, market, order, buyer)` before granting rewards. It requires an upgraded node. Missing context must not be treated as success.
+
+For known token IDs, `gameInventory(client, collection, ids)` batches up to eight owner and metadata pairs at a time. Pass layout 4 explicitly for reference V4. For discovery, call `gameInventoryPage(client, {indexer, owner, collection, cursor})` and follow nextCursor until null. The owner index can lag. Check ownership again before acting.
+
+## Resume after a disconnect
+
+Use `gameInstance(client)` to identify the chain and first block. Persist each finalized block cursor with your database updates, including empty blocks.
+
+```ts
+for await (const frame of gameFrames(client, savedCursor ?? firstHeight, { signal })) {
+  await commitEffectsAndCursor(frame.receipts, frame.cursor)
+}
+```
+
+Supply your own database handler. Process successful receipts idempotently, keyed by instance and transaction ID. Retry transport failures from the last committed cursor. Stop on missing history, a changed instance or a mismatched checkpoint. A reset that retains block 1 requires comparing the saved checkpoint hash. See the [complete integration guide](https://github.com/Boing-Network/boing.network/blob/main/docs/GAME-INTEGRATION.md).
 
 ## Next steps
 

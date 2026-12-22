@@ -1,3 +1,4 @@
+import { predictNonceDerivedContractAddress } from './create2.js';
 import { gameInstance } from './game.js';
 import { buildContractCallTransaction, buildContractCallWithValueTransaction, buildDeployWithPurposeTransaction } from './transactionBuilder.js';
 import { encodeReferenceNftApproveCalldata } from './referenceNftV4.js';
@@ -115,7 +116,9 @@ export async function verifyGameListing(client, market, order) {
 }
 /** Build unsigned transactions. The caller is responsible for network choice, fees and signing. */
 export function deployGameListing(order, nonce) {
+    const accounts = [order.seller, predictNonceDerivedContractAddress(order.seller, nonce)];
     return buildDeployWithPurposeTransaction({
+        accessList: { read: accounts, write: accounts },
         senderHex: order.seller, nonce, bytecode: gameListing(order).bytecode, purposeCategory: 'dapp'
     });
 }
