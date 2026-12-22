@@ -129,6 +129,8 @@ export async function verifyGameSettlement(
     client.getTransactionReceipt(txId),client.getNetworkInfo()]);
   const norm=(value:string)=>bytesToHex(id(value));
   if(await gameInstance(client,net)!==expectedInstance || !receipt || receipt.success!==true ||
+      !Number.isSafeInteger(receipt.block_height)||receipt.block_height<1||
+      !Number.isSafeInteger(receipt.tx_index)||receipt.tx_index<0||
       receipt.finalized!==true || !receipt.contract || !receipt.sender || !receipt.block_hash ||
       norm(receipt.tx_id)!==norm(txId)||norm(receipt.contract)!==norm(market)||norm(receipt.sender)!==norm(buyer)||
       receipt.attached_value!==String(terms.price)||receipt.block_height>net.finalized_height||
@@ -136,7 +138,8 @@ export async function verifyGameSettlement(
   const block=await client.getBlockByHeight(receipt.block_height,true,false);
   const included=block?.receipts?.[receipt.tx_index];
   if(!block?.hash||block.header.height!==receipt.block_height||norm(block.hash)!==norm(receipt.block_hash)||
-      !included?.success||norm(included.tx_id)!==norm(txId))throw Error('Settlement inclusion mismatch');
+      included?.success!==true||included.block_height!==receipt.block_height||
+      included.tx_index!==receipt.tx_index||norm(included.tx_id)!==norm(txId))throw Error('Settlement inclusion mismatch');
   const expected='0x'+[terms.collection,terms.seller,buyer,terms.tokenId,bytesToHex(word(terms.price,128))]
     .map(s=>norm(s).slice(2)).join('');
   for(const row of [receipt,included]){

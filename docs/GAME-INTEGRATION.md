@@ -1,6 +1,6 @@
 # Game integration
 
-Development build only. Use this checkout of boing-sdk (npm run build) and a trusted test node. The contracts have VM tests but have not had an independent audit for production use. A faucet-funded purchase on testnet 6913 finalized at block 300763. Ownership, approval clearing, payment, the event and block inclusion were checked independently on a node without the new receipt fields. Never use an untrusted RPC response or a wallet preview as proof of settlement.
+Use @boing-network/boing-sdk 0.8.0 or a build from this checkout and a trusted test node. The contracts have VM tests but have not had an independent audit for production use. A faucet-funded purchase on testnet 6913 finalized at block 300763. Ownership, approval clearing, payment, the event and block inclusion were checked independently on a node without the new receipt fields. Never use an untrusted RPC response or a wallet preview as proof of settlement.
 
 ## Fixed-price sales
 
@@ -53,3 +53,21 @@ The game supplies the database and handlers. Polling follows finalized blocks, i
 ## Node compatibility
 
 boing_getNetworkInfo adds instance_id (decimal chain ID, colon, 0x-prefixed block 1 hash), null when unavailable. boing_getTransactionReceipt adds block_hash, block_timestamp, sender, decimal-string nonce and finalized for matching inclusions, with contract and decimal-string attached_value where applicable. These fields may be absent for older nodes, unavailable blocks or embedded receipts. Finality alone does not imply success. verifyGameSettlement requires the upgraded direct receipt endpoint.
+
+### Sign a purchase in Express
+
+Use `@boing-network/boing-sdk@0.8.0` or later. The seller deploys one listing per offer and approves it for a single reference V5 NFT. Use an independently confirmed order and market address. Check the connected account and wallet chain before requesting a signature. Prices are bigint base units.
+
+```ts
+import { buyGameListing, fetchNextNonce, boingSendTransaction,
+  boingTxToExpressRequest, gameInstance, verifyGameSettlement } from '@boing-network/boing-sdk'
+
+const instance = await gameInstance(client)
+const purchase = await buyGameListing(client, market, order, buyer,
+  await fetchNextNonce(client, buyer))
+const txId = await boingSendTransaction(provider, boingTxToExpressRequest(purchase))
+// On your backend, after finalization, use the original order and trusted node.
+const receipt = await verifyGameSettlement(client, instance, txId, market, order, buyer)
+```
+
+The wallet chooses the signing account and nonce. A returned transaction ID alone does not establish payment. Store the expected instance, buyer and terms before submitting and credit each finalized transaction only once. The adapter handles approvals and purchases. Deployments use a separate contract deployment flow.
