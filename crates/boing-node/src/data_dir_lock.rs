@@ -19,6 +19,9 @@ pub const LOCK_FILE: &str = "LOCK";
 /// Held for as long as this process owns the data directory. Dropping it releases the lock.
 #[derive(Debug)]
 pub struct DataDirLock {
+    // Drop the diagnostic handle before releasing the authoritative lock.
+    #[cfg(windows)]
+    _pid_file: Option<File>,
     _file: File,
     path: PathBuf,
 }
@@ -74,11 +77,40 @@ pub fn acquire(data_dir: impl AsRef<Path>) -> Result<Option<DataDirLock>, DataDi
             let _ = file.seek(SeekFrom::Start(0));
             let _ = writeln!(file, "{}", std::process::id());
             let _ = file.flush();
-            Ok(Some(DataDirLock { _file: file, path }))
+            // Windows also blocks reads through another handle to a locked file.
+            // Publish the PID separately, for diagnostics only. CREATE_NEW avoids
+            // overwriting existing files and the OS cleans up even on process exit.
+            #[cfg(windows)]
+            let pid_file = {
+                use std::os::windows::fs::OpenOptionsExt;
+                const FILE_FLAG_DELETE_ON_CLOSE: u32 = 0x0400_0000;
+                OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
+                    .open(dir.join("LOCK.pid"))
+                    .and_then(|mut f| {
+                        writeln!(f, "{}", std::process::id())?;
+                        Ok(f)
+                    })
+                    .ok()
+            };
+            Ok(Some(DataDirLock {
+                #[cfg(windows)]
+                _pid_file: pid_file,
+                _file: file,
+                path,
+            }))
         }
         Err(TryLockError::WouldBlock) => {
             let mut pid = String::new();
-            let _ = file.read_to_string(&mut pid);
+            #[cfg(windows)]
+            let source = File::open(dir.join("LOCK.pid"));
+            #[cfg(not(windows))]
+            let source = Ok::<_, std::io::Error>(file);
+            if let Ok(source) = source {
+                let _ = source.take(13).read_to_string(&mut pid);
+            }
             let pid = pid.trim();
             let holder =
                 if !pid.is_empty() && pid.len() <= 10 && pid.bytes().all(|b| b.is_ascii_digit()) {
@@ -137,11 +169,25 @@ mod tests {
         let dir = fresh_dir("drop");
         let first = acquire(&dir).unwrap().expect("temp dir supports locks");
         drop(first);
+        #[cfg(windows)]
+        assert!(!dir.join("LOCK.pid").exists());
         // The LOCK file is still on disk (as after a crash); only a live holder blocks.
         assert!(dir.join(LOCK_FILE).exists());
         let again = acquire(&dir).unwrap();
         assert!(again.is_some());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn unavailable_pid_file_never_weakens_lock() {
+        let dir = fresh_dir("pid");
+        std::fs::create_dir_all(dir.join("LOCK.pid")).unwrap();
+        let first = acquire(&dir).unwrap().unwrap();
+        assert!(matches!(acquire(&dir), Err(DataDirLockError::InUse { .. })));
+        drop(first);
+        assert!(acquire(&dir).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
