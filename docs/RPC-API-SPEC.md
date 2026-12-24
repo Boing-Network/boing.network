@@ -1081,7 +1081,11 @@ Register a dApp for incentive tracking.
 
 ### boing_submitIntent
 
-Submit a signed intent for solver fulfillment.
+Submit a signed intent for solver fulfillment. The complete signed bincode value
+must fit in 64 KiB before hex encoding. Oversized or trailing data returns
+JSON-RPC error `-32602`. The in-memory pool evicts the oldest entries to stay
+within 10,000 entries and 64 MiB of signed values, including reserved payload
+capacity. Resubmitting the same verified intent does not refresh its position.
 
 | Field | Type | Description |
 |-------|------|-------------|
