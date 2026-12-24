@@ -615,6 +615,23 @@ struct JsonRpcError {
     data: Option<serde_json::Value>,
 }
 
+pub(crate) fn decode_signed_intent(input: &str) -> Result<SignedIntent, String> {
+    use crate::intent_pool::MAX_SIGNED_INTENT_BYTES;
+    use bincode::Options;
+
+    let hex = input.strip_prefix("0x").unwrap_or(input);
+    if hex.len() > MAX_SIGNED_INTENT_BYTES * 2 {
+        return Err("Signed intent exceeds size limit".into());
+    }
+    let bytes = hex::decode(hex).map_err(|e| format!("Invalid hex: {e}"))?;
+    bincode::DefaultOptions::new()
+        .with_fixint_encoding()
+        .with_limit(MAX_SIGNED_INTENT_BYTES as u64)
+        .reject_trailing_bytes()
+        .deserialize(&bytes)
+        .map_err(|e| format!("Invalid intent: {e}"))
+}
+
 fn rpc_error(id: Option<serde_json::Value>, code: i32, message: String) -> JsonRpcResponse {
     JsonRpcResponse {
         jsonrpc: "2.0",
@@ -6415,9 +6432,9 @@ async fn dispatch_jsonrpc_request(
             let params = req
                 .params
                 .and_then(|p| serde_json::from_value::<Vec<String>>(p).ok());
-            let hex_intent = match params {
-                Some(v) if !v.is_empty() => v[0].clone(),
-                _ => {
+            let hex_intent = match params.as_ref().and_then(|values| values.first()) {
+                Some(value) => value,
+                None => {
                     return (
                         StatusCode::OK,
                         rpc_error(
@@ -6428,24 +6445,21 @@ async fn dispatch_jsonrpc_request(
                     )
                 }
             };
-            match hex::decode(hex_intent.trim_start_matches("0x")) {
-                Ok(bytes) => match bincode::deserialize::<SignedIntent>(&bytes) {
-                    Ok(signed) => {
-                        let n = node.read().await;
-                        match n.submit_intent(signed) {
-                            Ok(intent_id) => {
-                                info!("RPC: intent submitted");
-                                rpc_ok(
-                                    id,
-                                    serde_json::json!({"intent_id": hex::encode(intent_id.0)}),
-                                )
-                            }
-                            Err(e) => rpc_error(id, -32000, format!("{}", e)),
+            match decode_signed_intent(hex_intent) {
+                Ok(signed) => {
+                    let n = node.read().await;
+                    match n.submit_intent(signed) {
+                        Ok(intent_id) => {
+                            info!("RPC: intent submitted");
+                            rpc_ok(
+                                id,
+                                serde_json::json!({"intent_id": hex::encode(intent_id.0)}),
+                            )
                         }
+                        Err(e) => rpc_error(id, -32000, e.to_string()),
                     }
-                    Err(e) => rpc_error(id, -32602, format!("Invalid intent: {}", e)),
-                },
-                Err(e) => rpc_error(id, -32602, format!("Invalid hex: {}", e)),
+                }
+                Err(e) => rpc_error(id, -32602, e),
             }
         }
         "boing_faucetRequest" => {
