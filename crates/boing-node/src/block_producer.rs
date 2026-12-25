@@ -240,6 +240,7 @@ impl BlockProducer {
                     e,
                 );
                 state.revert(checkpoint);
+                state.state_root_at_height(chain.height());
                 mempool.reinsert(signed_txs);
                 return None;
             }
@@ -282,6 +283,7 @@ impl BlockProducer {
                 e,
             );
             state.revert(checkpoint);
+            state.state_root_at_height(chain.height());
             mempool.reinsert(signed_txs);
             return None;
         }
@@ -318,6 +320,7 @@ impl BlockProducer {
 
         let new_state = state.snapshot();
         state.revert(checkpoint);
+        state.state_root_at_height(chain.height());
         info!("Block proposed: height={} hash={:?}", height, block.hash());
         Some(ProducedProposal {
             block,
