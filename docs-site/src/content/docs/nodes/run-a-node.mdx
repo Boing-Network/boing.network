@@ -8,7 +8,7 @@ import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 A full node downloads every block from the network, checks it, and keeps its own copy of the chain. You can
 use it as a private RPC endpoint, and it is the first step to [becoming a validator](/nodes/validator/).
 
-<Aside type="caution" title="Required upgrade: testnet-v0.1.38 before block 340,000">
+<Aside type="caution" title="Required upgrade: testnet-v0.1.38 or later before block 340,000">
 `testnet-v0.1.38` adds a stricter transaction-nonce rule at block 340,000: from there a block is rejected unless every transaction carries its sender's next nonce, so `testnet-v0.1.37` and older stop following the chain at that height. Stop the node, replace the binaries and start it again with the same command and data folder before the chain reaches 340,000.
 
 Earlier heights, all carried by the same release: At block 260,000 the December 2026 upgrade activates (up-front VM gas, the Blake3 opcode, `blobs_root` headers). `testnet-v0.1.37` changes how QA pool votes are charged from that block, so `testnet-v0.1.36` and older stop following the chain there. The same release switches the testnet to consensus v2 at block 280,000 and activates native multisig and the Base bridge at block 300,000. Stop the node, replace the binaries and start it again with the same command and data folder before the chain reaches 260,000. Remove `BOING_CONSENSUS_V2_FROM=off` if you set it: `testnet-v0.1.37` refuses to start with it. A node older than `testnet-v0.1.34` already stopped at 224,999 (anchor rotation) and is fixed by the same upgrade.
@@ -49,13 +49,13 @@ other people.
    </TabItem>
    <TabItem label="Release zip">
 
-   Use **`testnet-v0.1.38`** (current; required before block 340,000) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
+   Use **`testnet-v0.1.39`** (recommended; 0.1.38 or later is required before block 340,000) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases).
    Older releases fork from the chain at one of the activation heights (see [Troubleshooting](/nodes/troubleshooting/)).
 
    ```bash
-   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.38/release-linux-x86_64.zip
+   curl -sSLO https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.39/release-linux-x86_64.zip
    sha256sum release-linux-x86_64.zip
-   # testnet-v0.1.38 linux: 111cb8bc67c9368422c8682125b8771af8f287dd29df044bb8084f0403f441c2
+   # testnet-v0.1.39 linux: 268f455f03c22e3d70a9a7bb871f3173f3db7fe4f500a3cc0d838389258e447e
    unzip release-linux-x86_64.zip
    mv boing-node-linux-x86_64 boing-node
    mv boing-linux-x86_64 boing
