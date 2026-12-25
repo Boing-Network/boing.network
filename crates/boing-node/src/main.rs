@@ -1271,6 +1271,12 @@ async fn run(
     if args.faucet_enable {
         rpc::set_faucet_grant_ledger_dir(std::path::Path::new(&args.data_dir));
     }
+    // Prepare genesis and restored state before serving read-only proofs.
+    {
+        let mut n = node.write().await;
+        let height = n.chain.height();
+        n.state.state_root_at_height(height);
+    }
     let app = rpc::rpc_router(
         node.clone(),
         &rate_limit,

@@ -83,6 +83,11 @@ enum Undo {
     QaPolicy(Box<CommittedQaPolicy>),
 }
 
+#[cfg(test)]
+thread_local! {
+    static FULL_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// State store with Sparse Merkle tree for state_root.
 #[derive(Default)]
 pub struct StateStore {
@@ -112,6 +117,8 @@ pub struct StateStore {
     /// True once `tree`/`storage_trees` mirror the committed state up to the `dirty_*` sets below.
     /// Cleared by bulk replacements (e.g. `load_qa_pending`); the next `state_root` rebuilds fully.
     root_synced: bool,
+    // Registry borrows and undo records bypass the per-key dirty sets.
+    registries_dirty: bool,
     /// Accounts whose leaf must be recomputed at the next `state_root` (only tracked when synced).
     dirty_accounts: HashSet<AccountId>,
     /// Contract storage slots changed since the last `state_root`.
@@ -409,6 +416,8 @@ impl StateStore {
 
     /// Builds the account SMT and per-contract storage SMTs from scratch.
     fn build_full(&self) -> (SparseMerkleTree, HashMap<AccountId, SparseMerkleTree>) {
+        #[cfg(test)]
+        FULL_BUILDS.with(|n| n.set(n.get() + 1));
         // One pass groups storage by contract (a per-account storage scan would be O(accounts x slots)).
         let depth = self.storage_depth();
         let mut storage_trees: HashMap<AccountId, SparseMerkleTree> = HashMap::new();
@@ -515,6 +524,7 @@ impl StateStore {
                 }
             }
         }
+        self.registries_dirty = false;
         self.tree.root()
     }
 
@@ -547,6 +557,7 @@ impl StateStore {
             account_tree_v3_from: self.account_tree_v3_from,
             account_tree_deep: self.account_tree_deep,
             root_synced: self.root_synced,
+            registries_dirty: self.registries_dirty,
             dirty_accounts: self.dirty_accounts.clone(),
             dirty_slots: self.dirty_slots.clone(),
             dirty_qa: self.dirty_qa.clone(),
@@ -643,6 +654,7 @@ impl StateStore {
                 Undo::QaPolicy(reg) => self.qa_policy = *reg,
             }
         }
+        self.registries_dirty = true;
         // Checkpoints created after `cp` are dead (nested scopes); keep the live-position bound.
         self.last_cp_pos = self.last_cp_pos.min(cp.pos);
         if matches!(self.ov_snap_pos, Some(p) if p >= cp.pos) {
@@ -674,11 +686,28 @@ impl StateStore {
         self.tree.prove(id)
     }
 
-    /// Read-only account proof: builds an ephemeral tree so RPC can avoid taking the node write
-    /// lock (audit #61 item 20).
+    /// Bounded RPC path. Only the writer may synchronize a pending state.
+    /// An unavailable tree is different from an absent account.
+    pub fn cached_account_proof(
+        &self,
+        id: &AccountId,
+    ) -> Result<Option<crate::MerkleProof>, &'static str> {
+        if !self.root_synced
+            || self.registries_dirty
+            || !self.dirty_accounts.is_empty()
+            || !self.dirty_slots.is_empty()
+            || !self.dirty_qa.is_empty()
+        {
+            return Err("Account proof state is synchronizing; retry");
+        }
+        Ok(self.tree.prove_cached(id))
+    }
+
+    /// General-purpose library query, including uncommitted snapshots. RPC callers
+    /// must use cached_account_proof so they never trigger the offline fallback.
     pub fn prove_account_readonly(&self, id: &AccountId) -> Option<crate::MerkleProof> {
-        let (mut tree, _) = self.build_full();
-        tree.prove(id)
+        self.cached_account_proof(id)
+            .unwrap_or_else(|_| self.build_full().0.prove(id))
     }
 
     /// Merkle proof for a single contract storage slot against the contract's storage SMT.
@@ -885,6 +914,7 @@ impl StateStore {
     }
 
     pub fn open_validators_mut(&mut self) -> &mut OpenValidatorRegistry {
+        self.registries_dirty = true;
         if self.journaling() && self.snapshot_needed(self.ov_snap_pos) {
             self.ov_snap_pos = Some(self.journal.len());
             self.journal
@@ -904,6 +934,7 @@ impl StateStore {
     }
 
     pub fn names_mut(&mut self) -> &mut NameRegistry {
+        self.registries_dirty = true;
         if self.journaling() && self.snapshot_needed(self.names_snap_pos) {
             self.names_snap_pos = Some(self.journal.len());
             self.journal.push(Undo::Names(Box::new(self.names.clone())));
@@ -931,6 +962,7 @@ impl StateStore {
     }
 
     pub fn sample_offers_mut(&mut self) -> &mut SampleOfferRegistry {
+        self.registries_dirty = true;
         if self.journaling() && self.snapshot_needed(self.sample_offers_snap_pos) {
             self.sample_offers_snap_pos = Some(self.journal.len());
             self.journal
@@ -950,6 +982,7 @@ impl StateStore {
     }
 
     pub fn sample_serve_mut(&mut self) -> &mut SampleServeChallengeRegistry {
+        self.registries_dirty = true;
         if self.journaling() && self.snapshot_needed(self.sample_serve_snap_pos) {
             self.sample_serve_snap_pos = Some(self.journal.len());
             self.journal
@@ -969,6 +1002,7 @@ impl StateStore {
     }
 
     pub fn slash_appeals_mut(&mut self) -> &mut SlashAppealRegistry {
+        self.registries_dirty = true;
         if self.journaling() && self.snapshot_needed(self.slash_appeals_snap_pos) {
             self.slash_appeals_snap_pos = Some(self.journal.len());
             self.journal
@@ -996,6 +1030,7 @@ impl StateStore {
     }
 
     pub fn governance_mut(&mut self) -> &mut GovernanceRegistry {
+        self.registries_dirty = true;
         if self.journaling() && self.snapshot_needed(self.governance_snap_pos) {
             self.governance_snap_pos = Some(self.journal.len());
             self.journal
@@ -1010,6 +1045,7 @@ impl StateStore {
     }
 
     pub fn qa_policy_mut(&mut self) -> &mut CommittedQaPolicy {
+        self.registries_dirty = true;
         if self.journaling() && self.snapshot_needed(self.qa_policy_snap_pos) {
             self.qa_policy_snap_pos = Some(self.journal.len());
             self.journal
@@ -1125,6 +1161,68 @@ mod tests {
         state.revert(cp);
         assert_eq!(state.get(&a).unwrap().balance, 100);
         assert!(state.get(&AccountId([3u8; 32])).is_none());
+    }
+
+    #[test]
+    fn cached_proofs_never_rebuild_and_match_full_tree() {
+        let mut st = StateStore::new();
+        let id = AccountId([1; 32]);
+        let absent = AccountId([0; 32]);
+        for i in 1..=128 {
+            st.insert(acct(i, i as u128));
+            st.merge_contract_storage(AccountId([i; 32]), [i; 32], [i; 32]);
+        }
+        st.set_contract_code(id, vec![1, 2, 3]);
+        st.set_account_tree_v3_activation(Some(5));
+        st.set_storage_tree_v2_activation(Some(5));
+        assert!(st.cached_account_proof(&id).is_err());
+        for height in [4, 5] {
+            let root = st.state_root_at_height(height);
+            let mut full = st.build_full().0;
+            let expected = bincode::serialize(&full.prove(&id).unwrap()).unwrap();
+            let before = FULL_BUILDS.with(|n| n.get());
+            for _ in 0..64 {
+                let proof = st.cached_account_proof(&id).unwrap().unwrap();
+                assert_eq!(proof.root, root);
+                assert!(proof.verify());
+                assert_eq!(bincode::serialize(&proof).unwrap(), expected);
+                assert!(st.cached_account_proof(&absent).unwrap().is_none());
+                assert!(st.prove_account_readonly(&id).is_some());
+            }
+            assert_eq!(FULL_BUILDS.with(|n| n.get()), before);
+        }
+    }
+
+    #[test]
+    fn cached_proofs_follow_writes_snapshots_and_reverts() {
+        let mut st = StateStore::new();
+        let id = AccountId([1; 32]);
+        st.insert(acct(1, 10));
+        let original = st.state_root();
+        let snapshot = st.snapshot();
+        let cp = st.checkpoint();
+        st.get_mut(&id).unwrap().balance += 1;
+        assert!(st.cached_account_proof(&id).is_err());
+        st.state_root();
+        st.merge_contract_storage(id, [3; 32], [4; 32]);
+        assert!(st.cached_account_proof(&id).is_err());
+        st.state_root();
+        st.qa_policy_mut().registry_json = Some("{}".into());
+        assert!(st.cached_account_proof(&id).is_err());
+        let changed = st.state_root();
+        assert_ne!(original, changed);
+        assert_eq!(st.cached_account_proof(&id).unwrap().unwrap().root, changed);
+        assert_eq!(
+            snapshot.cached_account_proof(&id).unwrap().unwrap().root,
+            original
+        );
+        st.revert(cp);
+        assert!(st.cached_account_proof(&id).is_err());
+        assert_eq!(st.state_root(), original);
+        assert_eq!(
+            st.cached_account_proof(&id).unwrap().unwrap().root,
+            original
+        );
     }
 
     fn acct(b: u8, balance: u128) -> Account {
@@ -1555,6 +1653,18 @@ mod tests {
             entered_height: n as u64,
             entered_timestamp: None,
         };
+        // A pending QA change affects the root even for unrelated accounts.
+        let mut with_qa = StateStore::new();
+        with_qa.insert(acct(1, 10));
+        let id = AccountId([1; 32]);
+        with_qa.state_root();
+        with_qa.insert_qa_pending(Hash([2; 32]), qa_rec(2));
+        assert!(with_qa.cached_account_proof(&id).is_err());
+        with_qa.state_root();
+        assert_eq!(
+            with_qa.cached_account_proof(&id).unwrap().unwrap().root,
+            with_qa.state_root_full_rebuild()
+        );
         for seed in 1..=25u64 {
             let mut r = Rng(0xA076_1D64_78BD_642F ^ seed.wrapping_mul(0xE703_7ED1_A0B4_28DB));
             let mut st = StateStore::new();

@@ -236,9 +236,22 @@ impl Trie {
         }
     }
 
+    /// Never expand a dirty subtree during an immutable read.
+    fn cached_hash(&self, idx: u32) -> Option<[u8; 32]> {
+        if idx == NIL {
+            return Some([0; 32]);
+        }
+        match &self.nodes[idx as usize] {
+            Node::Leaf { key, val } => Some(leaf_hash(key, val)),
+            Node::Bucket(v) => Some(leaf_hash(&v[0].0, &v[0].1)),
+            Node::Branch { hash, .. } => *hash,
+            Node::Free => None,
+        }
+    }
+
     /// Sibling hashes from the root down to `key`'s leaf (stops at the first single-entry subtree
     /// or bucket), reusing cached node hashes: O(depth) after the root has been computed.
-    fn proof_path(&mut self, key: &[u8; 32]) -> Vec<ProofStep> {
+    fn proof_path(&self, key: &[u8; 32]) -> Option<Vec<ProofStep>> {
         let mut out = Vec::new();
         let mut idx = self.root;
         let mut d = 0u32;
@@ -249,7 +262,7 @@ impl Trie {
             };
             let bit = SparseMerkleTree::path_bit(key, d);
             let (mine, sibling) = if bit == 0 { (l, r) } else { (r, l) };
-            let sibling_hash = Hash(self.hash_of(sibling));
+            let sibling_hash = Hash(self.cached_hash(sibling)?);
             out.push(ProofStep {
                 sibling_hash,
                 path_bit: bit,
@@ -257,7 +270,7 @@ impl Trie {
             idx = mine;
             d += 1;
         }
-        out
+        Some(out)
     }
 
     fn hash_of(&mut self, idx: u32) -> [u8; 32] {
@@ -469,9 +482,16 @@ impl SparseMerkleTree {
 
     /// Generate a Merkle proof for the given key.
     pub fn prove(&mut self, key: &AccountId) -> Option<MerkleProof> {
+        self.get(key)?;
+        self.root();
+        self.prove_cached(key)
+    }
+
+    /// Requires a synchronized root. Only read the requested leaf and its path.
+    pub(crate) fn prove_cached(&self, key: &AccountId) -> Option<MerkleProof> {
         let value_hash = *self.get(key)?;
-        let root = self.root();
-        let siblings = self.trie.proof_path(&key.0);
+        let root = Hash(self.trie.cached_hash(self.trie.root)?);
+        let siblings = self.trie.proof_path(&key.0)?;
         Some(MerkleProof {
             key: key.0,
             value_hash: Hash(value_hash),

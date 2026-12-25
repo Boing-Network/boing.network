@@ -86,3 +86,91 @@ fn test_prove_account() {
     let proof = node.state.prove_account(&account_id).unwrap();
     assert!(proof.verify());
 }
+
+async fn request(app: &axum::Router, id: AccountId) -> serde_json::Value {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let body = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"boing_getAccountProof","params":[hex::encode(id.0)]});
+    let req = Request::post("/")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert!(res.status().is_success());
+    serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap()
+}
+
+#[tokio::test]
+async fn rpc_uses_current_proofs_under_shared_lock() {
+    use boing_node::{rpc::rpc_router, security::RateLimitConfig};
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
+    let node = Arc::new(RwLock::new(node_with_accounts()));
+    let app = rpc_router(node.clone(), &RateLimitConfig::default(), None, None, None);
+    let id = AccountId([0; 32]);
+    assert_eq!(
+        request(&app, id).await["error"]["message"],
+        "Account proof state is synchronizing; retry"
+    );
+    let expected = node.write().await.state.prove_account(&id).unwrap();
+    let reader = node.read().await;
+    let res = tokio::time::timeout(std::time::Duration::from_secs(5), request(&app, id))
+        .await
+        .unwrap();
+    assert_eq!(res["result"]["root"], hex::encode(expected.root.0));
+    assert_eq!(
+        res["result"]["value_hash"],
+        hex::encode(expected.value_hash.0)
+    );
+    assert_eq!(
+        res["result"]["proof"],
+        hex::encode(bincode::serialize(&expected).unwrap())
+    );
+    assert_eq!(
+        request(&app, AccountId([42; 32])).await["error"]["message"],
+        "Account not found"
+    );
+    drop(reader);
+    node.write().await.state.get_mut(&id).unwrap().balance += 1;
+    assert_eq!(
+        request(&app, id).await["error"]["message"],
+        "Account proof state is synchronizing; retry"
+    );
+    let root = node.write().await.state.state_root();
+    assert_ne!(root, expected.root);
+    assert_eq!(
+        request(&app, id).await["result"]["root"],
+        hex::encode(root.0)
+    );
+}
+
+#[test]
+fn proposal_revert_restores_committed_proof_at_activation() {
+    let mut n = node_with_accounts();
+    let id = AccountId([0; 32]);
+    let height = n.chain.height();
+    n.state.set_account_tree_v3_activation(Some(height + 1));
+    n.state.set_storage_tree_v2_activation(Some(height + 1));
+    let before = n.state.state_root_at_height(height);
+    let proposal = n
+        .producer
+        .build_block(
+            &n.chain,
+            &n.mempool,
+            &mut n.state,
+            &n.executor,
+            &n.consensus,
+            true,
+        )
+        .expect("empty proposal");
+    let committed = n.state.cached_account_proof(&id).unwrap().unwrap();
+    let proposed = proposal
+        .new_state
+        .cached_account_proof(&id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(committed.root, before);
+    assert_eq!(proposed.root, proposal.block.header.state_root);
+    assert!(committed.verify() && proposed.verify());
+}

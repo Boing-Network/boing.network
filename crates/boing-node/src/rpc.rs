@@ -5620,9 +5620,15 @@ async fn dispatch_jsonrpc_request(
                     let mut arr = [0u8; 32];
                     arr.copy_from_slice(&bytes);
                     let account_id = boing_primitives::AccountId(arr);
-                    // Read lock: ephemeral tree proof (audit #61 item 20).
-                    let n = node.read().await;
-                    if let Some(proof) = n.state.prove_account_readonly(&account_id) {
+                    // Release the read guard before serializing the owned path.
+                    let proof = node.read().await.state.cached_account_proof(&account_id);
+                    let proof = match proof {
+                        Ok(value) => value,
+                        Err(reason) => {
+                            return (StatusCode::OK, rpc_error(id, -32000, reason.into()))
+                        }
+                    };
+                    if let Some(proof) = proof {
                         match bincode::serialize(&proof) {
                             Ok(ser) => rpc_ok(
                                 id,

@@ -898,7 +898,7 @@ Get a block by hash.
 
 ### boing_getAccountProof
 
-Get a Merkle proof for an account.
+Get a Merkle proof for an account. The node reads the maintained state tree. If the index is still synchronizing, the RPC returns `-32000` with `Account proof state is synchronizing; retry`. Retry after a short delay. An absent account still returns `Account not found`.
 
 | Field | Type | Description |
 |-------|------|-------------|
