@@ -1,0 +1,4 @@
+-- Apply to the local website database after backup. Preserve command templates and timestamps.
+UPDATE network_listings SET node_download_url = 'https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.40/release-linux-x86_64.zip', node_binary_sha256 = '62f843148680937807813905a87ef5a1ea452b085f07b0330a9798bea3e78064' WHERE id = 'boing-devnet-linux';
+UPDATE network_listings SET node_download_url = 'https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.40/release-macos-aarch64.zip', node_binary_sha256 = '62348880c5e37ba382ad029724580875a8fd74e528f41940b62005515dd92ddd' WHERE id = 'boing-devnet-macos';
+UPDATE network_listings SET node_download_url = 'https://github.com/Boing-Network/boing.network/releases/download/testnet-v0.1.40/release-windows-x86_64.zip', node_binary_sha256 = '454068210d5e6e95e4eec71d7aee29abafd4426c64479152893c741c3663eccb' WHERE id = 'boing-devnet';

@@ -94,7 +94,7 @@ RPC: `http://127.0.0.1:8545/`. No bootnodes needed.
 
 Step-by-step guides: [Run a full node](https://docs.boing.network/nodes/run-a-node/) and [Become a validator](https://docs.boing.network/nodes/validator/) on docs.boing.network. Full reference: [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md).
 
-1. **Get a binary:** `testnet-v0.1.39` (recommended; version 0.1.38 or later is **required before block 340,000**, when strict transaction nonces activate; it also carries the heights of `testnet-v0.1.37`: at 260,000 up-front VM gas, the Blake3 opcode and `blobs_root` activate; consensus v2 at 280,000; multisig and the Base bridge at 300,000; do not set `BOING_CONSENSUS_V2_FROM=off`, the node refuses to start with it) from [GitHub releases](https://github.com/Boing-Network/boing.network/releases), or build `main` (`cargo build --release -p boing-node -p boing-cli`).
+1. **Get a binary:** Download [`testnet-v0.1.40`](https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.40) before block 420,000 or build the tag with `cargo build --release -p boing-node -p boing-cli`.
 
 2. **Start with the testnet consensus settings, P2P and the bootnode.** These four values must match the public nodes; with `BOING_CHAIN_ID=6913` the node applies the rest of the testnet preset (genesis, fee history, activation heights):
 
