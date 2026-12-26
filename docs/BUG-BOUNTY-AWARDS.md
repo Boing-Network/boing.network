@@ -6,7 +6,7 @@ vesting rule: [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) Â
 **Vesting:** Critical and High awards are locked on chain with native vesting
 ([BOING-NATIVE-VESTING.md](BOING-NATIVE-VESTING.md)): 36 equal monthly steps, the first on the award date (no
 cliff). The schedule cannot be cancelled. Check any schedule with `boing_getVestingSchedule [id]` or
-`boing vesting show <id>`. Medium and Low are paid in full by transfer when the fix ships.
+`boing vesting show <id>`. For awards approved before mainnet beta launches, we credit Medium and Low rewards in full at launch (genesis). For awards approved after launch, we pay these rewards in full when the fix ships. Genesis credits have no transfer transaction ID.
 
 | Report | Tier | Award (BOING) | Award date | Recipient account | Vesting schedule id | Create / payment tx |
 |--------|------|--------------:|------------|-------------------|---------------------|---------------------|
