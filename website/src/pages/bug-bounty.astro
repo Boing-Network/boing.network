@@ -21,7 +21,7 @@ const VESTING_DOC_URL = `${REPO}/blob/main/docs/BOING-NATIVE-VESTING.md`;
       <div class="page-wrap-inner">
         <h1><span class="fx-shimmer">Bug Bounty</span></h1>
         <p class="lead">
-          Find a security problem in Boing Network, report it privately, and get paid in BOING when the fix ships.
+          Report security problems privately to earn BOING for eligible findings.
         </p>
         <p><a class="btn btn-primary" href={REPORT_URL} target="_blank" rel="noopener">Report a vulnerability privately</a></p>
       </div>
@@ -39,6 +39,8 @@ const VESTING_DOC_URL = `${REPO}/blob/main/docs/BOING-NATIVE-VESTING.md`;
 
       <section class="section">
         <h2>Rewards</h2>
+        <p><strong>When will I be paid?</strong> For awards approved before mainnet beta launches, we credit Medium and Low rewards in full at launch (genesis). For awards approved after launch, we pay these rewards in full when the fix ships.</p>
+        <p>Send your public Boing account address in the private advisory. If we receive it too late for genesis, we pay the award after launch once we have your address. Never share a private key or recovery phrase.</p>
         <table class="compare-table">
           <thead>
             <tr><th>Severity</th><th>Examples</th><th>Reward, up to</th><th>How it is paid</th></tr>
@@ -46,16 +48,16 @@ const VESTING_DOC_URL = `${REPO}/blob/main/docs/BOING-NATIVE-VESTING.md`;
           <tbody>
             <tr><td><strong>Critical</strong></td><td>Breaking consensus safety, non-deterministic VM execution, stealing funds from a v12 DEX pool, bypassing signature checks</td><td>500,000 BOING</td><td>Locked on chain, unlocks over 36 months</td></tr>
             <tr><td><strong>High</strong></td><td>Halting the chain from a single peer, getting an honest validator slashed</td><td>100,000 BOING</td><td>Locked on chain, unlocks over 36 months</td></tr>
-            <tr><td><strong>Medium</strong></td><td>RPC or mempool denial of service beyond published limits, extracting fees, spoofing indexer data</td><td>20,000 BOING</td><td>In full when the fix ships</td></tr>
-            <tr><td><strong>Low / informational</strong></td><td>Minor issues with a real but small security impact</td><td>2,000 BOING</td><td>In full when the fix ships</td></tr>
+            <tr><td><strong>Medium</strong></td><td>RPC or mempool denial of service beyond published limits, extracting fees, spoofing indexer data</td><td>20,000 BOING</td><td>In full at launch for pre-launch awards, otherwise when the fix ships</td></tr>
+            <tr><td><strong>Low / informational</strong></td><td>Minor issues with a real but small security impact</td><td>2,000 BOING</td><td>In full at launch for pre-launch awards, otherwise when the fix ships</td></tr>
           </tbody>
         </table>
         <p>
-          Critical and High rewards are locked on chain when we make the award, in a vesting schedule for your account.
+          For Critical and High rewards, we create an on-chain vesting schedule at mainnet beta launch for pre-launch awards and on the award date thereafter.
           One 36th of the reward unlocks on the award date and one more each month after that, until all of it has
           unlocked after 35 months. Once the schedule exists, nobody can cancel or change it, including us. You collect
           what has unlocked whenever you like by sending a claim transaction from your account (for example
-          <code>boing vesting claim</code> with the Boing CLI). Medium and Low rewards are paid in full when the fix ships.
+          <code>boing vesting claim</code> with the Boing CLI).
           Rewards are paid in BOING. BOING has no market price yet, so we quote rewards in BOING, not dollars.
         </p>
         <p>
@@ -66,6 +68,7 @@ const VESTING_DOC_URL = `${REPO}/blob/main/docs/BOING-NATIVE-VESTING.md`;
 
       <section class="section">
         <h2>In scope</h2>
+        <p>A finding discovered on testnet can qualify if the same flaw affects an in-scope component used by mainnet beta. Issues confined to testnet are excluded.</p>
         <ul>
           <li>The Boing node: consensus, the VM, state, networking, the mempool and the RPC.</li>
           <li>The v12 DEX pool, the v2 pool factory and directory, and the mainnet beta limits that protect them.</li>
@@ -78,7 +81,7 @@ const VESTING_DOC_URL = `${REPO}/blob/main/docs/BOING-NATIVE-VESTING.md`;
         <ul>
           <li>Problems already listed as known in the mainnet beta disclosures or the launch runbook.</li>
           <li>DEX pools v1 to v11, which mainnet rejects.</li>
-          <li>Issues that affect only the testnet.</li>
+          <li>Issues specific to testnet, such as a fault limited to the testnet faucet.</li>
           <li>Third-party sites and services.</li>
           <li>Testing that harms other users or the live network. Use a local node or the testnet to reproduce.</li>
         </ul>
@@ -90,8 +93,7 @@ const VESTING_DOC_URL = `${REPO}/blob/main/docs/BOING-NATIVE-VESTING.md`;
           Every award is listed in the public
           <a href={LEDGER_URL} target="_blank" rel="noopener">bug bounty ledger</a>. For Critical and High awards the
           ledger gives the on-chain vesting schedule id, and anyone can look the schedule up with the public RPC method
-          <code>boing_getVestingSchedule</code> to see how much is locked, unlocked and claimed. Medium and Low payments
-          are listed with their transaction ids. Read more about <a href={VESTING_DOC_URL} target="_blank" rel="noopener">how
+          <code>boing_getVestingSchedule</code> to see how much is locked, unlocked and claimed. The ledger marks Medium and Low rewards credited at mainnet beta launch as paid at genesis. Later transfers include transaction IDs. Read more about <a href={VESTING_DOC_URL} target="_blank" rel="noopener">how
           native vesting works</a>.
         </p>
         <p>See also our <a href="/terms">Terms of Use</a> and <a href="/privacy">Privacy Policy</a>.</p>
