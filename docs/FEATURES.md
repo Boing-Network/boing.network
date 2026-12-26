@@ -32,7 +32,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | `boing-testnet-2` | **Retired 2026-10-24** |
 | Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
-| Latest node tag | `testnet-v0.1.39` (2026-12-25). Recommended for all operators. Includes the strict transaction nonce rule introduced by `testnet-v0.1.38` for block 340,000. |
+| Latest node tag | `testnet-v0.1.40` (2026-12-26 UTC). Required before block 420,000 on chain 6913. |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
 
@@ -205,7 +205,7 @@ Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILIT
 | Boing Bot Discord slash commands (`/passport`, `/leaderboard`, `/network`, `/link`) | live | #263, **2026-12-05** | high |
 | Fresh-node genesis→tip sync presets | shipped | `testnet-v0.1.19` **2026-10-28** (micro 1188, blobs 1200, PHASE7 1306, …) | high |
 | P2P signed-tx gossip + per-IP caps | done | NEXT-STEPS; RUNBOOK | high |
-| Desktop Network Hub | latest tag `desktop-hub/v0.1.39` **2026-12-12** (runs node `testnet-v0.1.33`; checks for updates every few hours; the Validator app from `v0.1.33` adds one-click testnet node, dashboard, charts) (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
+| Desktop Network Hub | latest tag `desktop-hub/v0.1.46` **2026-12-26** (runs node `testnet-v0.1.40`; checks for updates every few hours; the Validator app from `v0.1.33` adds one-click testnet node, dashboard, charts) (Windows installers not code-signed yet; SmartScreen warns) | tags; Authenticode still docs/readiness | high |
 | DHT / WebRTC / incentivized relays | deferred | BUILD-ROADMAP unchecked | high |
 | Light clients / bridges / cross-chain | deferred | BUILD-ROADMAP | high |
 | Mainnet launch | deferred | BUILD-ROADMAP | high |

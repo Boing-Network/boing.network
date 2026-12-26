@@ -192,7 +192,7 @@ Blocks, transactions, accounts and contracts with readable transaction summaries
 
 ### 5.4 Boing Network Hub (desktop app) — Live
 
-Windows, macOS and Linux app (latest `desktop-hub/v0.1.39`, which runs node `testnet-v0.1.33`) with signed auto-updates:
+Windows, macOS and Linux app (latest `desktop-hub/v0.1.46`, which runs node `testnet-v0.1.40`) with signed auto-updates:
 
 - **Wallet** with OS credential storage and auto-lock.
 - **Validator app:** install the official node, fast start from a checksummed snapshot, start/stop, register with one click, faucet funding, dashboard with uptime, sync and reward-pool charts, plain-language problem detection with one-click fixes, and keep-awake while the node runs.
