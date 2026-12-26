@@ -232,6 +232,7 @@ mod tests {
                 blake3_opcode: true,
                 jump_strict: true,
                 qa_canonical: false,
+                execution_safety: false,
             };
             it.run_with_qa(
                 who,
@@ -336,6 +337,7 @@ mod tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         let err = it
             .run_with_qa(

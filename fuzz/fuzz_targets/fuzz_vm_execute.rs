@@ -36,6 +36,7 @@ fn run(code: &[u8], calldata: &[u8]) -> (String, u64, Option<Vec<u8>>, [u8; 32])
         blake3_opcode: true,
         jump_strict: true,
         qa_canonical: true,
+        execution_safety: true,
     };
     let mut it = Interpreter::new(code.to_vec(), GAS);
     let r = it.run_with_qa(CALLER, CONTRACT, calldata, &mut st, &RuleRegistry::new(), ctx);

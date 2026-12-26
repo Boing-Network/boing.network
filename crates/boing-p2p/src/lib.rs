@@ -2,6 +2,7 @@
 //!
 //! Permissionless peer discovery, transaction propagation, sync.
 
+mod block_service;
 mod block_sync;
 mod discovery;
 pub mod gossip_limits;

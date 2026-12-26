@@ -84,6 +84,7 @@ impl BlockExecutor {
             self.vm.set_qa_v2_min_voter_stake(h.qa_v2_min_voter_stake);
             self.vm.set_vesting_from(h.vesting_from);
             self.vm.set_multisig_from(h.multisig_from);
+            self.vm.set_execution_safety_from(h.execution_safety_from);
             self.vm
                 .set_bls_aggregate_resolve_refused_from(h.bls_aggregate_resolve_refused_from);
             self.vm.set_call_gas_limit(
@@ -102,6 +103,7 @@ impl BlockExecutor {
             self.vm.set_qa_v2_min_voter_stake(None);
             self.vm.set_vesting_from(Some(0));
             self.vm.set_multisig_from(None);
+            self.vm.set_execution_safety_from(Some(0));
             self.vm.set_bls_aggregate_resolve_refused_from(None);
         }
         self.history = history.map(std::sync::Arc::new);
@@ -434,6 +436,7 @@ impl BlockExecutor {
             blake3_opcode: false,
             jump_strict: self.vm.vm_jump_strict_active(block_height),
             qa_canonical: self.vm.qa_canonical_active(block_height),
+            execution_safety: self.vm.execution_safety_active(block_height),
         };
         // v0.1.23 canonical QA policy: from `qa_canonical_from`, execute due on-chain QA policy
         // proposals, then run the block with the committed policy instead of the node-local one.
@@ -471,11 +474,7 @@ impl BlockExecutor {
         let vm_gas_upfront = self.vm_gas_upfront_active(block_height);
         // Under the strict nonce rule, conflicting txs (same sender included) run in block order,
         // so each sender's nonces are consumed exactly as `check_block_nonces` assumed.
-        let batches = if self.strict_nonce_active(block_height) {
-            self.scheduler.schedule_in_order(txs)
-        } else {
-            self.scheduler.schedule(txs)
-        };
+        let batches = self.execution_batches(block_height, txs);
         let mut total_gas = 0u64;
         let mut receipts: Vec<Option<ExecutionReceipt>> = vec![None; txs.len()];
 
@@ -726,6 +725,17 @@ impl BlockExecutor {
             .collect();
         Ok((total_gas, receipts))
     }
+    fn execution_batches(&self, block_height: u64, txs: &[Transaction]) -> Vec<Vec<usize>> {
+        // Use one ordered batch. Only disjoint, fully declared transfers can
+        // enter the parallel fast path below. Its fallback retains block order.
+        if self.vm.execution_safety_active(block_height) {
+            vec![(0..txs.len()).collect()]
+        } else if self.strict_nonce_active(block_height) {
+            self.scheduler.schedule_in_order(txs)
+        } else {
+            self.scheduler.schedule(txs)
+        }
+    }
 }
 
 /// Gas recorded (and charged) for a failed tx once the failed-tx fee is active: the intrinsic
@@ -879,6 +889,39 @@ mod tests {
     use boing_primitives::{
         AccessList, Account, AccountId, AccountState, Transaction, TransactionPayload,
     };
+
+    #[test]
+    fn protected_execution_preserves_block_order_across_access_lists() {
+        let mut exec = BlockExecutor::new();
+        exec.set_execution_history(Some(crate::ExecutionHistory {
+            strict_nonce_from: Some(0),
+            execution_safety_from: Some(12),
+            ..Default::default()
+        }));
+        let a = AccountId::from_bytes([1; 32]);
+        let b = AccountId::from_bytes([2; 32]);
+        let c = AccountId::from_bytes([3; 32]);
+        let d = AccountId::from_bytes([4; 32]);
+        let mut txs = [tx(a, b, 0, 1), tx(b, c, 0, 1), tx(d, c, 0, 1)];
+        for mask in 0..8 {
+            for (i, t) in txs.iter_mut().enumerate() {
+                let TransactionPayload::Transfer { to, amount } = t.payload else {
+                    unreachable!()
+                };
+                *t = tx(t.sender, to, 0, amount);
+                if mask & (1 << i) != 0 {
+                    t.access_list = AccessList::default();
+                }
+            }
+            assert_eq!(
+                exec.execution_batches(11, &txs),
+                exec.scheduler.schedule_in_order(&txs)
+            );
+            let groups = exec.execution_batches(12, &txs);
+            assert_eq!(groups.concat(), vec![0, 1, 2]);
+            assert!(!parallel_transfer_batch_is_safe(&groups[0], &txs));
+        }
+    }
 
     /// Regression (testnet stall at height 217): a transfer with an empty access list in the same block
     /// as a properly declared transfer must execute (sequentially), not fail the whole block.

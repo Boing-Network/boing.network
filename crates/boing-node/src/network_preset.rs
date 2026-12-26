@@ -121,6 +121,9 @@ pub const BOING_TESTNET_TX33_REFUSED_FROM: u64 = 228_000;
 /// every node must run it before this height.
 pub const BOING_TESTNET_STRICT_NONCE_FROM: u64 = 340_000;
 
+/// First block using execution safety rules. Earlier blocks retain their original rules.
+pub const BOING_TESTNET_EXECUTION_SAFETY_FROM: u64 = 420_000;
+
 /// Genesis block proposer plus the accounts funded at height 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GenesisSpec {
@@ -235,6 +238,7 @@ pub fn boing_testnet_history() -> ExecutionHistory {
         bls_aggregate_resolve_refused_from: Some(BOING_TESTNET_TX33_REFUSED_FROM),
         // Strict tx nonces from 340,000 (`testnet-v0.1.38`).
         strict_nonce_from: Some(BOING_TESTNET_STRICT_NONCE_FROM),
+        execution_safety_from: Some(BOING_TESTNET_EXECUTION_SAFETY_FROM),
         reward_pool: None,
     }
 }
@@ -1089,6 +1093,10 @@ mod vm_hardening_gate_tests {
         // testnet-v0.1.36: multisig and the bridge switch on together at 300,000, after the
         // 2026-12 upgrade.
         const { assert!(BOING_TESTNET_BRIDGE_MULTISIG_FROM > BOING_TESTNET_UPGRADE_2026_12_FROM) };
+        assert_eq!(
+            h.execution_safety_from,
+            Some(BOING_TESTNET_EXECUTION_SAFETY_FROM)
+        );
         assert_eq!(h.multisig_from, Some(BOING_TESTNET_BRIDGE_MULTISIG_FROM));
         assert!(!h.multisig_active(BOING_TESTNET_UPGRADE_2026_12_FROM));
         assert!(!h.multisig_active(BOING_TESTNET_BRIDGE_MULTISIG_FROM - 1));

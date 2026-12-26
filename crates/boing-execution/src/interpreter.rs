@@ -59,6 +59,8 @@ pub struct VmExecutionContext {
     /// Canonical QA policy gate (v0.1.23): in-contract `CREATE2` init code is capped at the
     /// registry's `max_bytecode_size` instead of [`boing_qa::DEFAULT_MAX_BYTECODE_SIZE`].
     pub qa_canonical: bool,
+    /// Consensus activation set by the VM, inherited by nested calls.
+    pub execution_safety: bool,
 }
 
 fn word_u64_env(n: u64) -> [u8; 32] {
@@ -406,6 +408,9 @@ impl Interpreter {
         call_depth: u8,
         exec_ctx: VmExecutionContext,
     ) -> Result<u64, VmError> {
+        if exec_ctx.execution_safety {
+            crate::native_amm_v8::check_v12_deposit(&self.code, calldata, contract_id, storage)?;
+        }
         self.caller_id = caller_id;
         self.contract_id = contract_id;
         self.exec_ctx = exec_ctx;
@@ -1068,6 +1073,7 @@ mod tests {
             native_value: true,
             jump_strict: strict,
             qa_canonical: false,
+            execution_safety: false,
             ..Default::default()
         };
         Interpreter::new(code, 1_000_000).run_with_qa(

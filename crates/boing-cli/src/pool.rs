@@ -246,6 +246,21 @@ pub fn min_out_with_slippage(quote: u128, slippage_bps: u128) -> anyhow::Result<
     Ok((quote * (10_000 - slippage_bps) / 10_000).max(1))
 }
 
+fn deposit_minimum(
+    version: PoolVersion,
+    requested: Option<u128>,
+    quote: Option<u128>,
+) -> anyhow::Result<u128> {
+    let min = requested.or(quote).unwrap_or(0);
+    if version.pulls_tokens() && min == 0 {
+        anyhow::bail!("a positive --min-liquidity is required for custody pools when no online quote is available or zero was specified");
+    }
+    if quote.is_some_and(|q| q < min) {
+        anyhow::bail!("expected LP is below --min-liquidity {min}");
+    }
+    Ok(min)
+}
+
 /// LP minted by `add_liquidity` (mirrors v8–v10 bytecode: first mint = min(a, b); then
 /// min(a * T / ra, b * T / rb)).
 pub fn quote_lp_minted(ra: u128, rb: u128, total: u128, a: u128, b: u128) -> u128 {
@@ -500,19 +515,30 @@ pub async fn add_liquidity(
     }
     let key = resolve_signing_key(s.secret.clone(), s.secret_file.clone())?;
     let pool = parse_account(pool)?;
-    let min_lp = min_liquidity.unwrap_or(0);
+    let mut quote = None;
     if !s.offline() {
         // v1..v7 ignore min_liquidity on-chain (v8 enforces it): preview it client-side either way.
         let st = read_state(rpc_url, &pool).await?;
+        if version.pulls_tokens()
+            && st.total_lp != 0
+            && !boing_execution::fair_v12_mint(
+                amount_a,
+                amount_b,
+                st.reserve_a,
+                st.reserve_b,
+                st.total_lp,
+            )
+        {
+            anyhow::bail!("deposit price or rounding loss exceeds one basis point per asset, refresh the pool and adjust the amounts");
+        }
         let lp = quote_lp_minted(st.reserve_a, st.reserve_b, st.total_lp, amount_a, amount_b);
+        quote = Some(lp);
         println!("  expected LP minted {lp}");
         if lp == 0 {
             anyhow::bail!("this deposit would mint 0 LP (amounts too small for the current ratio)");
         }
-        if lp < min_lp {
-            anyhow::bail!("expected LP {lp} < --min-liquidity {min_lp}; not submitting");
-        }
     }
+    let min_lp = deposit_minimum(version, min_liquidity, quote)?;
     let mut n = nonce_for(rpc_url, &key, s.nonce).await?;
     if version.pulls_tokens() {
         let (ta, tb) = pool_tokens(rpc_url, &pool, v8, s.offline()).await?;
@@ -902,6 +928,15 @@ mod tests {
         assert_eq!(back, c);
     }
 
+    #[test]
+    fn custody_quotes_require_a_positive_floor() {
+        let v = PoolVersion(8);
+        assert_eq!(deposit_minimum(v, None, Some(42)).unwrap(), 42);
+        assert_eq!(deposit_minimum(v, Some(40), None).unwrap(), 40);
+        assert!(deposit_minimum(v, None, None).is_err());
+        assert!(deposit_minimum(v, Some(0), Some(42)).is_err());
+        assert!(deposit_minimum(v, Some(43), Some(42)).is_err());
+    }
     #[test]
     fn quote_helpers() {
         // Doc example: 1000/2000 reserves, 100 in, 30 bps -> 180 (output-side and input-side).

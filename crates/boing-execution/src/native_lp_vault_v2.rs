@@ -470,6 +470,7 @@ mod tests {
                 blake3_opcode: false,
                 jump_strict: true,
                 qa_canonical: false,
+                execution_safety: false,
             };
             match it.run_with_qa(who, to, cd, &mut self.st, &RuleRegistry::new(), ctx) {
                 Ok(_) => Some(it.return_data.clone().unwrap_or_default()),

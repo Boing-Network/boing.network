@@ -146,8 +146,8 @@ pub use native_amm_v8::{
     constant_product_pool_bytecode_v12, constant_product_pool_bytecode_v8,
     constant_product_pool_bytecode_v9, encode_v8_add_liquidity_calldata,
     encode_v8_remove_liquidity_calldata, encode_v8_remove_liquidity_to_calldata,
-    encode_v8_swap_calldata, encode_v8_swap_to_calldata, isqrt_u128, pool_v8_lock_key,
-    NATIVE_CP_POOL_CREATE2_SALT_V10, NATIVE_CP_POOL_CREATE2_SALT_V11,
+    encode_v8_swap_calldata, encode_v8_swap_to_calldata, fair_v12_mint, isqrt_u128,
+    pool_v8_lock_key, NATIVE_CP_POOL_CREATE2_SALT_V10, NATIVE_CP_POOL_CREATE2_SALT_V11,
     NATIVE_CP_POOL_CREATE2_SALT_V12, NATIVE_CP_POOL_CREATE2_SALT_V8,
     NATIVE_CP_POOL_CREATE2_SALT_V9, NATIVE_CP_POOL_V12_MAX_FEE_BPS,
 };

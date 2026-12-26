@@ -499,6 +499,7 @@ impl P2pNode {
             let mut peer_ips: HashMap<libp2p::PeerId, IpAddr> = HashMap::new();
             let mut ip_connection_count: HashMap<IpAddr, u32> = HashMap::new();
             let mut redial = BootnodeRedial::new(Vec::new(), Instant::now());
+            let mut block_service = crate::block_service::BlockService::new(Instant::now());
             let mut gossip_limiter = PeerRateLimiter::new(&gossip);
             let report_validation = gossip.peer_scoring;
             let mut sync_inflight: HashMap<u64, request_response::OutboundRequestId> =
@@ -927,6 +928,7 @@ impl P2pNode {
                                     // Only drop the IP accounting when the peer has no remaining
                                     // connections (an earlier bug decremented on every close).
                                     gossip_limiter.forget(peer_id);
+                                    block_service.forget(peer_id);
                                     if max_connections_per_ip > 0 {
                                         if let Some(ip) = peer_ips.remove(peer_id) {
                                             if let Some(c) = ip_connection_count.get_mut(&ip) {
@@ -1200,20 +1202,20 @@ impl P2pNode {
                             }
                         } else if let SwarmEvent::Behaviour(BoingBehaviourEvent::BlockSync(
                             request_response::Event::Message {
-                                peer: _peer,
+                                peer: block_peer,
                                 message: request_response::Message::Request { request, channel, .. },
                                 ..
                             },
                         )) = ev
                         {
                             if let Some(ref provider) = block_provider {
-                                let block = match &request {
+                                let Some(block) = block_service.serve(block_peer, Instant::now(), || match &request {
                                     BlockRequest::ByHash(h) => {
                                         let hash = Hash(*h);
                                         provider.get_block_by_hash(&hash)
                                     }
                                     BlockRequest::ByHeight(h) => provider.get_block_by_height(*h),
-                                };
+                                }) else { continue };
                                 let resp = BlockResponse(block);
                                 if let Err(e) = swarm.behaviour_mut().block_sync.send_response(channel, resp) {
                                     boing_telemetry::component_warn(

@@ -1876,6 +1876,7 @@ impl BoingNode {
             blake3_opcode: false,
             jump_strict: false,
             qa_canonical: false,
+            execution_safety: false,
         };
         let policy = self.executor.fee_policy();
         // Free-path balance gate (anti-spam): zero-tip txs when execution gas is waived.
@@ -1958,6 +1959,7 @@ impl BoingNode {
             blake3_opcode: false,
             jump_strict: false,
             qa_canonical: false,
+            execution_safety: false,
         };
         let vm = self.admission_vm();
         match vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
@@ -2558,6 +2560,7 @@ impl BoingNode {
             blake3_opcode: false,
             jump_strict: false,
             qa_canonical: false,
+            execution_safety: false,
         };
         let vm = self.admission_vm();
         match vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
@@ -2604,6 +2607,7 @@ impl BoingNode {
             blake3_opcode: false,
             jump_strict: false,
             qa_canonical: false,
+            execution_safety: false,
         };
         let vm = self.admission_vm();
         match vm.execute_with_context(&signed.tx, &mut state_copy, exec_ctx) {
@@ -2893,6 +2897,7 @@ impl BoingNode {
         vm.set_vm_jump_strict_from(self.executor.vm().vm_jump_strict_from());
         vm.set_vesting_from(self.executor.vm().vesting_from());
         vm.set_multisig_from(self.executor.vm().multisig_from());
+        vm.set_execution_safety_from(self.executor.vm().execution_safety_from());
         vm.set_bls_aggregate_resolve_refused_from(
             self.executor.vm().bls_aggregate_resolve_refused_from(),
         );

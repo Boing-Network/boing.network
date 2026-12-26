@@ -339,6 +339,7 @@ pub struct Vm {
     /// admitted. Default `None` everywhere until a release turns it on; see
     /// [`crate::ExecutionHistory::multisig_from`].
     multisig_from: Option<u64>,
+    execution_safety_from: Option<u64>,
     /// Tx 33 refused in execution from this height; see
     /// [`crate::ExecutionHistory::bls_aggregate_resolve_refused_from`].
     bls_aggregate_resolve_refused_from: Option<u64>,
@@ -590,6 +591,16 @@ impl Vm {
         self.multisig_from = from;
     }
 
+    pub fn execution_safety_from(&self) -> Option<u64> {
+        self.execution_safety_from
+    }
+    pub fn set_execution_safety_from(&mut self, from: Option<u64>) {
+        self.execution_safety_from = from;
+    }
+    pub fn execution_safety_active(&self, height: u64) -> bool {
+        self.execution_safety_from.is_some_and(|h| height >= h)
+    }
+
     pub fn multisig_from(&self) -> Option<u64> {
         self.multisig_from
     }
@@ -720,6 +731,7 @@ impl Vm {
             blake3_opcode: self.blake3_active(exec_ctx.block_height),
             jump_strict: self.vm_jump_strict_active(exec_ctx.block_height),
             qa_canonical: self.qa_canonical_active(exec_ctx.block_height),
+            execution_safety: self.execution_safety_active(exec_ctx.block_height),
             ..exec_ctx
         }
     }
@@ -779,6 +791,7 @@ impl Vm {
             bridge_chain_id: None,
             vesting_from: Some(0),
             multisig_from: None,
+            execution_safety_from: Some(0),
             bls_aggregate_resolve_refused_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
@@ -814,6 +827,7 @@ impl Vm {
             bridge_chain_id: None,
             vesting_from: Some(0),
             multisig_from: None,
+            execution_safety_from: Some(0),
             bls_aggregate_resolve_refused_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
@@ -852,6 +866,7 @@ impl Vm {
             bridge_chain_id: None,
             vesting_from: Some(0),
             multisig_from: None,
+            execution_safety_from: Some(0),
             bls_aggregate_resolve_refused_from: None,
             vm_jump_strict_from: 0,
             call_gas_limit: GAS_PER_CONTRACT_CALL,
@@ -2706,7 +2721,9 @@ impl Vm {
         )
         .map_err(|e| VmError::Multisig(e.to_string()))?;
         let ms = boing_primitives::multisig_account(&tx.sender, tx.nonce);
-        if read_multisig_config(state, &ms).is_some() {
+        if (self.execution_safety_active(height) && state.get_contract_code(&ms).is_some())
+            || read_multisig_config(state, &ms).is_some()
+        {
             return Err(VmError::Multisig("multisig account already exists".into()));
         }
         Self::bump_sender_nonce(state, tx)?;
@@ -2746,7 +2763,7 @@ impl Vm {
             MULTISIG_MAX_ACTION_BYTES, MULTISIG_MAX_PROPOSAL_LIFETIME_SECS,
         };
         self.require_multisig_active(height, "MultisigPropose")?;
-        let m = read_multisig(state, &multisig)
+        let m = read_multisig_at(state, &multisig, self.execution_safety_active(height))
             .ok_or_else(|| VmError::Multisig("not a multisig account".into()))?;
         let owner_index = m
             .owner_index(&tx.sender)
@@ -2819,7 +2836,7 @@ impl Vm {
     ) -> Result<VmExecutionResult, VmError> {
         use boing_primitives::{multisig_proposal_meta_key, ProposalMeta};
         self.require_multisig_active(height, "MultisigApprove")?;
-        let m = read_multisig(state, &multisig)
+        let m = read_multisig_at(state, &multisig, self.execution_safety_active(height))
             .ok_or_else(|| VmError::Multisig("not a multisig account".into()))?;
         let owner_index = m
             .owner_index(&tx.sender)
@@ -5200,6 +5217,17 @@ pub fn bridge_attestor_of(state: &StateStore, validator: &AccountId) -> AccountI
 
 /// Read a multisig's config and owners from state (`None` if `ms` is not a multisig).
 pub fn read_multisig(state: &StateStore, ms: &AccountId) -> Option<MultisigAccount> {
+    read_multisig_at(state, ms, true)
+}
+
+fn read_multisig_at(
+    state: &StateStore,
+    ms: &AccountId,
+    protected: bool,
+) -> Option<MultisigAccount> {
+    if protected && state.get_contract_code(ms).is_some() {
+        return None;
+    }
     let config = read_multisig_config(state, ms)?;
     let owners = (0..config.owner_count)
         .map(|i| {
@@ -5391,6 +5419,8 @@ pub fn vesting_schedule_count(state: &StateStore) -> u64 {
 
 #[derive(Debug, thiserror::Error)]
 pub enum VmError {
+    #[error("Pool deposit exceeds the allowed rounding or ratio tolerance")]
+    PoolDepositOutOfBounds,
     #[error("Account not found")]
     AccountNotFound,
     #[error("Insufficient balance")]
@@ -5615,6 +5645,7 @@ mod create2_qa_unsure_tests {
                 blake3_opcode: false,
                 jump_strict: true,
                 qa_canonical: false,
+                execution_safety: false,
             },
         )
         .expect_err("Unsure CREATE2 must fail");
@@ -5710,6 +5741,7 @@ mod slash_appeal_phase14_tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         }
     }
 
@@ -7880,6 +7912,7 @@ mod bridge_tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         }
     }
 

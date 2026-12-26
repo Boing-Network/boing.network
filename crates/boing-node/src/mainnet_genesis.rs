@@ -450,6 +450,7 @@ pub fn mainnet_history() -> ExecutionHistory {
         bls_aggregate_resolve_refused_from: Some(0),
         // Strict tx nonces (a block with a wrong-nonce tx is invalid) from genesis.
         strict_nonce_from: Some(0),
+        execution_safety_from: Some(0),
         // Staking reward pool from genesis: the 500M staking reserve sits in the keyless pool
         // account and is paid monthly by validator uptime (docs/BOING-STAKING-REWARD-POOL.md).
         // `mainnet_preset` excludes the team-run genesis validator from payouts.
@@ -954,6 +955,7 @@ mod tests {
         assert!(h.security_v4_active(0) && h.vm_hardening_active(0) && h.vm_jump_strict_active(0));
         assert!(h.qa_canonical_active(0));
         assert!(h.vesting_active(0));
+        assert_eq!(h.execution_safety_from, Some(0));
         assert!(h.strict_nonce_active(0), "strict tx nonces from genesis");
         assert!(!h.multisig_active(u64::MAX - 1));
         assert!(!h.equivocation_slash_active(u64::MAX - 1));

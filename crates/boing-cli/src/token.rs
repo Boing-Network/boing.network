@@ -630,6 +630,7 @@ pub(crate) fn install_deploy(
         blake3_opcode: true,
         jump_strict: true,
         qa_canonical: false,
+        execution_safety: false,
     };
     match it.run_with_qa(
         stx.tx.sender,
@@ -1065,6 +1066,7 @@ mod tests {
             blake3_opcode: true,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         it.run_with_qa(
             stx.tx.sender,

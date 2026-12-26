@@ -117,6 +117,9 @@ pub struct ExecutionHistory {
     /// no nonce. `None` = old rule (dev chains with a history and blocks below the gate); no history
     /// (new chains) and mainnet: from genesis.
     pub strict_nonce_from: Option<u64>,
+    /// Ordered execution, disjoint native multisig and contract identities, and v12 deposit protection.
+    /// None preserves historical consensus until validators coordinate activation.
+    pub execution_safety_from: Option<u64>,
     /// Staking reward pool (monthly payouts from the genesis staking reserve by validator uptime,
     /// `boing_tokenomics::reward_pool`). `None` = the block hook never runs.
     pub reward_pool: Option<boing_tokenomics::RewardPoolRule>,

@@ -492,6 +492,7 @@ mod tests {
             blake3_opcode: true,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         let mut it = Interpreter::new(code, 10_000_000);
         match it.run_with_qa(who, token, cd, st, &boing_qa::RuleRegistry::new(), ctx) {

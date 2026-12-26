@@ -429,7 +429,7 @@ enum PoolCommands {
         amount_a: u128,
         #[arg(long)]
         amount_b: u128,
-        /// Refuse to submit if expected LP minted is below this (checked client-side)
+        /// Minimum LP to receive. Custody pools default to the online quote and require a positive value offline.
         #[arg(long)]
         min_liquidity: Option<u128>,
         #[arg(long, default_value = "v8")]

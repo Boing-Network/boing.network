@@ -151,6 +151,7 @@ fn secured_token(st: &mut StateStore, deployer: AccountId, bytecode: Vec<u8>) ->
         blake3_opcode: false,
         jump_strict: true,
         qa_canonical: false,
+        execution_safety: false,
     };
     let vm = Vm::new();
     let mk = |nonce, payload| Transaction {
