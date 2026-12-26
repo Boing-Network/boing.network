@@ -137,7 +137,7 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
     // (the first High award, GHSA-rvrw, is schedule #1).
     assert_eq!(
         node.state.get(&reporter()).unwrap().balance,
-        183_000 * BASE_UNITS_PER_BOING
+        223_000 * BASE_UNITS_PER_BOING
     );
     let bounty = g
         .allocations
@@ -146,7 +146,7 @@ fn mainnet_beta_genesis_allocations_and_v12_only_pools() {
         .unwrap();
     assert_eq!(
         node.state.get(&bounty.account).unwrap().balance,
-        28_862_000 * BASE_UNITS_PER_BOING
+        28_822_000 * BASE_UNITS_PER_BOING
     );
     assert_eq!(boing_execution::vesting_schedule_count(&node.state), 8);
     let s = boing_execution::read_vesting_schedule(&node.state, 1).expect("schedule 1");

@@ -661,14 +661,35 @@ mod tests {
             "{err}"
         );
         let g = parse_mainnet_genesis_allow_pending_awards(&json).unwrap();
-        assert_eq!(g.bounty_awards.len(), 18, "the pending award is left out");
+        assert_eq!(g.bounty_awards.len(), 20, "the pending award is left out");
+    }
+
+    #[test]
+    fn confirmed_139_awards_credit_distinct_accounts_in_full_at_launch() {
+        let template: serde_json::Value = serde_json::from_str(MAINNET_GENESIS_JSON).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&finalized_json()).unwrap();
+        v["bounty_awards"] = template["bounty_awards"].clone();
+        let g = parse_mainnet_genesis_allow_pending_awards(&v.to_string()).unwrap();
+        let spec = mainnet_genesis_spec(&g);
+        let mut recipients = Vec::new();
+        for report in ["GHSA-px27-jjfc-6m95", "GHSA-893c-c79q-pfhp"] {
+            let award = g.bounty_awards.iter().find(|a| a.report == report).unwrap();
+            assert_eq!(award.boing, 20_000);
+            assert!(award.vesting.is_none());
+            assert!(!recipients.contains(&award.recipient));
+            recipients.push(award.recipient);
+            assert!(spec.allocations.contains(&(
+                award.recipient,
+                20_000 * boing_primitives::BASE_UNITS_PER_BOING
+            )));
+        }
     }
 
     #[test]
     fn bounty_awards_are_paid_at_genesis_from_the_bug_bounty_share() {
         let g = parse_mainnet_genesis(&finalized_json()).unwrap();
         let total: u64 = g.bounty_awards.iter().map(|b| b.boing).sum();
-        assert_eq!(total, 1_138_000, "docs/BUG-BOUNTY-AWARDS.md pending awards");
+        assert_eq!(total, 1_178_000, "docs/BUG-BOUNTY-AWARDS.md pending awards");
         let spec = mainnet_genesis_spec(&g);
         let reporter = AccountId([0xB0; 32]);
         let paid: u128 = spec
@@ -685,7 +706,7 @@ mod tests {
             1,
             "one entry per recipient"
         );
-        assert_eq!(paid, 183_000 * boing_primitives::BASE_UNITS_PER_BOING);
+        assert_eq!(paid, 223_000 * boing_primitives::BASE_UNITS_PER_BOING);
         assert_eq!(spec.vesting.len(), 8, "Critical and High awards vest");
         let vested: u128 = spec.vesting.iter().map(|v| v.amount).sum();
         assert_eq!(vested, 955_000 * boing_primitives::BASE_UNITS_PER_BOING);
