@@ -1,5 +1,7 @@
 # Boing Network — Testnet
 
+> **Operator upgrade required before block 420,000.** Use a node that reports `execution_safety_activation_height` of 420000 in `boing_getNetworkInfo`. The v0.1.39 binaries predate these [execution rules](EXECUTION-SAFETY.md). Upgrade one node at a time and verify finality before proceeding.
+
 > 👋 **Everyday users:** create a [wallet](https://boing.express), request testnet BOING at [the faucet](https://boing.network/faucet), then watch it on [boing.observer](https://boing.observer). You do **not** need to run a node.  
 > 🛠️ **Developers:** public RPC is `https://testnet-rpc.boing.network/`. Smoke with `npm run preflight-rpc` from the tutorial package.  
 > 🛰️ **Operators:** Part 1 (nodes + bootnodes), [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md), and §9 release tags.

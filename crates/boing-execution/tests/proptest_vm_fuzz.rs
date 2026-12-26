@@ -87,6 +87,7 @@ fn mainnet_ctx() -> VmExecutionContext {
         blake3_opcode: true,
         jump_strict: true,
         qa_canonical: true,
+        execution_safety: false,
     }
 }
 

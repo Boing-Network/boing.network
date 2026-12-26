@@ -51,6 +51,7 @@ fn test_bond_unbond_claim_with_delay() {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         },
     )
     .unwrap();
@@ -81,6 +82,7 @@ fn test_bond_unbond_claim_with_delay() {
                 blake3_opcode: false,
                 jump_strict: true,
                 qa_canonical: false,
+                execution_safety: false,
             },
         )
         .unwrap_err();
@@ -103,6 +105,7 @@ fn test_bond_unbond_claim_with_delay() {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         },
     )
     .unwrap();

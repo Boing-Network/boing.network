@@ -27,6 +27,7 @@ fn ctx(h: u64, ts: u64) -> VmExecutionContext {
         blake3_opcode: false,
         jump_strict: true,
         qa_canonical: false,
+        execution_safety: false,
     }
 }
 
@@ -126,6 +127,51 @@ fn propose_transfer(ms: AccountId, amount: u128, expires_at: u64) -> Transaction
         action: MultisigAction::Transfer { to: PAYEE, amount },
         expires_at,
     }
+}
+
+#[test]
+fn native_multisig_creation_respects_contract_identity() {
+    let vm = vm_on();
+    let mut st = funded(&[(A, 10 * B)]);
+    let ms = multisig_account(&A, 0);
+    st.set_contract_code(ms, vec![0]);
+    let create = tx(
+        A,
+        0,
+        TransactionPayload::MultisigCreate {
+            owners: vec![A, BB, C],
+            threshold: 2,
+        },
+    );
+    assert!(matches!(
+        run(&vm, &mut st, &create, NOW),
+        Err(VmError::Multisig(_))
+    ));
+    assert_eq!(nonce(&st, &A), 0);
+    assert!(read_multisig(&st, &ms).is_none());
+}
+
+#[test]
+fn native_multisig_rejects_code_bearing_accounts() {
+    let (vm, mut st, ms) = setup();
+    assert!(read_multisig(&st, &ms).is_some());
+    st.set_contract_code(ms, vec![0]);
+    let before = bal(&st, &ms);
+    assert!(read_multisig(&st, &ms).is_none());
+    assert!(matches!(
+        run(
+            &vm,
+            &mut st,
+            &tx(A, 1, propose_transfer(ms, B, NOW + DAY)),
+            NOW
+        ),
+        Err(VmError::Multisig(_))
+    ));
+    assert!(matches!(
+        run(&vm, &mut st, &tx(BB, 0, approve(ms, 1)), NOW),
+        Err(VmError::Multisig(_))
+    ));
+    assert_eq!(bal(&st, &ms), before);
 }
 
 #[test]

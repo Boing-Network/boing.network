@@ -1125,3 +1125,94 @@ fn safety_state_above_the_tip_is_a_signing_floor() {
     assert!(net.nodes.iter().all(|n| n.chain.height() == 2));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Install the gate one replica at a time. All five validators must agree
+/// throughout the rollout, then a fresh non-voting replica must replay it.
+#[test]
+fn rolling_execution_safety_activation_and_certified_replay() {
+    // Signature policy is process-wide. Keep this chain separate from legacy fixtures.
+    if std::env::var_os("BOING_REHEARSAL_CHILD").is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "rolling_execution_safety_activation_and_certified_replay",
+                "--nocapture",
+            ])
+            .env("BOING_REHEARSAL_CHILD", "1")
+            .env("BOING_CHAIN_ID", CHAIN.to_string())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    const GATE: u64 = 6;
+    let dir = std::env::temp_dir().join(format!(
+        "boing-safety-rehearsal-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let history = |gate| boing_execution::ExecutionHistory {
+        chain_id: CHAIN,
+        strict_nonce_from: Some(0),
+        execution_safety_from: gate,
+        ..Default::default()
+    };
+    let (mut net, user) = Net::new(5, Some(&dir));
+    for n in &mut net.nodes {
+        n.executor.set_execution_history(Some(history(None)));
+    }
+    let (mut fresh, _) = Net::new(5, None);
+    let replay = &mut fresh.nodes[0];
+    replay.validator_signing_key = None;
+    replay
+        .executor
+        .set_execution_history(Some(history(Some(GATE))));
+    for h in 1..=GATE + 2 {
+        if h < GATE {
+            net.nodes[(h - 1) as usize]
+                .executor
+                .set_execution_history(Some(history(Some(GATE))));
+        }
+        net.submit_everywhere(&SignedTransaction::new_for_chain(
+            transfer(&user, h - 1).tx,
+            &user,
+            CHAIN,
+        ));
+        let leader = net.leader(h, 0);
+        net.nodes[leader].consensus_v2_tick();
+        net.flood();
+        let block = net.nodes[0]
+            .chain
+            .get_block_by_height(h)
+            .expect("committed block");
+        let cert = net.nodes[0].commit_cert(h).expect("persistent certificate");
+        assert_eq!(cert.block_hash, block.hash());
+        for n in &net.nodes {
+            assert_eq!(n.executor.vm().execution_safety_active(h), h >= GATE);
+            assert_eq!(n.chain.height(), h);
+            assert_eq!(n.chain.latest_hash(), block.hash());
+            assert_eq!(n.state.get(&id(&user)).unwrap().nonce, h);
+        }
+        assert_eq!(replay.on_synced_block_v2(block.clone()).unwrap(), None);
+        assert_eq!(replay.on_synced_commit_cert(cert).unwrap(), Some(h));
+        assert_eq!(replay.chain.latest_hash(), block.hash());
+        assert_eq!(replay.state.get(&id(&user)).unwrap().nonce, h);
+    }
+    drop(net);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn testnet_execution_safety_boundary() {
+    let history = boing_node::network_preset::boing_testnet_history();
+    let mut executor = boing_execution::BlockExecutor::new();
+    executor.set_execution_history(Some(history));
+    for (height, expected) in [(419_999, false), (420_000, true), (420_001, true)] {
+        assert!(executor.strict_nonce_active(height));
+        assert_eq!(executor.vm().execution_safety_active(height), expected);
+    }
+}

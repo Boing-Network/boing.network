@@ -705,6 +705,7 @@ mod tests {
             blake3_opcode: true,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         match it.run_with_qa(who, tok, &cd, st, &boing_qa::RuleRegistry::new(), ctx) {
             Ok(_) => Ok(it.return_data.unwrap_or_default()),

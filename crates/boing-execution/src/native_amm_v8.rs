@@ -82,6 +82,62 @@ pub fn encode_v8_swap_to_calldata(
     v
 }
 
+/// Enforce deposit fairness on the pinned v12 runtime without changing its
+/// code hash, factory addresses or existing balances. All calls, including
+/// nested calls, enter here before the pool can pull either token.
+pub(crate) fn check_v12_deposit(
+    code: &[u8],
+    data: &[u8],
+    pool: boing_primitives::AccountId,
+    storage: &impl crate::StorageAccess,
+) -> Result<(), crate::VmError> {
+    use crate::VmError::PoolDepositOutOfBounds as Invalid;
+    static POOL: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    if !data.starts_with(&w_sel(SELECTOR_ADD_LIQUIDITY))
+        || code
+            != POOL
+                .get_or_init(constant_product_pool_bytecode_v12)
+                .as_slice()
+    {
+        return Ok(());
+    }
+    let word = |w: &[u8]| -> Result<u128, crate::VmError> {
+        if w.len() != 32 || w[..16] != [0; 16] {
+            return Err(Invalid);
+        }
+        Ok(u128::from_be_bytes(
+            w[16..].try_into().map_err(|_| Invalid)?,
+        ))
+    };
+    let supply = word(&storage.sload(pool, total_lp_supply_key()))?;
+    if supply == 0 {
+        return Ok(());
+    }
+    let a = word(data.get(32..64).ok_or(Invalid)?)?;
+    let b = word(data.get(64..96).ok_or(Invalid)?)?;
+    let ra = word(&storage.sload(pool, reserve_a_key()))?;
+    let rb = word(&storage.sload(pool, reserve_b_key()))?;
+    if fair_v12_mint(a, b, ra, rb, supply) {
+        Ok(())
+    } else {
+        Err(Invalid)
+    }
+}
+
+/// Compare both contributions with the actual whole shares minted. Limit
+/// dilution from rounding AND imbalance to one basis point per asset. Divide
+/// the tolerance instead of multiplying a potentially full-width product.
+pub fn fair_v12_mint(a: u128, b: u128, ra: u128, rb: u128, supply: u128) -> bool {
+    if ra == 0 || rb == 0 {
+        return false;
+    }
+    let (Some(x), Some(y)) = (a.checked_mul(supply), b.checked_mul(supply)) else {
+        return false;
+    };
+    let minted = (x / ra).min(y / rb);
+    minted > 0 && x - minted * ra <= x / 10_000 && y - minted * rb <= y / 10_000
+}
+
 pub fn encode_v8_add_liquidity_calldata(
     amount_a: u128,
     amount_b: u128,
@@ -775,6 +831,7 @@ mod tests {
     }
 
     struct Env {
+        protected: bool,
         st: StateStore,
         height: u64,
     }
@@ -806,6 +863,7 @@ mod tests {
                 blake3_opcode: false,
                 jump_strict: true,
                 qa_canonical: false,
+                execution_safety: self.protected,
             };
             match it.run_with_qa(who, to, &cd, &mut self.st, &RuleRegistry::new(), ctx) {
                 Ok(_) => Out {
@@ -876,6 +934,7 @@ mod tests {
     /// [`setup`] with any v8-family pool bytecode.
     fn setup_with(pool_code: Vec<u8>) -> Env {
         let mut e = Env {
+            protected: false,
             st: StateStore::new(),
             height: 100,
         };
@@ -978,6 +1037,7 @@ mod tests {
     #[test]
     fn requires_configured_tokens_and_set_tokens_once() {
         let mut e = Env {
+            protected: false,
             st: StateStore::new(),
             height: 1,
         };
@@ -1221,6 +1281,7 @@ mod tests {
     fn evil_token_env(reenter: bool) -> (Env, AccountId) {
         let evil = AccountId([0xee; 32]);
         let mut e = Env {
+            protected: false,
             st: StateStore::new(),
             height: 1,
         };
@@ -1437,6 +1498,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn v12_deposit_fairness_and_replay() {
+        let mut e = setup_with(constant_product_pool_bytecode_v12());
+        e.protected = true;
+        seed_any(&mut e);
+        e.approve(LP2, TA_ID, 10_000);
+        e.approve(LP2, TB_ID, 40_000);
+        let before = e.snapshot();
+        let skewed = encode_v8_add_liquidity_calldata(1000, 4003, 0, 0);
+        assert!(!e.pool(LP2, skewed.clone()).ok);
+        assert_eq!(before, e.snapshot());
+        assert!(
+            e.pool(LP2, encode_v8_add_liquidity_calldata(1000, 4000, 2000, 0))
+                .ok
+        );
+        assert_eq!(e.lp(LP2), 2000);
+        assert_custody_and_unlocked(&e);
+        e.protected = false;
+        assert!(e.pool(LP2, skewed).ok);
+    }
+
+    #[test]
+    fn v12_whole_share_tolerance() {
+        // One basis point is inclusive. One extra unit must fail.
+        assert!(fair_v12_mint(10_000, 9_999, 1, 1, 1));
+        assert!(!fair_v12_mint(10_000, 9_998, 1, 1, 1));
+        assert!(!fair_v12_mint(19, 19, 10, 10, 1));
+        assert!(fair_v12_mint(20, 20, 10, 10, 1));
+        assert!(!fair_v12_mint(0, 0, 1, 1, 1));
+        assert!(!fair_v12_mint(1, 1, 0, 0, 1));
+        assert!(!fair_v12_mint(u128::MAX, 1, 1, 1, 2));
+        assert!(fair_v12_mint(u128::MAX, u128::MAX, u128::MAX, u128::MAX, 1));
+    }
     /// Review M2: a v12 fee admin cannot raise the fee above 100 bps, before or after liquidity.
     #[test]
     fn v12_caps_the_swap_fee() {

@@ -4744,6 +4744,7 @@ async fn dispatch_jsonrpc_request(
                     "equivocation_slash_activation_height": consensus_fix_gates_json(&n).0,
                     "vm_jump_strict_activation_height": consensus_fix_gates_json(&n).1,
                     "qa_canonical_activation_height": qa_canonical_gate_json(&n),
+                    "execution_safety_activation_height": n.executor.vm().execution_safety_from(),
                     "blake3_opcode_activation_height": m6_activation_gates_json(&n).0,
                     "governance_consensus_tx_activation_height": m6_activation_gates_json(&n).1,
                     "liveness_slash_activation_height": liveness_slash_activation_json(&n),
@@ -5143,6 +5144,7 @@ async fn dispatch_jsonrpc_request(
                     "equivocation_slash_activation_height": consensus_fix_gates_json(&n).0,
                     "vm_jump_strict_activation_height": consensus_fix_gates_json(&n).1,
                     "qa_canonical_activation_height": qa_canonical_gate_json(&n),
+                    "execution_safety_activation_height": n.executor.vm().execution_safety_from(),
                     "blake3_opcode_activation_height": m6_activation_gates_json(&n).0,
                     "governance_consensus_tx_activation_height": m6_activation_gates_json(&n).1,
                     "liveness_slash_activation_height": liveness_slash_activation_json(&n),
@@ -5733,6 +5735,7 @@ async fn dispatch_jsonrpc_request(
                                     blake3_opcode: false,
                                     jump_strict: false,
                                     qa_canonical: false,
+                                    execution_safety: false,
                                 },
                                 n.executor.fee_policy().clone(),
                                 n.executor.denomination_at(h.saturating_add(1)),
@@ -5960,6 +5963,7 @@ async fn dispatch_jsonrpc_request(
                 blake3_opcode: false,
                 jump_strict: false,
                 qa_canonical: false,
+                execution_safety: false,
             };
             let gas_limit_ok = n.executor.vm_gas_upfront_active(tip_height);
             drop(n);

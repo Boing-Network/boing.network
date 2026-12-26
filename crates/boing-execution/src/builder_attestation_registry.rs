@@ -665,6 +665,7 @@ mod tests {
                 blake3_opcode: true,
                 jump_strict: true,
                 qa_canonical: false,
+                execution_safety: false,
             };
             it.run_with_qa(
                 caller,

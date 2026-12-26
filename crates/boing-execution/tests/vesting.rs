@@ -29,6 +29,7 @@ fn ctx(h: u64, ts: u64) -> VmExecutionContext {
         blake3_opcode: false,
         jump_strict: true,
         qa_canonical: false,
+        execution_safety: false,
     }
 }
 

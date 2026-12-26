@@ -1032,6 +1032,7 @@ mod tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         vm.execute_with_context(&deploy_tx, &mut state, ctx)
             .unwrap();
@@ -1100,6 +1101,7 @@ mod tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         let deploy_tx = boing_primitives::Transaction {
             nonce: 0,
@@ -1207,6 +1209,7 @@ mod tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         let deploy_tx = boing_primitives::Transaction {
             nonce: 0,
@@ -1248,6 +1251,7 @@ mod tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         };
         vm.execute_with_context(
             &boing_primitives::Transaction {
@@ -1309,6 +1313,7 @@ mod tests {
             blake3_opcode: false,
             jump_strict: true,
             qa_canonical: false,
+            execution_safety: false,
         }
     }
 
