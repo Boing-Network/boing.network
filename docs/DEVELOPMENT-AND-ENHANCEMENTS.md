@@ -1,5 +1,11 @@
 # Boing Network — Development Recommendations & Enhancement Vision
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> This document describes engineering goals. Consensus v2, native multisig, Base bridge rules and strict nonces have activated on testnet. Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
+
 > 👋 **Everyday users:** this is a **vision** doc, not a user manual. Shipped products: [wallet](https://boing.express), [explorer](https://boing.observer), [finance](https://boing.finance).  
 > 🛠️ **Developers:** mix of implemented SDK/RPC work and **non-normative TBD**. Prefer [RPC-API-SPEC.md](RPC-API-SPEC.md) and [boing-sdk](../boing-sdk/README.md) for what exists today.  
 > 🛰️ **Operators:** implementation priority matrix is in §1.5 — do not schedule TBD items as if they are committed.
@@ -310,7 +316,7 @@ This section tracks **overall network** enhancements (not limited to one pillar)
 | **Developer experience** | Official **`boing-sdk`** (TypeScript), tutorial scripts, RPC probes | CLI auto-completion; IDE extensions; guides and API reference depth (this doc §1.1; BUILD-ROADMAP §5.5; [NEXT-STEPS-FUTURE-WORK.md](NEXT-STEPS-FUTURE-WORK.md)) |
 | **Decentralization & P2P** | — | DHT, bootnode rotation, peer scoring (BUILD-ROADMAP §2.2) |
 | **Automation & UX** | — | Conditional triggers, automation SDK (this doc §1.2; BUILD-ROADMAP §5.7) |
-| **Security** | — | Bug bounty, post-quantum path, audit (BUILD-ROADMAP §4.3) |
+| **Security** | — | post-quantum path, audit (BUILD-ROADMAP §4.3) |
 
 ## Priority overview
 

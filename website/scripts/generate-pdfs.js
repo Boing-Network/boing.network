@@ -49,7 +49,9 @@ const sixPillarsCss = path.join(scriptDir, 'pdf-six-pillars.css');
 const docsCss = path.join(scriptDir, 'pdf-docs.css');
 const pageBreaksCss = path.join(scriptDir, 'pdf-page-breaks.css');
 
-const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
+const MERMAID_CDN = process.env.BOING_MERMAID_PATH
+  ? "data:text/javascript;base64," + fs.readFileSync(process.env.BOING_MERMAID_PATH).toString("base64")
+  : 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
 
 function requestedDocs() {
   const args = process.argv.slice(2).map((a) => a.replace(/\.md$/i, ''));
@@ -90,6 +92,7 @@ function injectMermaidBoot(html) {
       document.documentElement.setAttribute('data-mermaid-ready', 'true');
     } catch (err) {
       console.error(err);
+      document.documentElement.dataset.diagramError = err.message || String(err);
       document.documentElement.setAttribute('data-mermaid-ready', 'error');
     }
   })();
@@ -146,14 +149,26 @@ async function main() {
           body_class: ['boing-pdf'],
         }
       );
-      const html = injectMermaidBoot(htmlResult?.content || fs.readFileSync(tmpHtml, 'utf8'));
+      const raw = htmlResult?.content || fs.readFileSync(tmpHtml, 'utf8');
+      const html = raw.includes('class="mermaid"') ? injectMermaidBoot(raw) : raw;
       const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: 'networkidle0', timeout: 120000 });
-      await page.waitForFunction(
+      await page.setContent(html, { waitUntil: 'load', timeout: 120000 });
+      if (html !== raw) await page.waitForFunction(
         () => document.documentElement.getAttribute('data-mermaid-ready') === 'true'
           || document.documentElement.getAttribute('data-mermaid-ready') === 'error',
         { timeout: 45000 }
-      ).catch(() => {});
+      );
+      await page.evaluate((name) => {
+        if (document.querySelector('.mermaid:not(:has(svg)), .error-icon')) throw Error(document.documentElement.dataset.diagramError || 'Diagram failed');
+        document.title = document.querySelector('h1')?.textContent || name;
+        const root = 'https://github.com/Boing-Network/boing.network/blob/main/docs/';
+        for (const a of document.links) {
+          const href = a.getAttribute('href');
+          if (href.startsWith('#')) continue;
+          a.href = href.startsWith('../website/public/') ? 'https://boing.network/' + href.slice('../website/public/'.length)
+            : href.startsWith('/') ? new URL(href, 'https://boing.network/').href : new URL(href, root).href;
+        }
+      }, base);
       await page.pdf({
         path: dest,
         format: 'Letter',
@@ -178,6 +193,7 @@ async function main() {
       }
     } catch (err) {
       console.error('Failed', name, err?.message || err);
+      process.exitCode = 1;
     }
   }
 
@@ -188,7 +204,7 @@ async function main() {
     /* ignore */
   }
   console.log('PDF generation done.');
-  process.exit(0);
+  process.exit(process.exitCode || 0);
 }
 
 main();

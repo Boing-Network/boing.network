@@ -1,5 +1,9 @@
 # Boing Network — Essentials
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+
 A plain-language snapshot of what Boing Network is today, what you can use, and what is still early.
 
 **Status:** public **testnet** is live. **Mainnet is not live yet.**
@@ -90,6 +94,7 @@ Boing comes with a few things that other chains usually leave to outside service
 
 - **What it is:** each transaction says up front which accounts it will read or change. Transactions that don’t touch the same accounts can run at the same time instead of waiting in one line.
 - **Why it matters:** more work gets done per block, so the network keeps up when it gets busy. Solana uses a similar approach.
+- **From block 420,000**, only blocks containing entirely independent transfers with complete account lists can run in parallel. The network processes mixed blocks in order.
 - **Limit:** apps have to declare those accounts correctly. The wallet and SDK help with this, but an app that gets the list wrong can have its transactions fail.
 
 ### Simple, predictable fees
@@ -106,11 +111,11 @@ Technical details: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILITY.
 Be clear with yourself and others:
 
 - This is a **public testnet**, not mainnet.
-- The hosted chain is still **early** — for now, a **single hosted validator** runs the public network path people use day to day.
+- At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height.
 - Independent security audits are **not** finished.
 - Features continue to ship and change; some Finance surfaces are still deepening (more pools, richer discovery, more staking UI).
 - Testnet BOING has **no** real-world cash value.
-
+[Builder Grants](https://boing.network/build/grants) applications are open. [Bug bounties](https://boing.network/bug-bounty) have separate rules. Quest rewards remain a draft. Testnet BOING has no cash value and participation creates no automatic mainnet claim.
 When mainnet and a more decentralized validator set ship, this page will be updated.
 
 ---
@@ -125,7 +130,7 @@ When mainnet and a more decentralized validator set ship, this page will be upda
 | Look something up | [boing.observer](https://boing.observer) |
 | Read the whitepaper | [BOING-NETWORK-WHITEPAPER](BOING-NETWORK-WHITEPAPER.md) · [PDF](../website/public/pdfs/BOING-NETWORK-WHITEPAPER.pdf) |
 | Tokenomics (plain) | [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET](BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md) · [PDF](../website/public/pdfs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf) — **BN-155:** 1B genesis, uncapped afterward; testnet ≠ mainnet claim |
-| Tokenomics (draft tables) | [BOING-INITIAL-TOKENOMICS](BOING-INITIAL-TOKENOMICS.md) · [PDF](../website/public/pdfs/BOING-INITIAL-TOKENOMICS.pdf) |
+| Tokenomics (locked allocation) | [BOING-INITIAL-TOKENOMICS](BOING-INITIAL-TOKENOMICS.md) · [PDF](../website/public/pdfs/BOING-INITIAL-TOKENOMICS.pdf) |
 | Read the pillars | [SIX-PILLARS](SIX-PILLARS.md) · [PDF](../website/public/pdfs/SIX-PILLARS.pdf) |
 | See what shipped when | [FEATURES.md](FEATURES.md) · [PDF](../website/public/pdfs/FEATURES.pdf) |
 | Join Discord | [discord.gg/K3w9nbUw4N](https://discord.gg/K3w9nbUw4N) |

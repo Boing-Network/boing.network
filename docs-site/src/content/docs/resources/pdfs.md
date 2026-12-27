@@ -9,6 +9,7 @@ Printable versions of the main Boing Network papers and specifications, hosted o
 
 | PDF | Download |
 |-----|----------|
+| Boing Network Features Overview | [BOING-NETWORK-FEATURES-OVERVIEW.pdf](https://boing.network/pdfs/BOING-NETWORK-FEATURES-OVERVIEW.pdf) |
 | Whitepaper | [BOING-NETWORK-WHITEPAPER.pdf](https://boing.network/pdfs/BOING-NETWORK-WHITEPAPER.pdf) |
 | Essentials (plain language, incl. built-in DEX, on-chain files, parallel execution, fees) | [BOING-NETWORK-ESSENTIALS.pdf](https://boing.network/pdfs/BOING-NETWORK-ESSENTIALS.pdf) |
 | Technical essentials | [BOING-NETWORK-TECHNICAL-ESSENTIALS.pdf](https://boing.network/pdfs/BOING-NETWORK-TECHNICAL-ESSENTIALS.pdf) |
@@ -21,12 +22,13 @@ Printable versions of the main Boing Network papers and specifications, hosted o
 | PDF | Download |
 |-----|----------|
 | Tokenomics and incentivized testnet | [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf](https://boing.network/pdfs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf) |
-| Initial tokenomics (draft) | [BOING-INITIAL-TOKENOMICS.pdf](https://boing.network/pdfs/BOING-INITIAL-TOKENOMICS.pdf) |
+| Initial tokenomics | [BOING-INITIAL-TOKENOMICS.pdf](https://boing.network/pdfs/BOING-INITIAL-TOKENOMICS.pdf) |
 
 ## Specifications and operations
 
 | PDF | Download |
 |-----|----------|
+| Boing Node Operator Manual | [BOING-NODE-OPERATOR-MANUAL.pdf](https://boing.network/pdfs/BOING-NODE-OPERATOR-MANUAL.pdf) |
 | JSON-RPC API | [RPC-API-SPEC.pdf](https://boing.network/pdfs/RPC-API-SPEC.pdf) |
 | Testnet | [TESTNET.pdf](https://boing.network/pdfs/TESTNET.pdf) |
 | Runbook | [RUNBOOK.pdf](https://boing.network/pdfs/RUNBOOK.pdf) |

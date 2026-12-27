@@ -1,38 +1,20 @@
-/* Major markdown sections (## / <h2>) start on a new page so a heading is
-   never left at the bottom of one page with its body on the next. */
-
-h2 {
-  break-before: page;
-  page-break-before: always;
-  break-after: avoid;
-  page-break-after: avoid;
-  margin-top: 0;
+/* Keep headings with the first lines and let long tables flow across pages. */
+h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+h2 { margin-top: 1.35em; }
+hr { display: none; }
+html, body { background: white; overflow-wrap: anywhere; }
+body.boing-pdf { max-width: none; }
+body.boing-pdf table { break-inside: auto; width: 100%; font-size: 9pt; }
+tr, figure, blockquote, .mermaid { break-inside: avoid; }
+pre:not(.mermaid), pre:not(.mermaid) code, td, th, code, a {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
-
-h1,
-h3,
-h4 {
-  break-after: avoid;
-  page-break-after: avoid;
+body.boing-pdf pre:not(.mermaid) { break-inside: auto; overflow: visible; }
+.mermaid svg { max-width: 100%; max-height: 185mm; height: auto !important; }
+p, li { orphans: 2; widows: 2; }
+body.boing-pdf pre:not(.mermaid), body.boing-pdf pre:not(.mermaid) code {
+  color: #112447;
+  background: #f0f4fb;
 }
-
-/* Markdown `---` rules sit between ## sections. With section page breaks they
-   would otherwise land alone on a page after a full-height diagram. */
-hr {
-  display: none;
-}
-
-table,
-pre,
-figure,
-blockquote,
-.mermaid {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.mermaid svg {
-  max-width: 100%;
-  max-height: 190mm;
-  height: auto !important;
-}
+body.boing-pdf > :last-child { margin-bottom: 0; }

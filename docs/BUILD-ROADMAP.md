@@ -1,6 +1,12 @@
 # Boing Network — Implementation Roadmap
 
-> **Status as of 1 December 2026.** Checked against `main` of this repo, the open PRs and the npm registry on that date.
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+
+> At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height.
+>
+> Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
 
 > 👋 **Everyday users:** testnet is live. A **mainnet beta** (chain 6914, one validator, published limits) is **postponed** (no date set) while security fixes continue. Full mainnet is still ahead. Track phases here; day-to-day use is [wallet](https://boing.express) + [explorer](https://boing.observer).  
 > 🛠️ **Developers:** Foundation and networking crates are in-tree. Remaining work is listed by phase — do not treat TBD vision docs as shipped.  
@@ -22,7 +28,7 @@ flowchart LR
 
 ---
 
-## Where things stand (1 December 2026)
+## Progress through 27 December 2026
 
 ### Done since the last roadmap update
 
@@ -33,16 +39,17 @@ flowchart LR
 - [x] **Terms of Use and Privacy Policy** pages on the website (#200).
 - [x] **Bug bounty policy:** tiers, amounts and the public awards ledger are in the repo ([MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §10, [BUG-BOUNTY-AWARDS.md](BUG-BOUNTY-AWARDS.md)). The public bounty page was added to the website (#204).
 
-### Still to do before the mainnet beta
+### Beta preparation
 
 - [ ] Key ceremony: generate and back up mainnet keys offline, then commit the filled genesis file
 - [ ] Name the on-call roster and schedule the pre-genesis freeze window
 - [x] Move the testnet validator, faucet, public RPC, explorer, indexers, website and docs off Fly.io and Cloudflare Workers/Pages to our own server (2026-12-05)
 - [x] Publish a public testnet bootnode again: `bootnode.boing.network` (2026-12-06)
-- [ ] Enable consensus v2 on the public testnet (`BOING_TESTNET_CONSENSUS_V2_FROM` is still unset), so it runs under real traffic before mainnet
-- [ ] LP vault v3 (no code in this repo yet)
+- [x] Activate consensus v2 on public testnet at 280,000, multisig and bridge rules at 300,000 and strict nonces at 340,000.
+- [ ] Verify execution safety after block 420,000.
+- [x] [LP vault v3](NATIVE-LP-VAULT-V3.md) sets the pool and token pair at deployment.
 
-**No external audit is planned.** The beta replaces it with the internal review, the bug bounty and the rails in [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §1: one static validator, trusted-peer block sync, slashing off, governance / Blake3 / media blobs / Base bridge off, and pool v12 only for the DEX. Go / no-go gates: [MAINNET-READINESS.md](MAINNET-READINESS.md).
+**Independent audits remain incomplete.** The beta uses the internal review, the bug bounty and the rails in [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) §1: one static validator, trusted-peer block sync, slashing off, governance / Blake3 / media blobs / Base bridge off, and pool v12 only for the DEX. Go / no-go gates: [MAINNET-READINESS.md](MAINNET-READINESS.md).
 
 ---
 
@@ -68,7 +75,7 @@ boing-network/
 ├── Cargo.toml              # Workspace root
 ├── crates/
 │   ├── boing-primitives/   # Types, hash, crypto, signatures
-│   ├── boing-consensus/    # PoS + HotStuff BFT
+│   ├── boing-consensus/    # PoS + locked two-phase BFT
 │   ├── boing-state/        # Verkle tree, state store
 │   ├── boing-execution/    # VM, parallel scheduler
 │   ├── boing-tokenomics/   # Block emission, fee split, dApp incentives
@@ -105,7 +112,7 @@ boing-network/
 - [x] Simulate 4 nodes, 1 Byzantine
 - [x] Consensus v2: locked two-phase BFT with commit certificates (#201; runs from genesis on mainnet beta)
 - [x] Consensus v2 testnet switch-over path and soak tests (#207; [CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md))
-- [ ] Consensus v2 enabled on the public testnet (activation height not set yet)
+- [x] Consensus v2 activated at 280,000.
 
 ### 1.3 State Store
 
@@ -308,7 +315,7 @@ boing-network/
 - [ ] Automated payout distribution
 - [ ] Dynamic fee allocation & developer royalties (dApp-specified splits)
 - [ ] Reputation-based resource access (priority processing, discounted gas)
-- [x] Boing SDK: `@boing-network/boing-sdk` 0.6.0 on npm (CLI covers `boing init`, `boing dev`, `boing deploy`)
+- [x] Boing SDK 0.8.0 on npm with stricter game settlement and an Express purchase example.
 - [x] Metrics registration API
 
 ### 5.6b Boing Studio & AI-Assisted SDK
@@ -399,7 +406,7 @@ boing-network/
 - [ ] On-call roster and freeze window
 - [x] Cloudflare D1 free-tier reads fix for the credibility indexer (#205)
 - [x] Cloudflare Workers request volume (no longer applies: the RPC gateway and indexers moved to our own server, 2026-12-05)
-- [ ] LP vault v3
+- [x] LP vault v3 implementation
 - [ ] Token distribution at genesis (allocations locked in BN-155; accounts created at the key ceremony)
 - [ ] Mainnet beta genesis
 
@@ -411,7 +418,7 @@ boing-network/
 
 ---
 
-## Innovation Summary (from Design Plan)
+## Longer-term design goals
 
 | Category | Key Items |
 |----------|-----------|
@@ -421,7 +428,3 @@ boing-network/
 | **Technical** | Verkle stateless clients, light-client bridges, intent architecture |
 | **Ecosystem** | Open standards, bridge protocols, reusable specs |
 | **Sustainability** | Emission curve, fee-dominant revenue, no reward cliffs |
-
----
-
-*Boing Network — Quality, enforced by the protocol.*

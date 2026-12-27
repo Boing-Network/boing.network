@@ -1,5 +1,11 @@
 # Boing Network — Quality Assurance at the Protocol Layer
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> The public review pool has been active since block 1,700. QA v2 has no activation height on testnet. Validator-only review and the ten-epoch wait for open validators belong to that later ruleset. A deployment passing the gate can still contain flaws.
+
 > **Boing Quality Gate.** The Boing Quality Gate screens deployments against transparent rules before they reach the ledger. Automated checks handle clear cases; a decentralized community pool reviews edge cases. It is designed to reduce malicious, deceptive and low-quality deployments through transparent, protocol-level checks. It does not claim to prevent all malicious activity. Naming and tone: [../BRAND.md](../BRAND.md).
 
 > 👋 **Everyday users:** memes are allowed; the gate is designed to reduce malicious and deceptive deployments. Live queue: [boing.observer/qa](https://boing.observer/qa). Pre-flight UI: [QA check](https://boing.observer/tools/qa-check).  

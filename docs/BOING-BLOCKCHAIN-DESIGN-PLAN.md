@@ -1,5 +1,11 @@
 # Boing Network: Design Plan
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> This design explores alternatives. For active rules see the [feature timeline](FEATURES.md). Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
+
 > 👋 **Everyday users:** why Boing is its own L1 — not a fork. Short version: [SIX-PILLARS.md](SIX-PILLARS.md).  
 > 🛠️ **Developers:** architecture, tokenomics, and design decisions. Spec-level truth is [TECHNICAL-SPECIFICATION.md](TECHNICAL-SPECIFICATION.md).  
 > 🛰️ **Operators:** stack choices (Rust, libp2p, HotStuff) constrain how you run nodes.
@@ -152,24 +158,18 @@ See [QUALITY-ASSURANCE-NETWORK.md](QUALITY-ASSURANCE-NETWORK.md) for the full de
 
 ### Innovation Prioritization Matrix
 
-```mermaid
-quadrantChart
-    title Boing Innovation Prioritization
-    x-axis Low Effort --> High Effort
-    y-axis Low Impact --> High Impact
-    quadrant-1 High impact, high effort
-    quadrant-2 High impact, low effort
-    quadrant-3 Low impact, low effort
-    quadrant-4 Low impact, high effort
-    Native Account Abstraction: [0.6, 0.85]
-    Adaptive Gas Model: [0.4, 0.7]
-    Native Cross-Chain: [0.9, 0.9]
-    Transparent Slashing: [0.3, 0.6]
-    Phased Governance: [0.35, 0.75]
-    Custom VDF: [0.7, 0.8]
-    State Rent: [0.5, 0.5]
-    Native DeFi Primitive: [0.65, 0.85]
-```
+| Research topic | Relative effort | Expected impact |
+|---|---|---|
+| Native account abstraction | High | High |
+| Adaptive gas model | Lower | High |
+| Native cross-chain support | High | High |
+| Transparent slashing | Lower | High |
+| Phased governance | Lower | High |
+| Custom VDF | High | High |
+| State rent | Medium | Medium |
+| Native DeFi primitive | High | High |
+
+These estimates describe design priorities. See the [feature timeline](FEATURES.md) for implementation status.
 
 ---
 
@@ -476,7 +476,7 @@ flowchart TB
     end
 
     subgraph Incentives ["Success-Based dApp Incentives"]
-        I1[Formula: f(metrics)]
+        I1["Formula: f(metrics)"]
         I2[Value cap per dApp]
         I3[Automated payout]
     end
@@ -493,29 +493,18 @@ flowchart TB
 
 **Principle:** Bootstrap incentives must not compromise long-term health. No massive early inflation, no unsustainable airdrops, no validator rewards that collapse after a cliff.
 
-### Sustainability Rules (Non-Negotiable)
+### Long-term sustainability goals
 
 | Rule | Rationale |
 |------|-----------|
-| **Inflation must trend toward zero (or a low long-term floor)** | Prevents token dilution and preserves value for early participants. |
+| **Inflation must trend toward zero (or a low long-term floor)** | Slows the rate of dilution. |
 | **Fee revenue must cover validator costs at maturity** | The chain pays for itself through usage, not emissions. |
 | **No reward cliffs** | Smooth emission curves; no sudden drops that cause validator exit. |
-| **Treasury funds ecosystem, not ongoing infra** | Treasury for grants, audits, tooling — not perpetual validator subsidies. |
+| **Use treasury funds for ecosystem development** | The operations allocation covers infrastructure. The staking reserve funds validator rewards. |
 
-### Tokenomics: Sustainable Design
+### Validator incentives
 
-```
-Emission curve:
-  Year 1:  X% annual inflation (bootstrap validators)
-  Year 2:  X × 0.7
-  Year 3:  X × 0.5
-  ...
-  Year 10+: 1–2% or floor (fee revenue dominant)
-```
-
-- **Block rewards** — Decline over time; fee share increases as a proportion of validator income.
-- **Fee split** — 70–80% to validators, 20–30% to treasury (grants, security, ecosystem).
-- **Validator commission** — 5–10% on staking rewards; validators earn more by attracting delegators and providing quality infra.
+The following bootstrap and maturity scenarios are design options. Section “BOING tokenomics” gives the locked launch terms.
 
 ### Bootstrap Incentives That Don't Sacrifice Sustainability
 
@@ -554,154 +543,24 @@ If fee revenue consistently exceeds validator costs, the network is **self-susta
 
 ---
 
-## BOING Tokenomics — Sustainable Value Design
+## BOING tokenomics
 
-**Working drafts (Proposed vs Undecided; no TGE date):** [BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md) · plain language: [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md](BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md).
+The locked beta genesis allocation totals **1 billion BOING**. Supply after genesis is uncapped. The annual emission schedule starts at 8% of that base, multiplies by 0.85 each year and has a 1% floor. Issuance depends on blocks produced. The proposer receives 70% of each block emission. Protocol gas goes to the treasury at launch.
 
-**Objective:** Ensure BOING token value is sustainable long-term. No dilution traps, no reward cliffs, value accrual through usage and scarcity.
+| Allocation | Share | Use |
+|---|---:|---|
+| Staking reserve | 50% | 500 million for monthly uptime rewards |
+| Treasury | 20% | 19% treasury plus 1% operations |
+| Community | 15% | 6% quests, 3% bug bounty and 6% grants |
+| Team | 15% | Equal split between founders, 12-month cliff followed by 36 months of vesting |
 
-### Supply & Emission
+See [Initial tokenomics](BOING-INITIAL-TOKENOMICS.md) for the schedule. No token generation date has been announced.
 
-| Parameter | Value | Rationale |
-|-----------|-------|-----------|
-| **Supply model** | **Uncapped, floor-triggered waves** | Start with specific initial supply; when circulating supply reaches a defined floor, a new wave of tokens is minted to restore balance (see [Chosen Model: Uncapped Supply with Floor-Triggered Waves](#chosen-model-uncapped-supply-with-floor-triggered-waves)). |
-| **Initial supply** | Specific amount at mainnet launch (TBD) | No infinite mint at genesis; predictable starting point. |
-| **Block time** | ~2 seconds (target when transactions are pending; blocks are produced only when transactions are present) | Balance between throughput and finality |
+### Emissions after genesis
 
-### Emission Schedule (Block Rewards)
+The earlier wave proposal has been superseded. The floor applies to the annual emission rate. A drop in circulating supply does not trigger a mint. Fee burning and an 80/20 validator and treasury split are alternative designs. Neither applies at beta genesis.
 
-| Epoch / Year | Annual Inflation | Notes |
-|--------------|------------------|-------|
-| Year 1 | 8% | Bootstrap validators |
-| Year 2 | 6% | Decay factor 0.75 |
-| Year 3 | 4.5% | |
-| Year 4 | 3.4% | |
-| Year 5 | 2.5% | |
-| Year 6–10 | 2% → 1.5% (linear decay) | |
-| Year 10+ | **1% floor** (or 0% if fees sufficient) | Fee revenue dominant; emissions optional |
-
-**Formula:** `emission_year_n = emission_year_1 × (decay)^(n-1)` with `decay ≈ 0.85`
-
-### Fee Economics
-
-| Allocation | Share | Purpose |
-|------------|-------|---------|
-| **Validators** | 80% | Primary revenue; covers infra |
-| **Treasury** | 20% | Grants, audits, ecosystem |
-| **Burn** | 0% (optional) | In the floor-triggered wave model, burn is optional; see [Burn in a Floor-Triggered Model](#burn-in-a-floor-triggered-model-optional). If enabled, governance-bounded (e.g. 0–5%). |
-
-**Fee flow:** Fees go to validators and treasury. With uncapped supply and floor-triggered waves, value accrual comes from usage and sustainable rebalancing rather than from burn.
-
-### Staking & Validator Economics
-
-| Parameter | Target | Rationale |
-|-----------|--------|-----------|
-| **Min stake** | Accessible (e.g. 10,000 BOING) | Broad validator participation |
-| **Staking yield** | 5–15% early, 3–8% at maturity | Competitive but not Ponzi |
-| **Commission range** | 5–10% typical | Validator revenue; delegators keep most |
-| **Unbonding period** | 14–21 days | Security; prevents instant exit |
-
-### dApp Incentive Caps (Value Protection)
-
-| Parameter | Value | Rationale |
-|-----------|-------|-----------|
-| **Per-dApp cap per epoch** | Governance-controlled (e.g. 50,000 BOING/month) | Prevents single dApp capturing all incentives |
-| **Total dApp pool** | % of fees (e.g. 5% of treasury share) | Bounded; doesn't dilute stakers |
-| **Overflow** | To treasury or burn | Excess flows back; no waste |
-
-### Deflationary Mechanisms (Optional in Floor-Triggered Model)
-
-1. **Fee burn** — Optional (0% in base design). If enabled, governance-bounded. In a floor-triggered model, burn mainly accelerates how often waves are minted; see [Burn in a Floor-Triggered Model](#burn-in-a-floor-triggered-model-optional).
-2. **Floor-triggered waves** — When supply reaches the floor, new waves are minted to rebalance; no permanent deflation required.
-3. **dApp cap overflow** — Unclaimed incentives → treasury (or optional small burn if governance enables it).
-
-### Value Accrual Loops
-
-```
-Usage ↑ → Fees ↑ → Validator revenue ↑ → Security ↑ → Trust ↑ → Usage ↑
-Usage ↑ → Fees ↑ → Treasury ↑ → Ecosystem ↑ → Usage ↑
-(Optional burn, if enabled: Usage ↑ → Fees ↑ → Burn ↑ → supply pressure; in floor-triggered model, waves then rebalance.)
-```
-
-### Sustainability Guardrails (On-Chain)
-
-| Guardrail | Implementation |
-|-----------|----------------|
-| **Uncapped supply, floor-triggered waves** | No hard cap; waves mint when supply reaches floor; rules on-chain and transparent |
-| **Fee split** | Governance can adjust within bounds (e.g. validators 70–90%, treasury 10–30%; burn 0% or optional 0–5%) |
-| **dApp cap** | Governance parameter; transparent, auditable |
-| **No reward cliffs** | Wave size and trigger rules predictable; no sudden dilution |
-
-### Summary: Why BOING Value Is Sustainable
-
-1. **Uncapped supply with floor-triggered waves** — Predictable rebalancing; no arbitrary infinite inflation.
-2. **Fee-dominant revenue** — Validators and treasury earn from usage; waves only when supply reaches the floor.
-3. **Burn optional** — No required burn; avoids burn → wave → burn churn; value from usage and rebalancing.
-4. **dApp caps** — Incentives bounded; no runaway dApp payouts.
-5. **Fair launch** — Specific initial supply; aligned long-term holders.
-6. **Transparent parameters** — Floor, wave size, and fee split on-chain and verifiable.
-
-### Unlimited Supply Alternative: Bounded Inflation
-
-An uncapped supply is often frowned upon, but it **can work** if the system is designed for predictability, decentralization, and value preservation. Some major L1s have no hard cap and remain sustainable via low issuance and fee burn. The key is **bounded inflation** and **on-chain guardrails**, not trust in any individual.
-
-| Principle | Implementation |
-|-----------|----------------|
-| **Low, predictable inflation** | Hard-coded emission schedule (e.g. 1% floor max). No governance can exceed bounds. |
-| **Fee burn** | A portion of fees is burned. At high usage, burn can exceed emission → net deflation despite no supply cap. |
-| **Rules in stone** | Emission bounds, burn rate, and governance limits are protocol parameters — transparent and auditable. No admin keys or emergency overrides. |
-| **Don’t trust, verify** | Community can verify all parameters on-chain. Trust is in code and decentralization, not in any person or team. |
-| **Decentralized governance** | Parameter changes require broad consensus. No single party can alter inflation or supply dynamics unilaterally. |
-
-**When unlimited supply makes sense:** If the goal is long-term validator incentivization with minimal dilution risk, an uncapped supply with (1) very low inflation floor, (2) fee burn that can outpace emission, and (3) transparent, on-chain rules can be sustainable. The community can trust the system because it is verifiable, not because of promises.
-
-**Guardrails for unbounded supply (optional model):**
-
-- Inflation never exceeds X% per year (e.g. 1%) — hard-coded
-- Fee burn rate is fixed or governance-bounded (e.g. 5–20%)
-- No centralized minting; emission is algorithmic and auditable
-- All parameters visible on-chain; dashboards and explorers show real-time supply and burn
-
-### Chosen Model: Uncapped Supply with Floor-Triggered Waves
-
-> **Locked (BN-155):** supply ceiling is **uncapped after 1B genesis**. [`INITIAL_SUPPLY`](../crates/boing-tokenomics/src/lib.rs) = **1,000,000,000** BOING is the genesis / initial amount and the emission-schedule base only. The former hard-cap clamp (`clamp_emission_to_hard_cap` / audit #61 item 40) is **removed** — block emission continues under the declining schedule + floor past 1B. The floor-triggered waves design below remains the long-form sustainability narrative; other mainnet parameters may still evolve via governance.
-
-Boing’s earlier design used an **uncapped supply** with a **floor-triggered rebalancing** mechanism:
-
-| Phase | Description |
-|-------|--------------|
-| **Genesis** | Start with a **specific initial supply** (e.g. fixed amount at mainnet launch). No infinite mint at day one. |
-| **Ongoing** | Normal activity: validators and treasury earn from fees. Circulating supply may decrease slowly (e.g. lost keys, optional burn if enabled) until the floor is reached. |
-| **Floor** | When circulating supply reaches a **defined floor** (or a threshold near it), the protocol treats this as a rebalancing trigger. |
-| **New wave** | A **new wave of tokens** is minted (size and destination defined by protocol/governance) to restore balance — e.g. validator incentives, treasury, or staking rewards — so the network remains secure and sustainable without arbitrary permanent deflation. |
-
-**Design principles for this model:**
-
-- **Transparency:** Floor level, wave size, and trigger conditions are **on-chain and public**. No hidden minting.
-- **Predictability:** Rules are clear: “When circulating supply ≤ X, mint wave Y according to Z.” Community can verify and plan.
-- **Decentralization:** Trigger and wave parameters are either **algorithmic** (code-defined) or **governance-set within bounds**. No single key can mint at will.
-- **Balance:** The goal of each wave is to **create balance** — enough supply for staking rewards, ecosystem incentives, and security, without runaway inflation.
-
-**Parameters to define (and keep transparent):**
-
-- Initial supply at genesis
-- Floor (or threshold) that triggers a new wave
-- Wave size (fixed, formula-based, or governance-capped)
-- Destination of minted tokens (e.g. staking rewards pool, treasury, both)
-- Minimum interval between waves (if any) to avoid gaming or excessive minting
-
-This model gives long-term sustainability without a hard cap, while keeping supply growth tied to observable, verifiable rules.
-
-### Burn in a Floor-Triggered Model: Optional
-
-With floor-triggered waves, **burn is not strictly necessary**. The logic:
-
-- **If you burn:** Supply falls faster → you hit the floor sooner → you mint a new wave. So burn mainly drives *how often* waves happen. Net effect over time can be “burn X, then mint Y” — i.e. more minting cycles.
-- **If you don’t burn:** Supply falls only from other sinks (e.g. lost keys, one-off sinks). You hit the floor less often; waves are rarer and more event-driven. The rebalance mechanism still works; you just don’t add a built-in deflationary driver that then requires more waves.
-
-**Conclusion:** In this model, **burn is optional**. Skipping burn (or making it 0%) simplifies design and avoids the loop of “burn → floor → mint → burn again.” Fee revenue can go entirely to validators and treasury (e.g. 85% / 15% or 80% / 20%). Value comes from usage and sustainable waves, not from burn-induced scarcity. If you still want a small burn for narrative or between-wave deflation, it can be governance-adjustable and bounded (e.g. 0–5%).
-
----
+[Builder Grants](https://boing.network/build/grants) applications are open. [Bug bounties](https://boing.network/bug-bounty) have separate rules. Quest rewards remain a draft. Testnet BOING has no cash value and participation creates no automatic mainnet claim.
 
 ## Decentralization: A Non-Negotiable Requirement
 
@@ -821,29 +680,15 @@ flowchart LR
 
 **Recommendation:** **Declared dependencies** — predictable performance, no re-execution overhead; fits well with account model + access lists.
 
+From block 420,000 on testnet, the scheduler checks the whole block before choosing a parallel path.
+
 ```mermaid
 flowchart TB
-    subgraph Txs ["Transaction Pool"]
-        T1[Tx A: accounts 1,2]
-        T2[Tx B: account 3]
-        T3[Tx C: accounts 1,4]
-    end
-    
-    subgraph Scheduler ["Parallel Scheduler"]
-        S1[Independent: A + B]
-        S2[Conflict: C waits]
-    end
-    
-    subgraph Exec ["Execution"]
-        E1[Run A || B in parallel]
-        E2[Run C after A]
-    end
-    
-    T1 --> S1
-    T2 --> S1
-    T3 --> S2
-    S1 --> E1
-    S2 --> E2
+    A[Block] --> B{Only transfers?}
+    B -->|Yes| C{Fully declared and independent?}
+    B -->|No| D[Run in block order]
+    C -->|No| D
+    C -->|Yes| E[Eligible for parallel execution]
 ```
 
 ---
@@ -951,57 +796,9 @@ flowchart TB
 
 ---
 
-## Phased Discovery & Build Plan
+## Implementation status
 
-### Phase 1: Design Lock (2–4 months)
-
-1. **Design document** — State model, consensus, VM, parallelism, state structure
-2. **Prototypes** — Consensus in a test harness; minimal VM; state tree ops
-3. **Decisions** — Lock core choices and document rationale
-
-### Phase 2: Core Implementation (6–12 months)
-
-1. Consensus
-2. Networking (P2P, sync)
-3. Execution engine + VM
-4. State management
-5. End-to-end transaction flow
-
-### Phase 3: Integration & Testnet (3–6 months)
-
-1. Multi-node testnet
-2. External validator onboarding
-3. Security audits
-4. Performance and stress tests
-
-### Phase 4: Ecosystem & Mainnet
-
-1. Developer docs, SDK, tooling
-2. Wallets, explorers, RPC
-3. Bridges (e.g., to boing.finance)
-4. Mainnet launch and governance
-
-```mermaid
-gantt
-    title Boing Blockchain Build Phases
-    dateFormat  YYYY-MM
-    section Phase 1
-    Design Document       :a1, 2025-03, 2M
-    Prototypes            :a2, after a1, 2M
-    section Phase 2
-    Consensus             :b1, after a2, 3M
-    Networking            :b2, after a2, 3M
-    Execution + VM        :b3, after b1, 4M
-    State Management      :b4, after b3, 2M
-    section Phase 3
-    Testnet               :c1, after b4, 2M
-    Audits                :c2, after c1, 2M
-    section Phase 4
-    Ecosystem             :d1, after c2, 2M
-    Mainnet               :d2, after d1, 1M
-```
-
----
+The protocol, SDK, wallet, explorer and public testnet are available. The next scheduled testnet change is execution safety at 420,000. The [implementation roadmap](BUILD-ROADMAP.md) separates the beta launch conditions from longer-term research.
 
 ## Suggested "Authentic Boing" Configuration
 
@@ -1010,11 +807,11 @@ A coherent configuration that prioritizes **authenticity**, **efficiency**, and 
 | Component | Choice | Rationale |
 |-----------|--------|-----------|
 | **State model** | Account model + explicit access lists | Familiar DeFi, enables parallelism |
-| **Consensus** | PoS + HotStuff-style BFT | Decentralized, permissionless validators |
+| **Consensus** | Locked two-phase BFT | Finality by commit certificate |
 | **Ordering** | VDF or BFT-based ordering | Independent of PoH; still parallel-friendly |
 | **VM** | Custom deterministic VM | Authentic; no foreign VM dependency |
 | **Parallelism** | Declared dependencies (access lists) | Predictable, no re-execution |
-| **State tree** | Verkle trees | Stateless clients, lighter nodes |
+| **State tree** | Sparse Merkle trees today | Verkle trees remain a research goal |
 | **Language** | Rust | Performance, safety, tooling |
 
 ### Decentralization Checklist for Boing Config
@@ -1034,41 +831,16 @@ A coherent configuration that prioritizes **authenticity**, **efficiency**, and 
 |--------|------|
 | **Scope** | Multi-year effort; consensus + VM + networking + crypto |
 | **Team** | Requires distributed systems, crypto, and systems programming expertise |
-| **Security** | Audits essential before mainnet; **continuous** independent audits (not one-time). See [DEVELOPMENT-AND-ENHANCEMENTS.md](DEVELOPMENT-AND-ENHANCEMENTS.md). |
+| **Security** | Independent audits remain incomplete. Continuous external review is a long-term goal. See [DEVELOPMENT-AND-ENHANCEMENTS.md](DEVELOPMENT-AND-ENHANCEMENTS.md). |
 | **Compatibility** | Boing-native VM = full design freedom; plan for bridges if needed |
 | **DeFi Integration** | Align with boing.finance as primary use case |
 | **Community** | Actively foster validators, developers, users; clear documentation; educational programs; grant programs and hackathons. Make it easy to run nodes and contribute. |
 
 ---
 
-## Discovery Checklist
+## Decisions and open questions
 
-Use this to drive design decisions:
-
-**Protocol**
-1. [ ] **Priorities** — Throughput vs. decentralization vs. simplicity vs. time-to-market
-2. [ ] **State model** — Account vs. UTXO vs. object-centric
-3. [ ] **Consensus** — Specific BFT variant and finality model
-4. [ ] **VM** — Custom vs. WASM-inspired
-5. [ ] **Parallelism** — Declared vs. optimistic
-6. [ ] **Decentralization review** — Ensure each layer supports permissionless participation
-
-**UX & Human-Centered**
-7. [ ] **Account abstraction** — Native AA design; gasless, social recovery, session keys
-8. [ ] **Trust & verification** — Human-readable intent; simulation; attestation
-9. [ ] **MEV & cost** — Fair ordering; predictable gas; private mempool options
-
-**Technical Innovations**
-10. [ ] **Cross-chain primitives** — Light client verification; bridge standards
-11. [ ] **Stateless clients** — Verkle proofs; compact verification
-12. [ ] **Intent & simulation** — Pre-flight APIs; pre-confirmation design
-
-**Sustainability & Bootstrap**
-13. [ ] **Tokenomics** — Emission curve; fee split; no reward cliffs
-14. [ ] **Design doc** — 1–2 page "Boing Design Principles"
-15. [ ] **Prototype** — One critical component (consensus or VM) to validate approach
-
----
+The public testnet uses account-based state, sparse Merkle trees, locked two-phase consensus, the Boing VM and declared access lists. Genesis economics for beta are locked. Light clients, broader cross-chain verification, account recovery and decentralized operation remain areas for development. Track individual milestones in the [roadmap](BUILD-ROADMAP.md).
 
 ## Deepening Decentralization & Enhancement Vision
 
@@ -1077,8 +849,3 @@ Boing commits to pushing beyond baseline decentralization and amplifying authent
 - **[DECENTRALIZATION-AND-NETWORKING.md](DECENTRALIZATION-AND-NETWORKING.md)** — Advanced P2P: DHT + gossip-first peer discovery, bootnode rotation, Sybil/eclipse resistance, WebRTC signaling for browser light clients, incentivized relayers, VDF/VRF for randomness, trustless bridges, network topology monitoring.
 - **[DEVELOPMENT-AND-ENHANCEMENTS.md](DEVELOPMENT-AND-ENHANCEMENTS.md)** — Intent-based execution, dynamic fee allocation & developer royalties, decentralized storage (Filecoin/Arweave), Boing Studio IDE, AI-assisted SDK, continuous security audits, community engagement.
 - **[SECURITY-STANDARDS.md](SECURITY-STANDARDS.md)** — Layered security: protocol (consensus, crypto, VM, state), network (P2P, DDoS, Sybil/eclipse), application (SDK, automation), operational (audits, bug bounties, incident response).
-
----
-
-*Document Version: 1.5*  
-*Boing Network — Quality, enforced by the protocol.*

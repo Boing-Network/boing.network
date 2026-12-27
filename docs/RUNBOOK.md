@@ -1,5 +1,11 @@
 # Boing Network — Operational Runbook
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
+
 > 👋 **Everyday users:** you probably want the [faucet](https://boing.network/faucet) and the [validator guide](TESTNET.md), not this file.  
 > 🛠️ **Developers:** local node is `cargo run -p boing-node` on port **8545**.  
 > 🛰️ **Operators:** this is the runbook — setup, RPC, CLI, monitoring, incidents, testnet ops.
@@ -259,7 +265,7 @@ For security incidents and vulnerabilities:
 | 5. **Remediate** | Apply fixes; coordinate upgrades via governance if needed. |
 | 6. **Post-mortem** | Document cause, impact, and prevention. |
 
-**Contacts:** [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md) § **5. Security Contacts** (responsible disclosure via GitHub Security Advisories; bug bounty program **not yet published** (responsible disclosure via GitHub Security Advisories)).
+The [bug bounty](https://boing.network/bug-bounty) is open. Report privately through [GitHub Security Advisories](https://github.com/Boing-Network/boing.network/security/advisories/new). Medium and Low awards approved before launch are credited at mainnet beta genesis if the address arrives in time. Later approvals pay when the fix ships. Critical and High awards vest over 36 months.
 
 ---
 
@@ -394,7 +400,7 @@ Optional **lab** tunnels (private hostname only): [INFRASTRUCTURE-SETUP.md](INFR
 
 ### 8.4 Monitoring the testnet
 
-- **Upgrading the RPC binary:** [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node) (Fly deploy for hosted; post-deploy **`check-testnet-rpc`**).
+- **Upgrading the RPC binary** — Follow the [operator manual](BOING-NODE-OPERATOR-MANUAL.md) on the hosted node. Run `check-testnet-rpc` after the upgrade. Verify the chain ID, finalized height and execution safety setting.
 - **Chain height:** Call `boing_chainHeight` on the public RPC periodically; alert if growth stops while transactions are pending (an idle chain with no transactions does not advance, which is normal). Tutorial **`BOING_POLL_ONCE=1 node scripts/observer-chain-tip-poll.mjs`** emits one JSON sample (see [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md) §3).
 - **Faucet balance:** Check the faucet account balance via `boing_getBalance` with the faucet account ID; refill or alert when low (genesis funding is 10M; **20** BOING per request in current builds; the public node sends 10 until redeployed).
 - **Bootnode reachability:** Ensure ports 4001 (P2P) and 8545 (RPC, if exposed) are reachable from the internet; use a simple TCP check or your monitoring stack.
@@ -435,12 +441,12 @@ Short, checkable lists. Longer activation design: [STORAGE-TREE-V2-ACTIVATION.md
 
 **After crossing (keep watching):**
 
-- Spot-check Fly logs for no `InvalidStateRoot` / block-import failures.
+- Spot-check the node logs for no `InvalidStateRoot` / block-import failures.
 - Sample `state_root` on two independent nodes when a second RPC is available.
 - Verify storage proofs for slots that used to collide; Observer/indexers use 256-bit routing at `height >= 1500`.
 - Do **not** unset or lower `H` on healthy nodes. Lagging nodes restart with the **same** `H`.
 
-**Height gates crossed on public testnet:** equivocation / jump-strict @ **1600**; QA canonical (+ public Unsure pool) @ **1700** (tip 174963 on 2026-12-06) — see [FEATURES.md](FEATURES.md) and [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md).
+**Height gates crossed on public testnet:** equivocation / jump-strict @ **1600**; QA canonical (+ public Unsure pool) @ **1700** (tip 360053 on 2026-12-27) — see [FEATURES.md](FEATURES.md) and [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md).
 
 ### 9.2 Public RPC gateway (`workers/public-rpc-gateway` code)
 
@@ -457,4 +463,3 @@ Since 2026-12-05 this code runs on our own server rather than as the `boing-publ
 The edge was built for the **Free** plan. Worker requests **100k/day**, CPU **10 ms**, Logs **200k events / 3 days**, zone rate-limit **1 rule**. Fine-grained limits live in Worker rate-limit bindings.
 
 **If you upgrade the plan:** set `zone_rules.plan` in `ops/cloudflare/public-rpc/policy.json`, then `node scripts/public-rpc-edge.mjs generate` → `check` → dry-run → `apply`. Paid profiles start in **log** action. Details: [PUBLIC-RPC-WAF-GUIDANCE.md](PUBLIC-RPC-WAF-GUIDANCE.md).
-
