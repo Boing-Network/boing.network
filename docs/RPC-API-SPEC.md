@@ -1,7 +1,13 @@
 # Boing Network — JSON-RPC API Specification
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height. Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
+
 > 👋 **Everyday users:** you do not call this API directly. The [wallet](https://boing.express) and [explorer](https://boing.observer) do it for you.  
-> 🛠️ **Developers:** this is the contract. Prefer `boing-sdk` `createClient(url)` over hand-rolled `fetch`. Probe with `boing_getRpcMethodCatalog` / `probeBoingRpcCapabilities`.  
+> 🛠️ **Developers:** this is the contract. Prefer `@boing-network/boing-sdk@^0.8.0` `createClient(url)` over hand-rolled `fetch`. Probe with `boing_getRpcMethodCatalog` / `probeBoingRpcCapabilities`.\
 > 🛰️ **Operators:** CORS, batch limits, `/live` `/ready`, and `BOING_*` env for `boing_getNetworkInfo.end_user`.
 
 **Version:** 0.1  
@@ -1004,7 +1010,7 @@ Wallets and dApps still **configure** the pool **`AccountId`** in their own env 
 
 | | |
 |--|--|
-| **Canonical public testnet pool `AccountId`** | Hosted Fly RPC publishes **`0x5b60d6f8514d1a8a40340fa354951d778b0821cd3ff7e534d0bea50f67d38976`** on **`end_user.canonical_native_cp_pool`** (deploy **2026-05-21**, documented deployer **`0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e`**; `end_user` re-verified **2026-11-01**). Always read **`boing_getNetworkInfo.end_user`** after rotations. Checklist: [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md). **CREATE2 note:** deployer **`0xc063512f…`** + current-tree bytecode predicts **`0xce4f8193…`** — not the live pool; run **`cargo run -p boing-execution --example verify_canonical_cp_pool_create2_drift`**. |
+| **Canonical public testnet pool `AccountId`** | Public testnet RPC publishes **`0x5b60d6f8514d1a8a40340fa354951d778b0821cd3ff7e534d0bea50f67d38976`** on **`end_user.canonical_native_cp_pool`** (deploy **2026-05-21**, documented deployer **`0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e`**; `end_user` re-verified **2026-12-27**). Always read **`boing_getNetworkInfo.end_user`** after rotations. Checklist: [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md). **CREATE2 note:** deployer **`0xc063512f…`** + current-tree bytecode predicts **`0xce4f8193…`** — not the live pool; run **`cargo run -p boing-execution --example verify_canonical_cp_pool_create2_drift`**. |
 | **boing.finance (separate repo)** | **Source constant:** `frontend/src/config/boingCanonicalTestnetPool.js` → **`CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX`**. **Cloudflare Pages / CI build:** **`REACT_APP_BOING_NATIVE_AMM_POOL`** (same 64-hex `AccountId`). Also wire **`nativeConstantProductPool`** (or equivalent in `contracts.js`) for chain **6913**. Redeploy the app after any change to this hex. Optional: depend on npm **`boing-sdk`** and import **`CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX`** (mirror of this table — see row below) plus shared RPC helpers / `explainBoingRpcError`. |
 | **boing-sdk** | **`CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX`** — exported from [`boing-sdk/src/canonicalTestnet.ts`](../boing-sdk/src/canonicalTestnet.ts); convenience for tutorials and TS apps. **Authoritative** values remain **this spec** and [TESTNET.md](TESTNET.md) §5.3. |
 

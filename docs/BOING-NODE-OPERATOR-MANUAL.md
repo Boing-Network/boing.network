@@ -1,8 +1,14 @@
 # Boing Network — Node Operator Manual
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height.
+
 A step-by-step manual for running a Boing node on the public testnet: install it, sync it, keep it healthy, and (optionally) register it as a testnet validator.
 
-**Status (7 December 2026):** public **testnet** (chain 6913) is live. **Mainnet beta** (chain 6914) is **postponed** (no date set) and will start with a **single validator**, so outside validators are not open on mainnet yet.
+**Status (27 December 2026):** public **testnet** (chain 6913) is live. **Mainnet beta** (chain 6914) is **postponed** (no date set) and will start with a **single validator**, so outside validators are not open on mainnet yet.
 
 ### Do you need a node?
 
@@ -15,7 +21,7 @@ A step-by-step manual for running a Boing node on the public testnet: install it
 
 ### How Boing reaches agreement
 
-Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOING and take turns proposing blocks, and the others vote on them. There is no mining, and no hashing hardware is involved. Blocks are only produced when there are transactions, so a quiet chain that is not advancing is normal.
+Boing is **proof of stake** with **locked two-phase BFT** consensus. Validators bond BOING and take turns proposing blocks, and the others vote on them. There is no mining, and no hashing hardware is involved. Blocks are only produced when there are transactions, so a quiet chain that is not advancing is normal.
 
 ## 1. Before you start
 
@@ -25,7 +31,7 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 |---|---|
 | Chain id | **6913** (`0x1b01`) |
 | Public RPC | `https://testnet-rpc.boing.network/` |
-| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (use the DNS form; the old `/ip4/169.155.48.188/tcp/4001` is retired) |
+| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` |
 | Node release | **`testnet-v0.1.40` required before block 420,000**. Use **`--chain-id 6913`** (or `BOING_CHAIN_ID=6913`). |
 | Explorer | [boing.observer](https://boing.observer) |
 | Faucet | [boing.network/faucet](https://boing.network/faucet), 20 BOING per address every 24 hours (at most 3 claims per IP address per 24 hours) |
@@ -37,13 +43,7 @@ Boing is **proof of stake** with **HotStuff BFT** consensus. Validators bond BOI
 
 > **Upgrade to `testnet-v0.1.40` before block 420,000.** Stop the node, replace the binaries and restart with the same data directory and chain ID 6913. Confirm that `boing_getNetworkInfo` returns `execution_safety_activation_height` equal to `420000`. Older versions may disagree on state after activation.
 
-> **Earlier upgrade: `testnet-v0.1.37`, required before block 260,000.** It carries the December 2026 upgrade below (including how QA pool votes are charged from 260,000, so `testnet-v0.1.36` and older stop following the chain there), refuses slash-appeal tx 33 in execution from block **228,000**, switches the testnet to consensus v2 at block **280,000** ([CONSENSUS-V2-TESTNET-ACTIVATION.md](CONSENSUS-V2-TESTNET-ACTIVATION.md)) and activates native multisig and the hardened Base bridge at block **300,000**. **Remove `BOING_CONSENSUS_V2_FROM=off`** from your node's settings before upgrading: `testnet-v0.1.37` refuses to start with it. `testnet-v0.1.35` is superseded, do not run it.
-
-> **Anchor rotation (done).** At block **225,000** (13 December 2026) the anchor validator changed from the keyless bootstrap account to a new key (`0x55bc…cce4`; see [TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)). A node older than `testnet-v0.1.34` rejects the new anchor's blocks and stops at 224,999. Stop the node, replace `boing-node` and `boing`, and start it again with the same command and data folder.
-
-> **Block 260,000** (`testnet-v0.1.37` required). At block **260,000** (around **24 December 2026** at about 4,000 blocks a day; blocks only come when transactions are pending, so watch [boing.network/status](https://boing.network/status)) the December 2026 upgrade activates: gas is reserved up front before a contract call runs, the Blake3 VM opcode and fungible template v3 turn on, block headers carry a `blobs_root`, and slash-appeal tx 33 is refused ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)). A node on an older release cannot follow the chain past that height. Stop the node, replace `boing-node` and `boing`, and start it again with the same command and data folder.
-
-> **Stuck at block 209,999?** Consensus v2 was scheduled for block 210,000 in `testnet-v0.1.31` and `testnet-v0.1.32`, but the switch stalled the chain on 12 December 2026 and is unscheduled again: the testnet runs legacy consensus. Install `testnet-v0.1.40` (without `BOING_CONSENSUS_V2_FROM=off`: consensus v2 is scheduled again for block 280,000) and start the node again with the same command and data folder.
+**Earlier upgrades.** The stalled 210,000 switch was replaced after anchor rotation at 225,000. Remove the legacy `BOING_CONSENSUS_V2_FROM=off` override. Consensus v2 has been active since 280,000. Multisig and bridge rules followed at 300,000 and strict nonces at 340,000. Use the current binary even for replay.
 
 Testnet BOING has no cash value and the chain may be reset.
 

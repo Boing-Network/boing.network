@@ -1,5 +1,11 @@
 # Boing Network — Testnet
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> [Builder Grants](https://boing.network/build/grants) applications are open. [Bug bounties](https://boing.network/bug-bounty) have separate rules. Quest rewards remain a draft. Testnet BOING has no cash value and participation creates no automatic mainnet claim.
+
 > **Operator upgrade required before block 420,000.** Use a node that reports `execution_safety_activation_height` of 420000 in `boing_getNetworkInfo`. The v0.1.39 binaries predate these [execution rules](EXECUTION-SAFETY.md). Upgrade one node at a time and verify finality before proceeding.
 
 > 👋 **Everyday users:** create a [wallet](https://boing.express), request testnet BOING at [the faucet](https://boing.network/faucet), then watch it on [boing.observer](https://boing.observer). You do **not** need to run a node.  
@@ -165,7 +171,7 @@ The website provides a **dedicated faucet page** at [boing.network/faucet](https
 
 ### 5.3 Native constant-product AMM pool (chain 6913)
 
-The in-ledger **MVP constant-product pool** is a normal **32-byte contract `AccountId`**. Integrators should read **`boing_getNetworkInfo.end_user.canonical_native_cp_pool`** on public RPC (or set **`REACT_APP_BOING_NATIVE_AMM_POOL`** on a private chain). Hosted Fly testnet currently publishes **`0x5b60d6f8514d1a8a40340fa354951d778b0821cd3ff7e534d0bea50f67d38976`** (and related `canonical_native_*` module ids) on `end_user` (verified **2026-11-01**). Always prefer the live RPC snapshot over embedded SDK/website hexes after a rotation. New pool rotations: [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md), [FLY-IO.md](FLY-IO.md).
+The in-ledger **MVP constant-product pool** is a normal **32-byte contract `AccountId`**. Integrators should read **`boing_getNetworkInfo.end_user.canonical_native_cp_pool`** on public RPC (or set **`REACT_APP_BOING_NATIVE_AMM_POOL`** on a private chain). The public testnet publishes **`0x5b60d6f8514d1a8a40340fa354951d778b0821cd3ff7e534d0bea50f67d38976`** (and related `canonical_native_*` module ids) on `end_user` (verified **2026-12-27**). Always prefer the live RPC snapshot over embedded SDK/website hexes after a rotation. New pool rotations: [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md).
 
 ## 6. Bootnode list (testnet)
 
@@ -512,7 +518,7 @@ Document caps and eligibility in a single "Incentivized Testnet Rules" page.
 
 - [ ] Incentive program documented with criteria and caps
 - [ ] **Testnet Portal** live: registration (developer / user / node operator), dashboards; see [Part 2](#part-2--testnet-portal). Community quests live under **Users** at `/testnet/users`.
-- [ ] Bug bounty scope (if any) defined; contact for submissions
+- [x] [Bug bounty scope and disclosure instructions](https://boing.network/bug-bounty) published
 - [ ] Feedback channel live (Discord, GitHub Discussions)
 - [ ] Announcement draft with start/end dates and links
 
@@ -532,7 +538,7 @@ Document caps and eligibility in a single "Incentivized Testnet Rules" page.
 | Public RPC | https://testnet-rpc.boing.network/ |
 | Validator rewards | TBD — define criteria and caps |
 | Developer rewards | TBD — per track |
-| Bug bounty | GitHub Security Advisories or security@ |
+| Bug bounty | [Private advisory](https://github.com/Boing-Network/boing.network/security/advisories/new) |
 
 ## 3.2 Promotion
 

@@ -1,157 +1,42 @@
-# Boing Network — Executive Summary & Pitch Deck
+# Boing Network — Executive Summary
 
-> **Dated draft (reviewed 2026-10-27).** Pitch/application copy written before the 2026 rebrand; it is kept for reference and may lag current positioning. Boing is on a **public testnet. Mainnet is not live, and independent audits are not complete.** Approved wording lives in [../BRAND.md](../BRAND.md).
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
 
-> 👋 **Everyday users:** one-page story. Products you can use today: [wallet](https://boing.express), [explorer](https://boing.observer), [testnet faucet](https://boing.network/faucet).  
-> 🛠️ **Developers:** protocol-enforced QA + native DEX discovery is the technical wedge. Specs: [QUALITY-ASSURANCE-NETWORK.md](QUALITY-ASSURANCE-NETWORK.md), [RPC-API-SPEC.md](RPC-API-SPEC.md).  
-> 🛰️ **Operators:** testnet is live; PDF is generated via `npm run build:pdfs` in `website/`.
+**Quality, enforced by the protocol.**
 
-**Outlier Ventures Beacon Accelerator**  
-*Confidential — Boing Network*
+Boing is an independent Layer 1. Its Quality Gate checks token and contract deployments before inclusion. Automated rules reject clear violations and route uncertain cases to community review on testnet.
 
-```mermaid
-flowchart LR
-  Problem[Any bytecode on most L1s] --> QA[Protocol QA Allow / Reject / Unsure]
-  QA --> Trust[Higher trust, less spam]
-  Stack[Own Rust stack] --> Apps[Wallet · Explorer · Finance]
-```
+## What a partner can verify
 
----
+1. Connect [Boing Express](https://boing.express) and request test BOING from the [faucet](https://boing.network/faucet).
+2. Send a transfer or try a swap on [Boing Finance](https://boing.finance). Inspect the transaction and its block in [Boing Observer](https://boing.observer).
+3. Build a test integration with `@boing-network/boing-sdk@^0.8.0`. Boing uses its own VM, 32-byte accounts and chain-bound signatures. Start with the [developer guide](https://docs.boing.network/).
 
-## Slide 1: Title
+## What the test demonstrates
 
-# Boing Network
+At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height.
 
-**Boing Network — Quality, enforced by the protocol.**
+The validator set is small. The count alone cannot establish how many independent operators control it. Quality checks reduce some deployment risks, but applications still need their own review.
 
-Independent L1 • Open participation • Protocol-enforced QA • Transparent by default
+## What comes next
 
-Testnet live • SDK & CLI ready  
-**boing.network**
+Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
 
----
+The planned beta starts with one validator and restricted features. Testnet availability does not establish beta readiness. Follow the [roadmap](https://boing.network/#roadmap) for launch decisions.
 
-## Slide 2: The Problem
+## Participation and funding
 
-- **Most L1s allow any bytecode** → Users and protocols bear the risk of scams and low-quality deployments with no protocol-level protection.
-- **Chains get clogged** with spam and low-value tx → Higher fees, worse UX for legitimate users.
-- **Fragmented liquidity** and **trust-heavy cross-chain** coordination.
-- **Opaque tokenomics**, treasury, and upgrades → Erodes trust and slows adoption.
+[Builder Grants](https://boing.network/build/grants) applications are open. [Bug bounties](https://boing.network/bug-bounty) have separate rules. Quest rewards remain a draft. Testnet BOING has no cash value and participation creates no automatic mainnet claim.
 
-**Result:** Lost funds, hostile dev environments, opaque validator ecosystems.
+The locked beta genesis allocation totals **1 billion BOING**. Supply after genesis is uncapped. The annual emission schedule starts at 8% of that base, multiplies by 0.85 each year and has a 1% floor. Issuance depends on blocks produced. The proposer receives 70% of each block emission. Protocol gas goes to the treasury at launch.
 
----
+| Allocation | Share | Use |
+|---|---:|---|
+| Staking reserve | 50% | 500 million for monthly uptime rewards |
+| Treasury | 20% | 19% treasury plus 1% operations |
+| Community | 15% | 6% quests, 3% bug bounty and 6% grants |
+| Team | 15% | Equal split between founders, 12-month cliff followed by 36 months of vesting |
 
-## Slide 3: Our Solution — Protocol-Enforced QA
-
-**Boing introduces protocol-level deployment checks designed to identify and restrict deployments that fail transparent quality criteria before they are accepted on-chain.**
-
-| Mechanism | Role |
-|-----------|------|
-| **Automated QA** | Bytecode checks, security heuristics, purpose declaration → Allow / Reject |
-| **Community QA pool** | Edge cases only; leniency for meme culture; zero tolerance for malice |
-| **Single source of truth** | Clear rules per asset type; updatable via governance |
-
-**Outcome:** Less congestion and more verifiable deployments, with checks at the protocol layer rather than as an afterthought.
-
----
-
-## Slide 4: Why We Win — No Other L1 Does This
-
-- **Protocol QA** — Not a dApp feature; infrastructure. Only quality assets reach the chain.
-- **100% transparency** — Open specs, auditable tokenomics, no hidden parameters.
-- **Custom stack** — Rust, HotStuff BFT, libp2p; our own architecture, not a fork.
-- **Sustainable tokenomics** — Floor-triggered waves, no reward cliffs; fee revenue dominates at maturity.
-- **Cross-chain DeFi** — boing.finance for swap, bridge, liquidity routing.
-- **Developer-first** — CLI (`boing init`, `boing dev`, `boing deploy`), TypeScript SDK, success-based dApp incentives.
-
----
-
-## Slide 5: Six Pillars (in order)
-
-1. **Security** — Safety and correctness over speed  
-2. **Scalability** — Throughput and efficient resource use  
-3. **Decentralization** — Permissionless participation at every layer  
-4. **Authenticity** — Unique architecture and identity  
-5. **Transparency** — 100% openness in design, governance, operations  
-6. **True QA** — Only assets meeting protocol-defined rules allowed on-chain  
-
----
-
-## Slide 6: Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| Language | Rust |
-| Consensus | PoS + HotStuff BFT |
-| State | Sparse Merkle tree (Verkle target) |
-| Execution | Custom VM (stack-based) |
-| Networking | libp2p (TCP, Noise, gossipsub) |
-| Governance | Phased; time-locked proposals |
-
-**Delivered:** Node binary, RPC, CLI, SDK, testnet (bootnodes, faucet), docs.
-
----
-
-## Slide 7: Innovation Highlights
-
-- **Native account abstraction** — Gasless UX, social recovery, session keys at protocol level  
-- **Adaptive gas** — Dynamic pricing with predictable caps  
-- **Native cross-chain primitives** — Light clients, protocol-level bridges (boing.finance)  
-- **Protocol-enforced QA** — No other L1 enforces deployment standards at consensus/execution  
-- **Phased governance** — Proposal → cooling → execution; no surprise upgrades  
-- **Success-based dApp incentives** — Per-dApp caps; aligned with network adoption  
-
----
-
-## Slide 8: Target Market & Size
-
-- **Primary:** DeFi users, protocols, validators seeking an L1 with protocol-level deployment checks, transparent governance and sustainable incentives.  
-- **Secondary:** Developers building on a quality-assured chain.  
-- **Market:** Global DeFi TVL >$50B; millions of users and thousands of protocols face scam and congestion risk.  
-- **TAM:** DeFi + quality-conscious institutions + cross-chain liquidity—growing as regulation and user expectations evolve.
-
----
-
-## Slide 9: Go-to-Market
-
-| Phase | Actions |
-|-------|---------|
-| **1. Testnet** | Public testnet, bootnodes, faucet, RPC; docs, CLI, SDK; a possible future incentivized testnet for validators & devs (not currently running) |
-| **2. Mainnet** | Audits, verification, infra hardening; validator bootstrap; developer grants & hackathons; boing.finance integration |
-| **3. Ecosystem** | Success-based dApp incentives; community QA pool; governance-driven evolution; accelerator/VC and community outreach |
-
-**Message:** *Only quality assets on-chain. No other L1 enforces deployment standards at the protocol layer.*
-
----
-
-## Slide 10: Value & Tokenomics
-
-- **BOING:** Staking, governance, fees, validator incentives.  
-- **Fee split:** 70–80% validators, 20–30% treasury (audits, grants, ecosystem).  
-- **Sustainability:** Floor-triggered waves; no reward cliffs. Emissions decline (e.g. Year 1 ~8%, Year 10+ → 1% floor or 0% if fees sufficient).  
-- **At maturity:** Fee revenue dominates; network pays for itself through usage.
-
----
-
-## Slide 11: Validation to Date
-
-- **Technical:** Core protocol implemented (consensus, execution, state, P2P); node runs single/multi-node; CLI & SDK; QA design (opcode whitelist, blocklist, known-bad byte patterns); tests & fuzz.  
-- **Operational:** Testnet design (bootnodes, faucet, RPC); runbooks, API spec, testnet docs; boing.network live.  
-- **Market:** Six-pillar philosophy and tokenomics documented; design aligned with user pain; an incentivized testnet is planned for the future (not currently running). **Next:** Continued public testnet operation, early validator/developer feedback.
-
----
-
-## Slide 12: Ask & Contact
-
-**We are building an independent L1 with protocol-enforced quality assurance, designed to reduce malicious, deceptive and low-quality deployments through transparent, protocol-level checks, while staying transparent by default and sustainable.**
-
-**Stage:** MVP / Prototype — Testnet live; SDK & CLI ready.
-
-**Website:** https://boing.network  
-**Docs:** https://boing.network (linked from site)  
-**GitHub:** [Your repo link]
-
----
-
-*Boing Network — Quality, enforced by the protocol.*
+See [Initial tokenomics](BOING-INITIAL-TOKENOMICS.md) for the schedule. No token generation date has been announced.

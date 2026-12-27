@@ -1,5 +1,11 @@
 # Boing Network — Features timeline
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
+
 > 👋 **Everyday users:** what works on public testnet today, what’s still gated, and what’s deferred.  
 > 🛠️ **Developers / operators:** factual “when implemented” markers from **git tags**, **activation heights**, and **docs** — not guessed calendar months.
 
@@ -19,22 +25,22 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 
 ## Current testnet snapshot
 
-*Probed `https://testnet-rpc.boing.network/` on **2026-12-06** (`boing_getSyncState` / `boing_getNetworkInfo` / `boing_getValidators`). Tip moves — re-check live fields before quoting numbers.*
+*Public RPC snapshot from 27 December 2026. Check `boing_getNetworkInfo` for current values.*
 
 | Fact | Value |
 |------|--------|
 | Public RPC | `https://testnet-rpc.boing.network/` (since **2026-12-05**: Cloudflare → RPC gateway on our own server → the hosted node; formerly Worker → Fly `boing-testnet-1`) |
 | Chain | **6913** / Boing Testnet |
-| Tip (probe) | **174963** |
-| Validators | 1 active anchor (open mode, quorum 1); open registration live (100 BOING bond), 6 registered open validators all jailed at probe |
-| Consensus | `single_round_quorum_commit` at probe; consensus v2 unscheduled on testnet (the 210,000 switch stalled the chain; see `CONSENSUS-V2-TESTNET-ACTIVATION.md`) |
-| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since **2026-12-06**; Fly `/ip4/169.155.48.188/tcp/4001` retired **2026-12-04**) |
+| Tip (probe) | **360053** |
+| Validators | 4 reported by consensus at this height. Open registration requires a 100 BOING bond. |
+| Consensus | `locked_two_phase_bft` with `commit_certificate` finality |
+| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` |
 | `boing-testnet-2` | **Retired 2026-10-24** |
-| Recommended SDK | **`@boing-network/boing-sdk@^0.7.0`** (latest on npm; matches `client_hints.recommended_sdk` since 2026-12-06) |
+| Recommended SDK | **`@boing-network/boing-sdk@^0.8.0`** (latest on npm; matches `client_hints.recommended_sdk` at review) |
 | Recommended wallet | Boing Express **0.1.27** per `client_hints` (min advisory **0.1.18**) |
 | Latest node tag | `testnet-v0.1.40` (2026-12-26 UTC). Required before block 420,000 on chain 6913. |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
-| Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-06**) — prefer live `end_user` |
+| Canonical CP pool | Published in `end_user` (ops freeze **2026-05-21**; verified live **2026-12-27**) — prefer live `end_user` |
 
 ### Activation heights (testnet 6913)
 
@@ -52,16 +58,15 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | **1500** | Storage-tree v2 + account-tree v3 + VM hardening | **crossed** (2026-10-30; tags `testnet-v0.1.20` / `0.1.21`) |
 | **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **crossed** |
 | **1700** | Canonical on-chain QA policy (+ public Unsure pool semantics in `0.1.24`) | **crossed** |
-| **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | crossed (`testnet-v0.1.28`) |
-| **225,000** | Anchor rotation: the keyless bootstrap anchor `0x0101…01` is replaced by the keyed anchor `0x55bc…cce4` ([TESTNET-ANCHOR-ROTATION.md](TESTNET-ANCHOR-ROTATION.md)) | **crossed** 2026-12-13 (`testnet-v0.1.34`) |
-| ~~210,000~~ | Consensus v2 (locked two-phase BFT, commit certificates) | unscheduled 2026-12-12 (stalled at 209,999: keyless anchor); legacy consensus continues |
-| 280,000 | Consensus v2 (locked two-phase BFT, commit certificates) | scheduled in `testnet-v0.1.37` (2026-12-14); the anchor has a key since the 225,000 rotation |
-| **260,000** | Up-front VM gas + Blake3 opcode `0x20` / fungible v3 + `blobs_root` header + tx 33 refused in execution ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)) | scheduled (`testnet-v0.1.32`; run `testnet-v0.1.37`) |
-| 228,000 (testnet-v0.1.35+) | Tx 33 (BLS aggregate appeal resolve) fails in execution (audit H1; was 260,000) | pinned in the testnet preset; honest blocks never carry tx 33 (the mempool refuses it), so nodes that upgrade later only miss the protection, they do not fork |
-| 300,000 (testnet-v0.1.36) | Native multisig (approvals commit to the action hash) and the Base bridge (tx 41/42/50: claim quorum = consensus validator set, registered attestor keys, per-claim and per-day claim caps). Was 260,000 in v0.1.35 | pinned in the testnet preset; **every node must run v0.1.37 before 260,000** |
-| 340,000 (testnet-v0.1.38) | Strict tx nonces: a block is invalid unless every tx carries its sender's next nonce (contiguous per sender) and the sender exists; mainnet from genesis | pinned in the testnet preset; **every node must run v0.1.38 before 340,000** |
-| unset | QA v2 (validator-only reviewers, 10-epoch wait); liveness slashing on v2 (5 missed views: 1% + 1,000-block jail; leaders always propose); governance consensus txs 37–39 (33.34% turnout floor, 3-day voting period, gas per account counted) | **gated off**; gap fixes merged 2026-12-12, heights not chosen |
-| never (for now) | BLS committee flip (tx 33 refused by nodes, and in execution from 260,000, until an on-chain BLS key registry exists) | **gated off** |
+| 225,000 | Keyed anchor rotation | Active |
+| 228,000 | Transaction 33 refused in execution | Active |
+| 260,000 | Up-front VM gas, Blake3 opcode `0x20`, blob root in header | Active |
+| 280,000 | Consensus v2 with commit certificates | Active |
+| 300,000 | Native multisig and Base bridge protocol rules | Active on chain 6913 |
+| 340,000 | Strict per-sender nonces | Active |
+| 420,000 | [Execution safety](EXECUTION-SAFETY.md) | Scheduled |
+| Unset | QA v2, liveness slashing and governance transactions 37–39 | Inactive |
+| never (for now) | BLS committee flip (tx 33 refused by nodes, and in execution from 228,000, until an on-chain BLS key registry exists) | **gated off** |
 
 ---
 
@@ -78,13 +83,13 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | Native value calls + opcodes `0x31`/`0x34`/`0x47`/`0xf2` | testnet live | H=**1150**; `testnet-v0.1.18`; [NATIVE-VALUE-AND-WBOING.md](NATIVE-VALUE-AND-WBOING.md) | high |
 | wBOING + custody pools | testnet live | with native value era | high |
 | Micro fee market + optional priority tips | testnet live | H=**1188**; [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md) | high |
-| Blake3 VM opcode `0x20` + hashed-key templates (fungible v5 etc.; fungible v3 retired, see [HASHED-STORAGE-KEY-TEMPLATES.md](HASHED-STORAGE-KEY-TEMPLATES.md)) | scheduled (testnet **260,000**) | testnet preset pins **260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)); env `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` overrides; PR #157 **2026-10-31** | high |
+| Blake3 VM opcode `0x20` + hashed-key templates (fungible v5 etc.; fungible v3 retired, see [HASHED-STORAGE-KEY-TEMPLATES.md](HASHED-STORAGE-KEY-TEMPLATES.md)) | testnet live | testnet preset pins **260,000** ([TESTNET-UPGRADE-260000.md](TESTNET-UPGRADE-260000.md)); env `BOING_VM_BLAKE3_OPCODE_ACTIVATION_HEIGHT` overrides; PR #157 **2026-10-31** | high |
 | Pool v11 first-mint √(A·B) | shipped | new CREATE2 only; no height gate; PR #154 | high |
 | Pool v12 (100 bps fee cap), v2 pool factory + factory-only directory, reference fungible v4 (strict) | shipped | PR #202 (merged 2026-11); new templates only; mainnet beta genesis registry allows only v12; security review 2026-11 M2, H4, M3 | high |
 | Reference multi-token v1 (shared item types, ERC-1155-style) | shipped (template; no protocol change) | **2026-11-09**; [BOING-REFERENCE-MULTI-TOKEN.md](BOING-REFERENCE-MULTI-TOKEN.md); SDK 0.5.41 (published 2026-11-09); `boing items` CLI | high |
 | L1 media blobs Phases 1–33 | testnet live | admission H=**1200**; [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) | high |
 | PHASE7 256 MiB consensus cap | testnet live | H=**1306** | high |
-| Phase 34 Grant/Revoke blob download ACL | code live; private-by-default **uncertain** | SDK `boing-sdk/v0.5.38` **2026-10-25**; [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md); verify ACL activation on RPC | medium |
+| Phase 34 Grant/Revoke blob download ACL | code live; private by default from 1,317 | SDK `boing-sdk/v0.5.38` **2026-10-25**; [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md); RPC confirmed height 1,317 | high |
 | Phase 34.1 download-proof nonce consume | **partial** (process-local single-use cache) | [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md); capability tickets / epoch bind still deferred | high |
 | ReservedRealV1 DAS verify (IPA/KZG/SNARK) | deferred / NotWired | media Phase 33 notes | high |
 | BLS committee flip (tx 32→33 multi-pin) | gated | env unset; mempool refuses tx 33 until resolver BLS keys are bound on chain ([PENDING-FEATURE-GAPS.md](PENDING-FEATURE-GAPS.md)) | high |
@@ -97,7 +102,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 
 | Feature | Status | When / evidence | Confidence |
 |---------|--------|-----------------|------------|
-| Single-round quorum-commit multi-validator MVP (HotStuff-style) | testnet live (ops often single-validator) | NEXT-STEPS; RUNBOOK multi-validator section | high |
+| Consensus v2 | testnet live | Block 280,000, two-phase BFT with commit certificates | high |
 | Stake-derived validator epochs + unbonding | opt-in done | RUNBOOK §8.1; NEXT-STEPS | high |
 | Open validator registration | testnet live | H=**400** when set; [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md) | high |
 | VRF leader election (ECVRF + gossip) | opt-in done | NEXT-STEPS | high |
@@ -130,8 +135,8 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | Feature | Status | When / evidence | Confidence |
 |---------|--------|-----------------|------------|
 | Core JSON-RPC + method catalog (doc-enforced) | testnet live | [RPC-API-SPEC.md](RPC-API-SPEC.md); `cargo test -p boing-node` coverage | high |
-| `boing_getNetworkInfo` / `boing_health` activation fields | testnet live | live probe 2026-12-06 | high |
-| `client_hints` recommended SDK / wallet | testnet defaults | node defaults 0.6.0 / 0.1.26; the live testnet node sets them via env `BOING_RECOMMENDED_SDK_VERSION` / `BOING_RECOMMENDED_WALLET_VERSION` (0.7.0 / 0.1.27 since 2026-12-06) | high |
+| `boing_getNetworkInfo` / `boing_health` activation fields | testnet live | live probe 2026-12-27 | high |
+| Client recommendations | SDK 0.8.0 and Express 0.1.27 | Public RPC `client_hints` | high |
 | DEX discovery triple | testnet live | tag `testnet-v0.1.9` **2026-04-13** | high |
 | `boing_getTokenMetadata` / `boing_listTokens` | testnet live | commits ~**2026-10-28** | high |
 | Media blob RPC suite + `boing_getBlobAccess` | testnet live (with media activation) | RPC-API-SPEC; Phase 34 | high |
@@ -148,7 +153,7 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 
 | Feature | Status | When / evidence | Confidence |
 |---------|--------|-----------------|------------|
-| Boing Express **0.1.24** (clearer approve/swap intent) | testnet live / recommended | manifest + `client_hints`; docs PR #33 **2026-11-01** | high |
+| Boing Express **0.1.24** (clearer approve/swap intent) | historical release | manifest + `client_hints`; docs PR #33 **2026-11-01** | high |
 | PutBlob publish sessions (`boing_requestPutBlobSession`) | Express-side UX | not node RPC; Express docs ~0.1.22 | high |
 | Chain-bound v2 signing + 18-decimal awareness | from **0.1.18** (min_wallet) | live `client_hints`; Express **2026-10-17** | high |
 | Native value call UX | **0.1.19** | Express **2026-10-17** | high |
@@ -170,9 +175,9 @@ Related: [BOING-NETWORK-FEATURES-OVERVIEW.md](BOING-NETWORK-FEATURES-OVERVIEW.md
 | Ledger / swap2 / multihop routers | in-repo + testnet when published | NATIVE-DEX-* docs; live end_user ids | high |
 | L1 discovery RPCs | testnet live | since `testnet-v0.1.9` **2026-04-13** | high |
 | Native-dex-indexer Worker + D1 directory | in-repo worker | [HANDOFF_NATIVE_DEX_DIRECTORY_R2_AND_CHAIN.md](HANDOFF_NATIVE_DEX_DIRECTORY_R2_AND_CHAIN.md) | high |
-| Canonical testnet pool publish | testnet live | ops **2026-05-21**; Fly `end_user` verified **2026-11-01** | high |
+| Canonical testnet pool publish | testnet live | ops **2026-05-21**; RPC `end_user` verified **2026-12-27** | high |
 | Finance Swap → default CP; Pools + Smart route | product live pattern | finance `native-dex.md` | high |
-| SDK `@boing-network/boing-sdk@^0.5.41` | published | tag **2026-11-09** (multi-token helpers); CHANGELOG | high |
+| SDK `@boing-network/boing-sdk@^0.8.0` | published | npm and RPC client hints | high |
 | Planet-scale DEX subgraph / OBS-1 history | deferred / partial | NEXT-STEPS indexer | high |
 
 Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILITY.md). Ops publish hub: [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md).
@@ -219,6 +224,10 @@ Operator hub: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md). Day-to-day: [RUNBOOK
 
 | Date | Tag | Notable (from tag message / docs) |
 |------|-----|-----------------------------------|
+| 2026-12-26 UTC | `testnet-v0.1.40` | Execution safety scheduled at 420,000. Hub 0.1.46 installs this node. |
+| 2026-12-25 | `testnet-v0.1.39` | Superseded. Does not contain the 420,000 rules. |
+| 2026-12-21 | `boing-sdk/v0.8.0` | Stricter game settlement and Express purchase example |
+| 2026-12-20 | `testnet-v0.1.38` | Strict per-sender nonces from 340,000 |
 | 2026-11-01 | `testnet-v0.1.24` | Public QA pool semantics from block **1700** |
 | 2026-12-06 | `testnet-v0.1.25` | `--chain-id` flag (loads the testnet preset without `BOING_CHAIN_ID`); same consensus rules |
 | 2026-12-07 | `testnet-v0.1.26` | Pipelined catch-up sync (`BOING_SYNC_PIPELINE_MAX`, default 32); `boing_faucetValidatorGrant` RPC; same consensus rules |
@@ -248,9 +257,9 @@ Full tag list: `git tag --list 'testnet-*' 'boing-sdk/*' 'desktop-hub/*'`.
 
 ## Explicitly not yet / deferred
 
-- Env-gated forever until set: Blake3 opcode, governance consensus txs 37–39, BLS committee flip, mainnet tree activations.
+- QA v2, liveness slashing, governance consensus transactions and BLS committee activation remain off.
 - Phase 34.1 capability tickets; real ReservedRealV1 DAS verification; practical non-inline multi-hundred-MiB Put plane.
-- OBS-1 durable explorer at planet scale; DHT/WebRTC; bridges; light clients; mainnet.
+- OBS-1 durable explorer at planet scale; DHT/WebRTC; additional bridges; light clients; mainnet.
 - Incentivized testnet rewards program (not running).
 - Many vision items in [DEVELOPMENT-AND-ENHANCEMENTS.md](DEVELOPMENT-AND-ENHANCEMENTS.md) / BUILD-ROADMAP unchecked rows — **not** claimed shipped here.
 

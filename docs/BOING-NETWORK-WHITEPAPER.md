@@ -1,8 +1,14 @@
 # Boing Network Whitepaper
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
+
 **Quality, enforced by the protocol.**
 
-November 2026 · Public testnet (chain **6913**) · [boing.network](https://boing.network)
+[Boing Network](https://boing.network)
 
 > This document is the protocol and product whitepaper for Boing Network: an independent Layer 1 under active public testnet. It is not a fundraising prospectus and does not announce a mainnet launch date. Facts that change with tip height should be re-checked on live RPC.
 
@@ -24,7 +30,7 @@ November 2026 · Public testnet (chain **6913**) · [boing.network](https://boin
 
 ## 1. Abstract
 
-Boing Network is an independent Layer 1 blockchain designed so that **security, authenticity, and deploy-time quality checks are protocol responsibilities**, not after-the-fact marketplace moderation. Consensus is proof-of-stake HotStuff BFT. Execution uses a purpose-built stack VM (not the EVM). State commits through sparse Merkle trees. Cryptography is BLAKE3 for digests and Ed25519 for signatures and account identity.
+Boing Network is an independent Layer 1 blockchain designed so that **security, authenticity, and deploy-time quality checks are protocol responsibilities**, not after-the-fact marketplace moderation. Consensus is proof of stake with locked two-phase BFT. Execution uses a purpose-built stack VM (not the EVM). State commits through sparse Merkle trees. Cryptography is BLAKE3 for digests and Ed25519 for signatures and account identity.
 
 The chain ships with first-party surfaces that matter in practice: a non-custodial wallet (**Boing Express**), a native constant-product DEX and app hub (**Boing Finance**), a block explorer (**Boing Observer**), L1 media blobs for large on-chain content, and a **Quality Gate** that screens contract and token deploys before they land on the ledger.
 
@@ -66,11 +72,11 @@ True QA is last because it is a product of the others working; it is not allowed
 | Planned mainnet chain id | **6914** (`0x1b02`) — **not live** |
 | Public RPC | `https://testnet-rpc.boing.network/` |
 | Hosted public node | One hosted validator on our own server since **2026-12-05** (Fly `boing-testnet-1` stopped, kept for rollback; `boing-testnet-2` retired **2026-10-24**) |
-| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (dedicated bootnode since 2026-12-06; old Fly `/ip4/169.155.48.188/tcp/4001` retired) |
+| Bootnode | `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` |
 | Node | Rust `boing-node` |
 | Hashing | BLAKE3 (32-byte digests) |
 | Signatures / accounts | Ed25519; 32-byte pubkey = `AccountId` (`0x` + 64 hex) |
-| Consensus | PoS + HotStuff BFT over libp2p (TCP, Noise, gossipsub, request-response) |
+| Consensus | PoS + locked two-phase BFT over libp2p (TCP, Noise, gossipsub, request-response) |
 | Execution | Boing VM (custom stack ISA) |
 | State | Sparse Merkle trees (account + per-contract storage); Verkle is a stated target |
 
@@ -82,7 +88,7 @@ Transaction signing uses domain **`BOING_TX_V2`**; optional priority tips use **
 
 Blocks target roughly **two-second** intervals when transactions are pending; empty-chain idle behavior avoids needless empty blocks. Parallel scheduling uses signed **access lists**; disjoint read/write sets may execute in the same batch.
 
-Open validator registration, stake-derived epochs, VRF leader election, and equivocation reporting exist in the codebase and ops surface. Public day-to-day traffic has often used a **small hosted validator path**; live `boing_getNetworkInfo.consensus.validator_count` should be treated as authoritative over marketing copy. Equivocation slash activation is gated at height **1600**.
+At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height. Open registration began at block 400 and equivocation slashing at 1,600.
 
 ### 4.3 Account and storage trees
 
@@ -102,7 +108,7 @@ Strict JUMPI and oversized `NATIVE_TRANSFER` reporting activate at **1600**. Det
 
 ### 4.4 Boing VM
 
-Deterministic stack machine (`boing-execution`). Opcode families include arithmetic, context (`ADDRESS`, `CALLER`, `BLOCKHEIGHT`, …), memory/storage, control flow, `CALL` / `CREATE2`, logs, and native-value opcodes active from height **1150** (`BALANCE`, `CALLVALUE`, `SELFBALANCE`, `NATIVE_TRANSFER`). Blake3 opcode `0x20` is **env-gated** (unset = never). Bytecode size cap under QA: **32 KiB**. Contract-call interpreter budget: **`GAS_PER_CONTRACT_CALL = 40_000_000`**. Full ISA: [TECHNICAL-SPECIFICATION.md](TECHNICAL-SPECIFICATION.md).
+Deterministic stack machine (`boing-execution`). Opcode families include arithmetic, context (`ADDRESS`, `CALLER`, `BLOCKHEIGHT`, …), memory/storage, control flow, `CALL` / `CREATE2`, logs, and native-value opcodes active from height **1150** (`BALANCE`, `CALLVALUE`, `SELFBALANCE`, `NATIVE_TRANSFER`). Blake3 opcode `0x20` has been active on chain 6913 since block 260,000. Bytecode size cap under QA: **32 KiB**. Contract-call interpreter budget: **`GAS_PER_CONTRACT_CALL = 40_000_000`**. Full ISA: [TECHNICAL-SPECIFICATION.md](TECHNICAL-SPECIFICATION.md).
 
 ### 4.5 Denomination and fees
 
@@ -116,21 +122,21 @@ Deterministic stack machine (`boing-execution`). Opcode families include arithme
 
 ## 5. Current testnet snapshot
 
-*Probed `https://testnet-rpc.boing.network/` on **2026-12-06**. Tip moves — re-check live fields before quoting numbers.*
+*Probed `https://testnet-rpc.boing.network/` on **2026-12-27**. Tip moves — re-check live fields before quoting numbers.*
 
 | Fact | Value |
 |------|--------|
 | Chain | **6913** / Boing Testnet |
-| Tip (probe) | **174963** |
+| Tip (probe) | **360053** |
 | Public RPC | Rate-limited gateway on our own server, behind Cloudflare |
-| Recommended SDK | `@boing-network/boing-sdk@^0.7.0` (latest on npm; matches the node's `client_hints`) |
+| Recommended SDK | `@boing-network/boing-sdk@^0.8.0` (latest on npm; matches the node's `client_hints`) |
 | Recommended wallet | Boing Express **0.1.27** (min advisory **0.1.18**) |
 | DEX discovery | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Canonical CP pool / factory | Published under `end_user` — prefer live fields |
 
 ### Selected activation heights (6913)
 
-| Height | Feature | Status near tip ~1523 |
+| Height | Feature | Testnet status |
 |-------:|---------|------------------------|
 | 1050 | 18-decimal native BOING | Crossed |
 | 1150 | Native value on calls + related opcodes | Crossed |
@@ -141,7 +147,15 @@ Deterministic stack machine (`boing-execution`). Opcode families include arithme
 | **1500** | Storage-tree v2 + account-tree v3 + VM hardening | **Crossed** |
 | **1600** | Equivocation slash + strict JUMPI / NATIVE_TRANSFER reporting | **Crossed** |
 | **1700** | Canonical on-chain QA policy + public Unsure pool semantics | **Crossed** |
-| unset | Blake3 opcode `0x20`; governance consensus txs 37–39; BLS committee flip | Off until env height set |
+| 177,700 | Native vesting | Active |
+| 225,000 | Keyed anchor rotation | Active |
+| 228,000 | Transaction 33 refused in execution | Active |
+| 260,000 | Up-front VM gas, Blake3 opcode `0x20`, blob root in header | Active |
+| 280,000 | Consensus v2 with commit certificates | Active |
+| 300,000 | Native multisig and Base bridge protocol rules | Active on chain 6913 |
+| 340,000 | Strict per-sender nonces | Active |
+| 420,000 | [Execution safety](EXECUTION-SAFETY.md) | Scheduled |
+| Unset | QA v2, liveness slashing and governance transactions 37–39 | Inactive |
 
 Authoritative timeline with tags and confidence: [FEATURES.md](FEATURES.md). Compact integrator sheet: [BOING-NETWORK-TECHNICAL-ESSENTIALS.md](BOING-NETWORK-TECHNICAL-ESSENTIALS.md).
 
@@ -158,7 +172,7 @@ Protocol QA screens **deploy** bytecode (and related metadata) before admission:
 
 Intent: reduce malicious or deceptive junk while still allowing playful meme and community projects under transparent rules. Live registry lists on public RPC may be empty or size-capped until policy is applied — query `boing_getQaRegistry`.
 
-**Status:** canonical on-chain QA policy and the public Unsure review pool activated at height **1700** on public testnet (crossed; tip 174963 on 2026-12-06). Governance of rule lists via time-lock remains partial / roadmap.
+**Status:** canonical on-chain QA policy and the public Unsure review pool activated at height **1700** on public testnet (crossed; tip 360053 on 2026-12-27). Governance of rule lists via time-lock remains partial / roadmap.
 
 The Quality Gate does not replace user diligence. It reduces risk and makes decisions auditable.
 
@@ -202,7 +216,7 @@ Protocol detail: [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md), [HANDOFF_BL
 | **Boing Finance** | Swaps, pools, tokens, NFTs | Native VM `AccountId`s — not EVM addresses on 6913 |
 | **Boing Observer** | Explorer | Public testnet RPC via same-origin proxy; slim blocks; QA visibility |
 | **Website / faucet** | Docs, portal, faucet | [boing.network](https://boing.network) |
-| **@boing-network/boing-sdk** | TypeScript client | **^0.6.0** on npm (scoped package name required) |
+| **@boing-network/boing-sdk** | TypeScript client | **^0.8.0** on npm (scoped package name required) |
 
 Integration entry: [BOING-DAPP-INTEGRATION.md](BOING-DAPP-INTEGRATION.md). Everyday overview: [BOING-NETWORK-ESSENTIALS.md](BOING-NETWORK-ESSENTIALS.md).
 
@@ -224,9 +238,9 @@ Until explicitly announced and activated:
 
 - **Mainnet** (chain **6914**) — not live; **no launch date** in this document
 - Independent security audits — not finished
-- Blake3 opcode, governance consensus txs 37–39, BLS media committee flip — env-gated off until set
-- Bridges, light clients, DHT/WebRTC incentivized relays — deferred
-- Incentivized testnet rewards — not currently running (path and pots: [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md](BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md); draft tables: [BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md))
+- Governance consensus txs 37–39, BLS media committee flip — env-gated off until set
+- General-purpose light clients and incentivized relays remain future work. Base bridge rules are active on testnet. Check service availability separately.
+- Incentivized testnet rewards — not currently running (path and pots: [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md](BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.md); allocation: [BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md))
 - Durable planet-scale Observer (OBS-1) and full DEX subgraph history — deferred / partial
 
 Plans and backlog: [BUILD-ROADMAP.md](BUILD-ROADMAP.md), [NEXT-STEPS-FUTURE-WORK.md](NEXT-STEPS-FUTURE-WORK.md), [FEATURES.md](FEATURES.md) “Explicitly not yet”.
@@ -238,4 +252,4 @@ Plans and backlog: [BUILD-ROADMAP.md](BUILD-ROADMAP.md), [NEXT-STEPS-FUTURE-WORK
 Boing Network is building an L1 where **deploy quality is a first-class protocol concern**, execution is native rather than rented, and product surfaces (wallet, DEX, explorer, blobs) are wired to what the chain actually exposes. Public testnet **6913** is the live proving ground. This whitepaper will track activations and product truth as tip advances; it will not invent mainnet calendars.
 
 *Boing Network — Quality, enforced by the protocol.*  
-*Aligned with FEATURES / Technical Essentials and a live RPC probe on 2026-11-02; re-check tip and activation fields before asserting later gates.*
+*Snapshot checked against the chain 6913 public RPC on 27 December 2026.*

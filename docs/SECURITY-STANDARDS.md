@@ -1,5 +1,11 @@
 # Boing Network — Security Standards
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> The [bug bounty](https://boing.network/bug-bounty) is open. Report privately through [GitHub Security Advisories](https://github.com/Boing-Network/boing.network/security/advisories/new). Medium and Low awards approved before launch are credited at mainnet beta genesis if the address arrives in time. Later approvals pay when the fix ships. Critical and High awards vest over 36 months.
+
 > 👋 **Everyday users:** keys never leave [Boing Express](https://boing.express). Treat anyone asking for a private key as hostile.  
 > 🛠️ **Developers:** Ed25519 + BLAKE3 + bincode — not secp256k1 / keccak. Simulate before submit.  
 > 🛰️ **Operators:** BFT 1/3, RPC rate limits, incident path below.
@@ -10,7 +16,7 @@
 ```mermaid
 flowchart TB
   subgraph protocol [Protocol]
-    BFT[HotStuff-style quorum commit]
+    BFT[Two-phase BFT and commit certificates]
     Crypto[Ed25519 + BLAKE3]
     QA[Deploy QA]
   end
@@ -39,11 +45,11 @@ flowchart TB
 
 ## 1. Protocol-Level Security
 
-### 1.1 Consensus (HotStuff-style single-round quorum commit + PoS)
+### 1.1 Consensus (Locked two-phase BFT with proof of stake)
 
 | Measure | Description | Status |
 |---------|-------------|--------|
-| **Byzantine Fault Tolerance** | Network operates correctly with up to 1/3 malicious validators | ✓ Quorum commit (2f+1); not certified HotStuff |
+| **Byzantine Fault Tolerance** | Finality requires a commit certificate under the configured quorum rules | Consensus v2 active since testnet block 280,000 |
 | **PoS + Slashing** | Validators stake BOING; malicious behavior penalized | ✓ Implemented |
 | **VRF Leader Selection** | Unpredictable, unbiased leader election (`LeaderElection::Vrf` / `BOING_LEADER_ELECTION=vrf`, ECVRF proofs; RoundRobin remains default) | ✓ Implemented (optional; flag + tests) |
 | **Equivocation Detection** | Double-signing detected and slashed | ✓ Consensus |
@@ -52,7 +58,7 @@ flowchart TB
 
 | Measure | Description | Status |
 |---------|-------------|--------|
-| **Audited Primitives** | Ed25519 signatures, BLAKE3 hashing | ✓ In use |
+| **Cryptographic primitives** | Ed25519 signatures, BLAKE3 hashing | ✓ In use |
 | **Secure Key Management** | HD wallets, multi-sig for critical ops | Roadmap |
 | **Post-Quantum** | Investigate quantum-resistant algorithms for long-term integrity | Research target |
 
@@ -127,7 +133,7 @@ flowchart TB
 
 | Measure | Description |
 |---------|-------------|
-| **Continuous Audits** | Multiple independent firms; core protocol and new features |
+| **Continuous Audits (goal)** | Multiple independent firms; core protocol and new features |
 | **Bug Bounty Program** | Generous rewards for responsible disclosure |
 | **Scope** | Consensus, execution, automation, bridges |
 
@@ -154,7 +160,7 @@ flowchart TB
 | Channel | Use |
 |---------|-----|
 | **Security advisories** | [GitHub Security Advisories](https://github.com/Boing-Network/boing.network/security/advisories/new) — for responsible disclosure of vulnerabilities |
-| **Bug bounty** | *TBD — program to be announced; draft pot in [BOING-INITIAL-TOKENOMICS.md](BOING-INITIAL-TOKENOMICS.md); no incentivized testnet is currently running* |
+| **Bug bounty** | [Program scope and award terms](https://boing.network/bug-bounty) |
 | **Incident response** | See [RUNBOOK.md](RUNBOOK.md) §6; severity-driven communication |
 
 **For vulnerabilities:** Please report via GitHub Security Advisories. Do not open public issues for security-sensitive findings.
@@ -167,7 +173,7 @@ flowchart TB
 - [ ] Post-quantum cryptography research
 - [ ] Formal verification for critical contracts
 - [ ] Continuous external audits
-- [ ] Bug bounty program
+- [x] Bug bounty program published
 - [x] DDoS resistance (RPC rate limits, mempool per-sender cap)
 - [ ] Sybil/eclipse mitigation in P2P
 - [ ] SDK security tools (static analysis, scanning)

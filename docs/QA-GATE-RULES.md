@@ -1,5 +1,11 @@
 # Boing Network — Boing Quality Gate rules
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> The public review pool has been active since block 1,700. QA v2 has no activation height on testnet. Validator-only review and the ten-epoch wait for open validators belong to that later ruleset. A deployment passing the gate can still contain flaws.
+
 **Operational catalog of every rule a deployment must satisfy before it can be approved for inclusion in a block.**
 
 The Boing Quality Gate screens deployments against transparent rules before they reach the ledger. Automated checks handle clear cases. A decentralized community pool reviews edge cases. Boing Observer is where those rules, deployments, and outcomes stay visible and auditable.

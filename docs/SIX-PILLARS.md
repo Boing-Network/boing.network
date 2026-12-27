@@ -1,8 +1,14 @@
 # The Six Pillars of Boing Network
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height.
+
 **Quality, enforced by the protocol.**
 
-August 2026 · [boing.network](https://boing.network) · [boing.observer](https://boing.observer)
+December 2026 · [boing.network](https://boing.network) · [boing.observer](https://boing.observer)
 
 > 👋 **Everyday users:** this is the why. Use it when you want to know what Boing will *not* trade away.  
 > 🛠️ **Developers:** each pillar maps to shipped behavior — VM, RPC, QA, consensus.  
@@ -41,7 +47,7 @@ The last pillar is last because it is a *product* of the others working. It is n
 
 **Plain terms.** Correctness first. We would rather be a little slower than be wrong, slash the wrong person, or let a malformed tx take down a block.
 
-**On chain.** Consensus is proof-of-stake HotStuff BFT. Signatures are Ed25519. Hashes are BLAKE3. Equivocation is detected and slashable. Execution is metered: every opcode and tx type has gas, and native fees follow fee market v1 (`gas_used × 10^12` base units at full schedule ≈ **0.021 BOING** per transfer; recommended micro `execution_gas_fee_bps=100` ≈ **0.00021 BOING** — see [NATIVE-DENOMINATION.md](NATIVE-DENOMINATION.md) and [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md)). Public RPC is rate-limited. Failed or underfunded transactions are isolated so they cannot stall block production.
+**On chain.** Consensus is proof of stake with locked two-phase BFT. Signatures are Ed25519. Hashes are BLAKE3. Equivocation is detected and slashable. Execution is metered: every opcode and tx type has gas, and native fees follow fee market v1 (`gas_used × 10^12` base units at full schedule ≈ **0.021 BOING** per transfer; recommended micro `execution_gas_fee_bps=100` ≈ **0.00021 BOING** — see [NATIVE-DENOMINATION.md](NATIVE-DENOMINATION.md) and [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md)). Public RPC is rate-limited. Failed or underfunded transactions are isolated so they cannot stall block production.
 
 **What that means for you.** If it is a safety property, it belongs in the protocol, not in a slide. Advisories and incident process live in [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md). If you are integrating a wallet or dApp, treat the node as hostile until proofs and receipts check out.
 
@@ -51,7 +57,7 @@ The last pillar is last because it is a *product* of the others working. It is n
 
 **Plain terms.** The chain should feel snappy without quietly giving up the other pillars.
 
-**On chain.** Target block time is about two seconds when transactions are pending; blocks are produced only when transactions are present. Transfers that do not touch the same accounts can execute in parallel; access-list batching feeds that scheduler. The VM is stack-based and purpose-built (Boing opcodes only — no foreign bytecode engine in consensus). State is a sparse Merkle tree today, with Verkle as the stated target. Networking is libp2p (TCP, Noise, gossipsub, request-response). Large media belongs on a **separate blob fee path** ([BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md)), not stuffed into account SSTORE — so NFT art does not bid up everyday transfer gas.
+**On chain.** Target block time is about two seconds when transactions are pending; blocks are produced only when transactions are present. Transfers that do not touch the same accounts can execute in parallel; from block 420,000 the whole block must consist of independent, fully declared transfers to qualify. The VM is stack-based and purpose-built (Boing opcodes only — no foreign bytecode engine in consensus). State is a sparse Merkle tree today, with Verkle as the stated target. Networking is libp2p (TCP, Noise, gossipsub, request-response). Large media belongs on a **separate blob fee path** ([BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md)), not stuffed into account SSTORE — so NFT art does not bid up everyday transfer gas.
 
 **What that means for you.** Scale is “more useful work per second under the same security assumptions,” not “turn off checks.” If a shortcut needs a permissioned sequencer or a trusted VM, it is the wrong shortcut.
 

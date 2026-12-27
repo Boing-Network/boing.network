@@ -1,9 +1,15 @@
 # Boing Network — Features Overview
 
+> **27 December 2026 | Public testnet · chain 6913**
+>
+> Mainnet beta (6914) is postponed with no launch date. Independent audits remain incomplete.
+>
+> At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height.
+
 > 👋 **Everyone:** one place that lists everything Boing Network offers today: the chain, the apps, the programs, and the tools.
 > 🛠️ **Developers / operators:** every feature that switches on at a block height lists the **exact height and network**. Section 2 has the full table.
 
-**As of:** 2026-12-21 (node release `testnet-v0.1.38`, required before testnet block 340,000). Status words used below:
+**Release baseline** — `testnet-v0.1.40`. Status words used below use chain 6913 unless otherwise noted.
 
 | Status | Meaning |
 |--------|---------|
@@ -25,7 +31,7 @@ Related: [FEATURES.md](FEATURES.md) (timeline with release tags), [BOING-NETWORK
 | Chain id | **6913** (Boing Testnet) | **6914** |
 | Native coin | BOING, 18 decimals | BOING, 18 decimals from genesis |
 | Block time target | 2 s (blocks are produced when there are transactions) | 2 s |
-| Consensus | Single-round quorum commit until block 280,000, then consensus v2 (`testnet-v0.1.37`) | Locked two-phase BFT from genesis, one validator in the beta |
+| Consensus | Locked two-phase BFT since 280,000 | Locked two-phase BFT from genesis, one validator in the beta |
 | Validators | 1 anchor + open registration (100 BOING bond, up to 20 open validators) | Exactly one validator (the genesis validator) in the beta |
 | Public RPC | `https://testnet-rpc.boing.network/` | Not published until the first mainnet block |
 | Explorer | [boing.observer](https://boing.observer) | — |
@@ -61,22 +67,22 @@ A node switches a rule on at the first block at or above its activation height. 
 | **1,600** | Equivocation slashing (consensus-ordered) and strict VM jumps (`JUMPI` out of range faults; oversized `NATIVE_TRANSFER` reported) | `testnet-v0.1.22` | Passed |
 | **1,700** | Canonical on-chain QA policy; Unsure deploys go to the public QA review pool; `CREATE2` uses the registry's bytecode size cap | `testnet-v0.1.23` / `0.1.24` | Passed |
 | **177,700** | Native vesting (`VestingCreate` / `VestingClaim`) | `testnet-v0.1.28` (required upgrade) | Passed |
-| **225,000** | Anchor rotation: the keyless bootstrap anchor is replaced by a keyed anchor (needed before consensus v2 can return) | `testnet-v0.1.34` (required upgrade) | **Done** (13 Dec 2026) |
-| ~~210,000~~ | Consensus v2: locked two-phase BFT with commit certificates | `testnet-v0.1.31`; unscheduled in `testnet-v0.1.33` (the switch stalled at 209,999: the anchor had no signing key) | Replaced by 280,000 |
-| 280,000 | Consensus v2: locked two-phase BFT with commit certificates (keyed anchor since 225,000) | `testnet-v0.1.37` | Scheduled |
-| **260,000** | 2026-12 upgrade: up-front VM gas reservation, Blake3 VM opcode `0x20` + fungible template v3, and `blobs_root` in the block header; BLS aggregate appeal resolve (tx 33) refused in execution | `testnet-v0.1.32`; run `testnet-v0.1.33` or later (required) | **Scheduled** |
-| 340,000 | Strict transaction nonces: a block is invalid unless each transaction carries its sender's next nonce (mainnet: from genesis) | `testnet-v0.1.38` (required upgrade) | Scheduled |
+| **225,000** | Anchor rotation: the keyless bootstrap anchor is replaced by a keyed anchor (enabled the later consensus v2 switch) | `testnet-v0.1.34` (required upgrade) | **Done** (13 Dec 2026) |
+| 228,000 | Transaction 33 refused in execution | 0.1.35 | Active |
+| 260,000 | Up-front VM gas, Blake3 opcode `0x20`, blob root in header | 0.1.37 | Active |
+| 280,000 | Consensus v2 with commit certificates | 0.1.37 | Active |
+| 300,000 | Native multisig and Base bridge protocol rules | 0.1.36 | Active on chain 6913 |
+| 340,000 | Strict per-sender nonces | 0.1.38 | Active |
+| 420,000 | [Execution safety](EXECUTION-SAFETY.md) | 0.1.40 | Scheduled |
 
 **Shipped but off on the testnet** (no height set yet; the 2026-12-12 changes listed here are merged and wait for a later height):
 
 | Feature | What is still needed before a height |
 |---------|---------------------------------------|
-| Native multisig (M-of-N accounts) | `boing_getMultisig` RPC and SDK builders are done; wallet and explorer support and its own review are still open (`BOING_MULTISIG_ACTIVATION_HEIGHT`) |
 | QA v2 rules (blocklist prefix match, scam patterns, stricter default review pool) | Testnet reviewer stake set to 100 BOING; only active validators can review, after a 10-epoch waiting period; height not chosen (`BOING_QA_V2_ACTIVATION_HEIGHT`) |
 | Liveness slashing on consensus v2 | Reports built from timeout certificates: 5 missed views in 1,000 blocks cost 1% of stake plus a 1,000-block jail; leaders always propose (empty blocks on an idle chain) so a missed view is a real fault; reports pay gas per signature; height not chosen (`BOING_LIVENESS_SLASH_ACTIVATION_HEIGHT`) |
 | Governance consensus transactions (payloads 37–39) | 33.34% stake turnout floor and a 3-day minimum voting period added; gas grows with the number of accounts counted; waits on the testnet anchor holding stake (`BOING_GOVERNANCE_CONSENSUS_TX_ACTIVATION_HEIGHT`) |
-| BLS committee flip for slash appeals | Transaction 33 is refused by nodes now and in execution from block 260,000, until an on-chain BLS key registry binds keys to validators; not scheduled |
-| Boing ↔ Base bridge | Base vault and relayer must be deployed first (`BOING_BRIDGE_ACTIVATION_HEIGHT`) |
+| BLS committee flip for slash appeals | Transaction 33 is refused by nodes now and in execution from block 228,000, until an on-chain BLS key registry binds keys to validators; not scheduled |
 
 ### 2.2 Mainnet (chain 6914)
 
@@ -88,6 +94,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 | **0** | Consensus v2 (locked two-phase BFT); the node refuses to start mainnet without it |
 | **0** | Canonical on-chain QA, with a v12-only DEX pool registry and the review pool off (an Unsure deploy is rejected) |
 | **0** | Up-front VM gas, contract call gas limit 10,000,000 |
+| **0** | Strict transaction nonces and execution safety |
 | **0** | Native vesting |
 | **0** | Staking reward pool (500M BOING, paid monthly by uptime) |
 | never (beta) | Equivocation slashing (waits for votes bound to the view) |
@@ -100,7 +107,7 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 ### 3.1 Consensus and validators — Live
 
 - **Validator set.** The testnet runs one anchor validator plus an **open validator set** (since block 400): register with a 100 BOING bond; up to 20 open validators; 100-block epochs; validators that miss more than 10% of their scheduled proposals in the 1,000-block liveness window are jailed for 500 blocks, then can unjail.
-- **Consensus v2** (mainnet genesis; on testnet unscheduled again after the 210,000 switch stalled): prepare and commit votes, timeouts and view changes; a block is final only with a **commit certificate**. Nodes store certificates and serve them to peers, so a syncing node can prove the anchor approved every block it imports.
+- **Consensus v2** has run since testnet block 280,000. Validators prepare and commit. A commit certificate establishes finality.
 - **Liveness slashing on consensus v2** (merged, no height yet): five timeout certificates naming a validator as leader within 1,000 blocks cost it 1% of stake and a 1,000-block jail. Leaders always propose once it is on, so an idle chain makes empty blocks.
 - **Equivocation slashing** (testnet block **1,600**): a validator that signs two blocks at one height loses bond; slashes can be appealed.
 - **Stake-weighted validator epochs, unbonding and VRF leader election** are implemented and opt-in for private networks.
@@ -116,9 +123,9 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 ### 3.3 Boing VM and contracts — Live
 
 - A Boing-native VM with its own bytecode and opcodes (no EVM dependency), plus an assembler and a mini-IR transpiler in `tools/`.
-- **Reference templates:** fungible tokens (v2, v4 strict), NFTs, a multi-token (shared item types, ERC-1155-style), wBOING, LP share tokens and LP vaults.
+- **Reference templates:** fungible tokens (v2, v4 strict), NFTs, a multi-token (shared item types, ERC-1155-style), wBOING, LP share tokens and LP vaults including [v3](NATIVE-LP-VAULT-V3.md).
 - **On-chain registries:** linked NFT collection ↔ token registry, builder attestation registry ("Builder attested" in apps), interface registry (published contract interfaces for explorers).
-- **Testnet block 260,000** (scheduled in `testnet-v0.1.32`; run `testnet-v0.1.38`): gas is reserved up front before a call runs, the **Blake3 opcode `0x20`** and **fungible template v3** turn on, and block headers carry a `blobs_root`.
+- **Testnet block 260,000** activated up-front gas reservation, Blake3 opcode `0x20` and `blobs_root`. Use current hashed-key templates for new deployments.
 - **`CREATE2`** deterministic deploys; canonical deploy artifacts published for every reference contract.
 
 ### 3.4 Protocol QA — Live
@@ -137,9 +144,9 @@ Mainnet has no history to replay, so almost every rule is on **from genesis (hei
 
 Lock BOING on chain for one beneficiary on a fixed schedule. Nobody, the creator included, can cancel or shorten it. `VestingCreate` (payload 44) sets amount, first unlock time, period and number of steps (1 to 1,200); `VestingClaim` (payload 45) pays everything unlocked so far. Look up any schedule with `boing_getVestingSchedule` or `boing vesting show <id>`, and claim at **boing.finance/vesting**. Mainnet uses it for team tranches, bug bounty awards, grants and quest rewards.
 
-### 3.7 Native multisig — Off
+### 3.7 Native multisig — live on testnet
 
-M-of-N accounts (1 to 16 owners) with propose / approve, 90-day proposal expiry and owner rotation that voids open proposals. Implemented and tested, with `boing_getMultisig` RPC and SDK builders. Off on every network until wallet and explorer support land and a release sets a height after its own review.
+M-of-N accounts (1 to 16 owners) with propose / approve, 90-day proposal expiry and owner rotation that voids open proposals. Implemented and tested, with `boing_getMultisig` RPC and SDK builders. Active since 300,000. The beta preset keeps it disabled.
 
 ### 3.8 `.boing` names — Live (block 640)
 
@@ -157,9 +164,9 @@ Propose, vote, cooling period and execute through operator RPC, with stake-weigh
 
 The 500M BOING staking reserve sits in a keyless pool account. Each month the chain itself pays validators by uptime: up to 4,166,666 BOING a month (500M over 120 months), nothing below 90% uptime, at most 1/10 of the month's budget per validator. The team-run genesis validator is excluded.
 
-### 3.12 Boing ↔ Base bridge — Off
+### 3.12 Boing and Base — testnet protocol active
 
-Inventory-free bridge: lock BOING on Boing (0.5% fee to the treasury, plus the Base vault's own 0.5% when it mints, so about 1% each way to Base and 0.5% back), validators attest with ⌈2/3⌉ of bonded stake, and bBOING is minted on Base; burns on Base unlock escrowed BOING. Base Sepolia contracts and protocol transactions (41, 42) are shipped; not active on any network.
+The testnet activated bridge transactions 41, 42 and 50 at block 300,000. Claims require a consensus validator quorum, registered attestor keys and per-claim and daily limits. Check the vault, relayer and service status separately before testing. The mainnet beta preset disables the bridge.
 
 ---
 
@@ -168,7 +175,7 @@ Inventory-free bridge: lock BOING on Boing (0.5% fee to the treasury, plus the B
 - **JSON-RPC** at `https://testnet-rpc.boing.network/` with a self-describing method catalog (`boing_getRpcMethodCatalog`, OpenAPI at `/openapi.json`), batch requests, WebSocket `newHeads`, health and readiness endpoints, and transaction simulation.
 - **`boing_getNetworkInfo`** reports chain facts, every activation height, fee policy, canonical DEX contracts and client hints (recommended SDK and wallet versions).
 - **DEX discovery:** `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken`; token metadata: `boing_getTokenMetadata`, `boing_listTokens`.
-- **TypeScript SDK:** `@boing-network/boing-sdk` on npm (0.7.0); a .NET SDK in `boing-sdk-dotnet`.
+- **TypeScript SDK:** `@boing-network/boing-sdk` on npm (0.8.0); a .NET SDK in `boing-sdk-dotnet`.
 - **`boing` CLI:** accounts, transfers, deploys, tokens, NFTs, multi-token items, interfaces, vesting.
 - **Tutorials:** `examples/native-boing-tutorial` with full DEX bootstrap scripts.
 - **Indexers:** native DEX directory, NFT owner index, deploy registry and credibility indexers (Cloudflare Worker code, run alongside the node).
@@ -224,7 +231,7 @@ Windows, macOS and Linux app (latest `desktop-hub/v0.1.46`, which runs node `tes
 - `--chain-id 6913` loads the full testnet preset, so a fresh node replays from genesis with the right rules at every height in section 2.1.
 - Official bootnode: `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA`.
 - Pipelined catch-up sync, fast multi-threaded startup, one node per data folder, and daily snapshots.
-- Full guide: [BOING-NODE-OPERATOR-MANUAL.md](BOING-NODE-OPERATOR-MANUAL.md). **Every testnet node must run `testnet-v0.1.38` before block 340,000** (strict transaction nonces). The same release switches to consensus v2 at 280,000 and activates multisig and the Base bridge at 300,000.
+- [Operator manual](BOING-NODE-OPERATOR-MANUAL.md). Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
 
 ---
 
@@ -238,10 +245,10 @@ Windows, macOS and Linux app (latest `desktop-hub/v0.1.46`, which runs node `tes
 
 - **Mainnet beta** (chain 6914), postponed (no date set), one validator; external validators later. Independent audits are still required before full mainnet.
 - Lifting beta rails one by one as fixes ship: multi-validator mainnet, equivocation slashing, DEX on mainnet.
-- Native multisig, QA v2, Base bridge, governance consensus transactions on a scheduled height.
+- QA v2, liveness slashing and governance consensus transactions await activation decisions.
 - DHT / WebRTC networking, light clients, durable explorer at scale.
 
 ---
 
 *Boing Network — Quality, enforced by the protocol.*
-*Heights verified against `crates/boing-node/src/network_preset.rs` and `crates/boing-node/src/mainnet_genesis.rs` on `main` after the block 260,000 upgrade merged (2026-12-12).*
+*Sources include the network presets, [release timeline](FEATURES.md) and live testnet RPC.*
