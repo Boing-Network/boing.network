@@ -49,16 +49,18 @@ different state root at that height and stops following the chain (often with `s
 |----------|-------------|-----|
 | At or after 400 or 640 | Missing `BOING_VALIDATOR_SET=open`, `BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` or `BOING_NAME_REGISTRY_ACTIVATION_HEIGHT=640` | Set all four [consensus settings](/nodes/run-a-node/#install-and-start) |
 | 1000, 1050 or 1150 | Release older than `testnet-v0.1.18` | Upgrade |
-| 1187 or 1188 | Release up to `testnet-v0.1.18` (no testnet preset) | Upgrade to `testnet-v0.1.24` or newer |
+| 1187 or 1188 | Release up to `testnet-v0.1.18` (no testnet preset) | Upgrade to `testnet-v0.1.40` |
 | 1312 | Old build that rejects block-sync responses over 10 MiB | Upgrade |
 | 1500 | Older than `testnet-v0.1.21`, or `BOING_STORAGE_TREE_V2_ACTIVATION_HEIGHT` set to anything except 1500 | Upgrade and unset the variable |
 | 1600 | Older than `testnet-v0.1.22` | Upgrade |
 | 1700 | Older than `testnet-v0.1.24` | Upgrade |
-| 177,700 or later, logging `block_import: Invalid receipts root` every 2 s | Older than `testnet-v0.1.28` (native vesting) | Upgrade to `testnet-v0.1.38` and restart; if it still does not advance, start from the [snapshot](/nodes/run-a-node/#fast-start-from-a-snapshot) |
+| 177,700 or later, logging `block_import: Invalid receipts root` every 2 s | Older than `testnet-v0.1.28` (native vesting) | Upgrade to `testnet-v0.1.40` and restart; if it still does not advance, start from the [snapshot](/nodes/run-a-node/#fast-start-from-a-snapshot) |
+| 209,999 or 224,999 | Obsolete consensus override or old anchor | Remove `BOING_CONSENSUS_V2_FROM=off` and install the current testnet release |
+| 260,000 to 340,000 | Missing VM, consensus v2, bridge, multisig or strict nonce rules | Use the current chain 6913 preset |
+| 420,000 | Missing execution safety rules | Confirm `execution_safety_activation_height: 420000` in `boing_getNetworkInfo` |
 
-After upgrading, start the node again on the same data directory. It continues from its stored height. If it
-still won't move past the height, stop it, delete the data directory (keep a copy of `p2p_identity.key` if you
-want the same peer id), and sync again.
+**Use [testnet-v0.1.40](/nodes/run-a-node/) before block 420,000** for new installs and recovery.
+Stop the node cleanly before replacing the binaries. Restart with the same chain ID and data directory. If it still stalls, check peers and logs. Preserve your original data, identity and keys, and try a verified snapshot in a separate empty directory. Never run two validators with the same key.
 
 `testnet-v0.1.20` was withdrawn. Don't use it.
 

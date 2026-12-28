@@ -14,18 +14,18 @@ import Layout from '../layouts/Layout.astro';
       <h1><span class="fx-shimmer">Boing Network</span></h1>
       <p class="investor-tagline">Executive Summary</p>
       <p class="investor-subtitle">Quality, enforced by the protocol.</p>
-      <p class="investor-stage"><strong>Stage:</strong> MVP / Prototype · Testnet live · SDK & CLI ready</p>
+      <p class="investor-stage"><strong>Stage:</strong> Public testnet · Mainnet beta postponed · SDK & CLI ready</p>
     </header>
 
     <section class="investor-section" data-reveal>
       <h2>Vision</h2>
-      <p>Boing Network is an <strong>independent, decentralized Layer 1</strong> built from first principles — optimized for efficiency, independent of other chains, and committed to <strong>transparent rules</strong> and <strong>protocol-enforced quality assurance</strong>. The Boing Quality Gate screens deployments against transparent rules before they reach the ledger. It is designed to reduce malicious, deceptive and low-quality deployments through transparent, protocol-level checks. The public testnet is live. Mainnet is not live yet: it will launch as a beta with one team-run validator and published limits, and it has had an internal security review but no external audit.</p>
+      <p>Boing Network is an <strong>independent Layer 1</strong> built from first principles — optimized for efficiency, independent of other chains, and committed to <strong>transparent rules</strong> and <strong>protocol-enforced quality assurance</strong>. The Boing Quality Gate screens deployments against transparent rules before they reach the ledger. It is designed to reduce malicious, deceptive and low-quality deployments through transparent, protocol-level checks. The public testnet is live. Mainnet is not live yet: it will launch as a beta with one team-run validator and published limits, and it has had an internal security review but no external audit.</p>
     </section>
 
     <section class="investor-section" data-reveal>
       <h2>The Problem</h2>
       <ul>
-        <li><strong>Unchecked deployments</strong> — Most chains allow any bytecode; users and protocols bear the risk of malicious, deceptive or low-quality deployments.</li>
+        <li><strong>Deployment risk</strong> — Users can encounter malicious bytecode and misleading token metadata.</li>
         <li><strong>Network congestion</strong> — When anything and everything can be deployed, chains become clogged with low-value or spam transactions, driving up fees and degrading UX for legitimate users.</li>
         <li><strong>Fragmented liquidity</strong> — Value is spread across dozens of chains; cross-chain coordination is trust-heavy and complex.</li>
         <li><strong>Opaque governance</strong> — Many networks lack verifiable transparency in tokenomics, treasury, and upgrades.</li>
@@ -35,41 +35,40 @@ import Layout from '../layouts/Layout.astro';
 
     <section class="investor-section" data-reveal>
       <h2>Our Solution</h2>
-      <p>Boing introduces <strong>protocol-enforced quality assurance</strong> (the Boing Quality Gate): deployments are checked against defined, transparent rules (bytecode, security heuristics, purpose declaration) before they are accepted. Because not everything can be deployed, the mempool and blocks are designed to stay focused on legitimate, high-quality transactions rather than spam and low-value deployments. Automated checks handle clear cases; a decentralized community pool reviews edge cases. We combine this with:</p>
+      <p>The <a href="https://docs.boing.network/protocol/quality-gate/">Boing Quality Gate</a> checks bytecode and deployment metadata before acceptance. It can reject known violations and route uncertain cases to a public review pool on testnet. A passing result does not establish that a contract is safe.</p>
       <ul>
-        <li><strong>QA at the infrastructure layer</strong> — Protocol-enforced filtering so only quality deployments reach the chain, reducing congestion from the start</li>
-        <li><strong>Native account abstraction</strong> — Gasless UX, social recovery, session keys at the protocol level</li>
-        <li><strong>Adaptive gas model</strong> — Dynamic pricing with predictable caps</li>
-        <li><strong>Cross-chain DeFi coordination</strong> — Light client verification, unified liquidity routing via Boing Finance</li>
-        <li><strong>Phased governance</strong> — Time-locked proposals; no surprise upgrades</li>
-        <li><strong>Sustainable tokenomics</strong> — Uncapped supply with floor-triggered waves; no reward cliffs</li>
+        <li><strong>Consensus</strong> — Validators finalize blocks through two voting phases and a commit certificate.</li>
+        <li><strong>Fees</strong> — A standard transfer costs about 0.00021 BOING on testnet, before optional tips.</li>
+        <li><strong>Native contracts</strong> — Testnet supports token creation, liquidity pools and multisig accounts.</li>
+        <li><strong>Bridge rules</strong> — The Base bridge protocol activated at testnet block 300,000. Vault and relayer availability are separate requirements.</li>
+        <li><strong>Research</strong> — Sponsored transactions, social recovery and light-client bridges remain design goals.</li>
       </ul>
     </section>
 
     <section class="investor-section" data-reveal>
       <h2>Competitive Advantage</h2>
-      <p>Most established L1s permit any bytecode deployment—quality checks, when they exist, live in applications or contracts, not consensus. <strong>Boing introduces protocol-level deployment checks designed to identify and restrict deployments that fail transparent quality criteria before they are accepted on-chain.</strong> This is infrastructure, not a dApp feature.</p>
-      <h3>Unique Differentiators</h3>
+      <p>Developers can check a deployment against the public rules with <code>boing_qaCheck</code> and inspect outcomes in Boing Observer.</p>
+      <h3>What you can verify</h3>
       <div class="differentiators-grid" data-reveal-stagger="drop">
         <div class="diff-card fx-lift" data-tilt="5">
           <span class="diff-icon">🔐</span>
           <h3>Protocol QA</h3>
-          <p>Only quality assets on-chain. No other L1 enforces deployment standards at the protocol layer.</p>
+          <p>Published rules make deployment decisions easier to inspect and challenge.</p>
         </div>
         <div class="diff-card fx-lift" data-tilt="5">
           <span class="diff-icon">📊</span>
-          <h3>100% Transparency</h3>
+          <h3>Public specifications</h3>
           <p>Open design docs, public specs, auditable tokenomics. Trust through verification.</p>
         </div>
         <div class="diff-card fx-lift" data-tilt="5">
           <span class="diff-icon">⚡</span>
           <h3>Rust + BFT</h3>
-          <p>Custom VM, PoS + HotStuff BFT, libp2p networking. Built for security and performance.</p>
+          <p>Custom VM, PoS + two-phase BFT, libp2p networking. Built for security and performance.</p>
         </div>
         <div class="diff-card fx-lift" data-tilt="5">
           <span class="diff-icon">🌐</span>
-          <h3>Ecosystem Ready</h3>
-          <p>SDK, CLI, success-based dApp incentives, decentralized automation. Developer-first.</p>
+          <h3>Testnet tools</h3>
+          <p>Try the SDK, CLI and wallet on testnet. Applications for builder grants are open.</p>
         </div>
       </div>
     </section>
@@ -77,10 +76,10 @@ import Layout from '../layouts/Layout.astro';
     <section class="investor-section" data-reveal>
       <h2>Technical Status</h2>
       <ul>
-        <li><strong>Core protocol</strong> — Consensus (HotStuff), execution (custom VM), state (Sparse Merkle), P2P (libp2p)</li>
+        <li><strong>Core protocol</strong> — Consensus (two-phase BFT), execution (custom VM), state (Sparse Merkle), P2P (libp2p)</li>
         <li><strong>Developer tools</strong> — <code>boing init</code>, <code>boing dev</code>, <code>boing deploy</code>; Boing SDK (TypeScript)</li>
         <li><strong>Protocol QA</strong> — Automated checks (opcode whitelist, blocklist, known-abuse patterns); community pool for edge cases</li>
-        <li><strong>Tokenomics</strong> — Emission curve, fee split, dApp incentive caps, floor-triggered waves</li>
+        <li><strong>Tokenomics</strong> — Fixed genesis allocation and declining block emissions with a 1% floor</li>
         <li><strong>Testnet</strong> — Bootnodes, faucet, public RPC; validator guide</li>
         <li><strong>Website & docs</strong> — boing.network; comprehensive technical documentation</li>
       </ul>
@@ -89,15 +88,15 @@ import Layout from '../layouts/Layout.astro';
     <section class="investor-section" data-reveal>
       <h2>Target Market</h2>
       <p><strong>Primary:</strong> DeFi users, protocols, and validators seeking an L1 with transparent deployment rules, transparent governance and sustainable incentives. <strong>Secondary:</strong> Developers building on a quality-assured chain.</p>
-      <p>Global DeFi TVL exceeds $50B across hundreds of chains. Millions of users and thousands of protocols face deployment-quality and congestion risk. We target early adopters: security-conscious protocols, validators who want transparent participation rules, and users who want a safer way to explore on-chain applications. Long-term TAM: DeFi protocols requiring compliance or quality standards that cannot achieve that on permissionless-anything chains.</p>
+      <p>Teams can evaluate the network by deploying a test contract, checking its review status and verifying the finalized transaction in Boing Observer.</p>
     </section>
 
     <section class="investor-section" data-reveal>
       <h2>Go-to-Market</h2>
       <ul>
         <li><strong>Phase 1 — Testnet:</strong> Public bootnodes, faucet, RPC. Developer docs, CLI, SDK, validator guide. Testnet Passport is live: verified quests, building and validator activity are recorded and may be considered for a future program, with no promise of tokens.</li>
-        <li><strong>Phase 2 — Mainnet:</strong> Mainnet beta behind published limits, backed by an internal security review and a bug bounty; an external audit once funded. Validator bootstrap via early incentives and hardware grants (capped). Developer grants and hackathons. Boing Finance integration for cross-chain swap, bridge, and liquidity routing.</li>
-        <li><strong>Phase 3 — Ecosystem:</strong> Success-based dApp incentives with per-dApp caps; community QA pool; governance-driven evolution. Channels: GitHub, Discord, docs, accelerator/VC outreach.</li>
+        <li><strong>Beta preparation</strong> — The <a href="/bug-bounty">bug bounty</a> and <a href="/build/grants">builder grant applications</a> are open. Mainnet beta is postponed, with no launch date. The planned beta starts with one validator and restricted features.</li>
+        <li><strong>Later stages</strong> — Wider validator participation and additional features require separate readiness decisions. Independent audits remain incomplete.</li>
       </ul>
     </section>
 
@@ -107,16 +106,16 @@ import Layout from '../layouts/Layout.astro';
       <p>Genesis allocation, <strong>locked</strong> 30 November 2026:</p>
       <div class="tokenomics-breakdown" data-reveal-stagger="left">
         <div class="token-row"><span class="token-pct">50%</span> Staking</div>
-        <div class="token-row"><span class="token-pct">20%</span> Treasury (grants, audits, ecosystem) 19% and operations 1% (infra and running costs, spendable at launch)</div>
-        <div class="token-row"><span class="token-pct">15%</span> Community & Grants</div>
-        <div class="token-row"><span class="token-pct">15%</span> Team & ops</div>
+        <div class="token-row"><span class="token-pct">20%</span> Treasury 19% and operations 1%</div>
+        <div class="token-row"><span class="token-pct">15%</span> Community (6% quests, 3% bug bounty, 6% grants)</div>
+        <div class="token-row"><span class="token-pct">15%</span> Team (12-month cliff, then 36 months of vesting)</div>
       </div>
-      <p>Fees: at launch, 100% of gas fees go to the treasury; an 80% validators / 20% treasury split will be revisited once there is more than one validator. Emissions: ~8% Y1 of the 1B base, decay ≈ 0.85, floor 1%; shipping code mints ~70% of each block emission to the proposer. At maturity, <strong>fee revenue dominates</strong>. dApp incentives (success-based, per-dApp capped) align developer success with adoption. Cross-chain DeFi via Boing Finance captures value from swap fees and liquidity.</p>
+      <p>At launch, protocol gas fees go to the treasury and optional tips to the proposer. The annual emission schedule starts at 8% of the genesis base and multiplies by 0.85 each year down to a 1% floor. Actual issuance depends on blocks produced. The proposer receives 70% of each block emission.</p>
     </section>
 
     <section class="investor-section" data-reveal>
       <h2>Validation</h2>
-      <p><strong>Technical:</strong> Core protocol implemented—consensus (HotStuff), execution (custom VM), state (Sparse Merkle), P2P (libp2p). Node runs single- and multi-node. CLI and SDK scaffold and deploy dApps. Protocol QA design includes opcode whitelist, blocklist, known-abuse patterns. Build and tests pass; fuzz harness for primitives.</p>
+      <p><strong>Technical:</strong> Consensus v2 has been active since block 280,000 on public testnet. Strict nonces followed at 340,000. The next scheduled change is <a href="https://docs.boing.network/protocol/network/">execution safety at 420,000</a>.</p>
       <p><strong>Operational:</strong> Public testnet live (chain 6913)—bootnode, faucet, public RPC, explorer, Testnet Passport and Boing Bot in Discord. Documentation supports validators and developers. boing.network live with docs, faucet, investor materials.</p>
       <p><strong>Market:</strong> Design aligns with user pain (malicious deployments, congestion, opacity). Six-pillar philosophy and sustainable tokenomics documented. Next: more security fixes, the mainnet beta (postponed, no date set), more outside validators, and early validator/developer feedback.</p>
     </section>
@@ -134,6 +133,7 @@ import Layout from '../layouts/Layout.astro';
 
     <section class="investor-section pitch-deck-section" id="pitch-deck" data-reveal>
       <h2>Pitch Deck</h2>
+      <p><a href="/pdfs/Executive-Summary-Pitch-Deck.pdf">Download the executive summary from the PDF library</a></p>
       <p class="deck-intro">Browse our investor deck below or <button type="button" class="btn-download-pdf" id="download-pdf">Save as PDF</button>.</p>
       <div class="pitch-deck">
         <div class="deck-slides" id="deck-slides">
@@ -155,37 +155,37 @@ import Layout from '../layouts/Layout.astro';
           </div>
           <div class="deck-slide" data-slide="2">
             <h3>Our Solution</h3>
-            <p>Protocol-enforced quality assurance — only quality deployments reach the chain.</p>
+            <p>The Quality Gate screens deployments. Applications still need independent review.</p>
             <ul>
               <li>QA at infrastructure layer</li>
-              <li>Native account abstraction</li>
-              <li>Adaptive gas model</li>
-              <li>Cross-chain DeFi coordination</li>
+              <li>Community review for uncertain deployments on testnet</li>
+              <li>Micro fees and optional priority tips</li>
+              <li>Native DEX and multisig on testnet</li>
               <li>Sustainable tokenomics</li>
             </ul>
           </div>
           <div class="deck-slide" data-slide="3">
             <h3>Competitive Advantage</h3>
-            <p>No other L1 enforces deployment standards at the protocol layer.</p>
-            <p>Protocol QA · 100% Transparency · Rust + BFT · Boing Finance integration</p>
+            <p>Deployment rules are enforced in the protocol and published for inspection.</p>
+            <p>Protocol QA · Public specifications · Rust + BFT · Boing Finance integration</p>
           </div>
           <div class="deck-slide" data-slide="4">
             <h3>Target Market</h3>
-            <p>DeFi users, protocols and validators seeking transparent deployment rules. Global DeFi TVL &gt;$50B. We target security-conscious protocols, validators, and users who want a safer way to explore on-chain applications.</p>
+            <p>Developers, validators and DeFi users who want to verify deployment decisions and transaction outcomes.</p>
           </div>
           <div class="deck-slide" data-slide="5">
             <h3>Go-to-Market</h3>
             <ul>
-              <li>Phase 1: Testnet</li>
-              <li>Phase 2: Mainnet beta, bug bounty, external audit once funded, Boing Finance</li>
-              <li>Phase 3: Ecosystem, dApp incentives</li>
+              <li>Live testnet, bug bounty and grant applications</li>
+              <li>Beta postponed, no launch date set</li>
+              <li>Independent security audits incomplete</li>
             </ul>
           </div>
           <div class="deck-slide" data-slide="6">
             <h3>Tokenomics & Value</h3>
             <p><strong>Locked:</strong> 1B genesis · uncapped after · 18 decimals</p>
             <p><strong>Locked:</strong> <strong>50%</strong> Staking · <strong>20%</strong> Treasury and operations · <strong>15%</strong> Community · <strong>15%</strong> Team</p>
-            <p>~8% Y1 → decay 0.85 → 1% floor · ~70% proposer mint. Fee revenue dominates at maturity. No TGE date.</p>
+            <p>Annual emissions start at 8% of the genesis base, with a 0.85 multiplier and 1% floor. The proposer receives 70% of block emissions. No TGE date.</p>
           </div>
           <div class="deck-slide" data-slide="7">
             <h3>Validation</h3>

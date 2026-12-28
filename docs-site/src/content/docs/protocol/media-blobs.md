@@ -16,7 +16,11 @@ From a probe of `boing_getMediaBlobParams`:
 | `phase7CapActivationHeight` | **1306** |
 | `phase7CapActiveAtTip` | `true` |
 | `effectiveMaxBytesAtTip` | **268435456** (256 MiB) |
+| `aclActivationHeight` | **1317** (downloads private by default) |
+| `blobsRootHeaderActivationHeight` | **260000** (block header commits to the blob root) |
 | `maxBytes` (baseline field) | Still reports the smaller baseline; **effective** tip cap is what matters for admission |
+
+The 256 MiB consensus cap does not imply the public HTTP endpoint accepts that request size. The hosted gateway limits request bodies to 8 MiB, including JSON encoding.
 
 Operators must keep **identical** activation / PHASE7 env across validators; partial rolls fork admission. The hosted public testnet coordinates admission at height **1200**; PHASE7 cap at **1306**.
 
@@ -34,7 +38,7 @@ gas = (21,000 + 16 × ceil(bytes / 32)) × retention multiplier
 
 | Retention | Multiplier | Meaning |
 |-----------|-----------|---------|
-| Prunable | ×1 | Kept for a TTL you choose, **1 to 1,000,000 blocks** (up to about 23 days at 2 s blocks). Nodes may drop it after that. Extend with `RenewMediaBlobPin` (up to 1,000,000 blocks per renew) |
+| Prunable | ×1 | Kept for a TTL you choose, **1 to 1,000,000 blocks** (about 23 days at one block every two seconds, longer when idle). Nodes may drop it after that. Extend with `RenewMediaBlobPin` (up to 1,000,000 blocks per renew) |
 | Forever | ×10 | Prepaid, best-effort permanent storage |
 
 At the current micro-fee schedule (gas × 10^12 base units × 1%, so 10^-8 BOING per gas), rough costs are:

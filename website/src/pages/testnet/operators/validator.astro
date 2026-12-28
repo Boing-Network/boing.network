@@ -84,6 +84,7 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \\
     <PeerJoinPausedNotice />
     <section class="section fade-in-up">
       <h1>Run a testnet validator</h1>
+      <p><strong>Upgrade before block 420,000.</strong> Use <code>{TESTNET_NODE_RELEASE}</code> and verify <code>execution_safety_activation_height</code> is <code>420000</code> on your node.</p>
       <p class="lead">
         Public testnet: chain <strong>6913</strong> (<code>0x1b01</code>), RPC <code>{TESTNET_RPC_URL}</code>,
         explorer <a href={ECOSYSTEM.observer} target="_blank" rel="noopener">Boing Observer</a>,
@@ -129,8 +130,8 @@ curl -s -X POST http://127.0.0.1:8545 -H 'content-type: application/json' \\
     </section>
 
     <section class="section" id="stake">
-      <h2>4. Fund the bond</h2>
-      <p>Registering locks a <strong>100 BOING</strong> bond; keep a few BOING extra for fees (about 1 BOING per transaction). The <a href="/faucet">faucet</a> sends {FAUCET_AMOUNT_BOING} BOING per address every {FAUCET_COOLDOWN_LABEL}, so ask for a top-up if you want to start sooner. Stuck or want help? Reach out with your <strong>AccountId</strong> and node multiaddr (<code>/ip4/&lt;public-ip&gt;/tcp/4001</code>):</p>
+      <h2 id="fund">4. Fund the bond</h2>
+      <p>Registration locks <strong>100 BOING</strong>. Keep a separate balance for fees. The Hub requests a one-time testnet top-up through <code>boing_faucetValidatorGrant</code> for eligible accounts. The regular <a href="/faucet">faucet</a> sends {FAUCET_AMOUNT_BOING} BOING per address every {FAUCET_COOLDOWN_LABEL}. If you need help, share only your public <strong>AccountId</strong> and node multiaddr (<code>/ip4/&lt;public-ip&gt;/tcp/4001</code>):</p>
       <ul>
         <li>Email: <a href={`mailto:${contactEmail}?subject=Boing%20testnet%20validator%20stake%20request`}>{contactEmail}</a></li>
         <li>Discord: <a href={discordUrl} target="_blank" rel="noopener">{discordUrl}</a> (#node channel)</li>

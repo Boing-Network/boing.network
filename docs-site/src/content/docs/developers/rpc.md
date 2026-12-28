@@ -28,6 +28,10 @@ Blocks are about **2 s** apart (`target_block_time_secs`). A block is final as s
 
 Browser apps that call the RPC directly depend on the gateway's CORS settings. If a browser blocks your requests, route them through a same-origin proxy on your own site.
 
+## Check the network before submitting
+
+Verify chain ID **6913** and the current [activation heights](/protocol/network/). Since block 340,000, the sender must exist and each transaction must use the sender’s next nonce. Recheck the nonce after a failed submission. Before block 420,000, update nodes and replay tools and verify `execution_safety_activation_height` is `420000`.
+
 ## Discover what the node implements
 
 Ask the node what it supports instead of hardcoding a method list:
@@ -52,7 +56,9 @@ The node implements over 100 `boing_*` methods. [RPC-API-SPEC.md](https://github
 | DEX directory | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Tokens | `boing_listTokens`, `boing_getTokenMetadata` |
 | Media blobs | `boing_getMediaBlobParams`, `boing_getBlob`, `boing_getBlobMeta`, DAS/sample helpers |
-| QA / governance | `boing_qaCheck`, `boing_qaPool*`, `boing_governance*` |
+| Quality Gate | `boing_qaCheck`, `boing_qaPoolConfig`, `boing_qaPoolList` |
+| Governance | `boing_governance*` requires a suitably configured private endpoint |
+| Multisig and bridge | `boing_getMultisig`, `boing_getBridgeStatus` |
 | Names | `boing_resolveName`, `boing_getNameInfo`, … |
 | Vesting | `boing_getVestingSchedule` |
 | Staking reward pool | `boing_getStakingRewardPool`, `boing_getStakingRewardPoolSettlement` |

@@ -1,4 +1,5 @@
 ---
+import { TESTNET_NODE_RELEASE } from '../../../config/testnet';
 import Layout from '../../../layouts/Layout.astro';
 import IncentivizedTestnetNotice from '../../../components/IncentivizedTestnetNotice.astro';
 import PeerJoinPausedNotice from '../../../components/PeerJoinPausedNotice.astro';
@@ -21,7 +22,7 @@ import '../../../styles/hub-common.css';
       <p class="lead">
         Run a <strong>peer node</strong> or <strong>validator</strong> on public testnet <strong>6913</strong>.
         This hub is for <strong>node operators</strong> only.
-        Day-to-day public RPC still rides a <strong>single hosted validator</strong> on a server we run ourselves — peering helps soak multi-node paths.
+        The public RPC runs on our own server. Testnet validators finalize blocks with commit certificates. Check <a href="https://docs.boing.network/protocol/network/">network info</a> for the current validator count and upgrade heights.
         Running a testnet node is <strong>not incentivized</strong> today (not a mainnet claim).
         Start at <a href="/testnet/join#run-a-node">Join → run a node</a>, then the <a href="/testnet/operators/validator">validator guide</a>.
         Framing: <a href="/pdfs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf" target="_blank" rel="noopener">Tokenomics &amp; testnet (PDF)</a>.
@@ -51,7 +52,7 @@ import '../../../styles/hub-common.css';
       <h2>Your journey</h2>
       <ol class="steps-list steps-list--numbered">
         <li><strong>Get testnet BOING</strong> — Use the <a href="/faucet">faucet</a> (about 100+ BOING for a validator bond plus fees).</li>
-        <li><strong>Run a peer node</strong> — Download <code>testnet-v0.1.40</code> (or newer), dial the official bootnode, sync. Copy-paste: <a href="/testnet/join#run-a-node">Join Testnet</a>.</li>
+        <li><strong>Run a peer node</strong> — Download <code>{TESTNET_NODE_RELEASE}</code> before block 420,000, dial the official bootnode, sync. Copy-paste: <a href="/testnet/join#run-a-node">Join Testnet</a>.</li>
         <li><strong>Optional: validate</strong> — Bond <strong>100 BOING</strong> from Express → Validate (or CLI). Full steps: <a href="/testnet/operators/validator">Run a validator</a>. Not incentivized today.</li>
         <li><strong>Optional: portal register</strong> — Add your account (and optional node address) on <a href="/testnet/register/operator">operator registration</a> so you can be counted when the indexer is live.</li>
         <li><strong>Leaderboard</strong> — The <a href="/testnet/operators/leaderboard">Leaderboard</a> stays empty until the operator indexer ships; practice by running a peer/validator first.</li>

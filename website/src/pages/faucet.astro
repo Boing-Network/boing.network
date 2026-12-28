@@ -19,9 +19,9 @@ import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL, FAUCET_IP_MAX_PER_DAY } fro
         <p class="lead">
           Get free testnet BOING on chain <strong>6913</strong> to pay for fees (and the 100 BOING validator bond).
           Paste your Boing address (or connect Boing Express) and request. Each request sends <strong>{FAUCET_AMOUNT_BOING}</strong> testnet BOING
-          (the confirmation below shows the exact amount the node sent), limited to <strong>1 request per address every {FAUCET_COOLDOWN_LABEL}</strong> and <strong>{FAUCET_IP_MAX_PER_DAY} requests per network per day</strong>.
-          A transfer costs about 1 BOING; deploying a native token costs about 10–20 BOING, so <strong>builders should plan on two requests</strong>;
-          validators should request enough times to cover the bond plus a few BOING for fees.
+          (the confirmation below shows the exact amount the node sent), limited to <strong>1 request per address every {FAUCET_COOLDOWN_LABEL}</strong> and <strong>{FAUCET_IP_MAX_PER_DAY} requests per IP address per day</strong>.
+          A standard transfer costs about <strong>0.00021 BOING</strong> before any optional tip. Deployment fees depend on gas used.
+          Check the <a href="https://docs.boing.network/protocol/fees/">fee calculation</a> or see <a href="/testnet/operators/validator#fund">validator funding</a> for the one-time bond grant.
         </p>
         <p class="lead no-wallet">
           No wallet yet? <a href="https://boing.express" target="_blank" rel="noopener">Create one at Boing Express</a> (wallet extension {RECOMMENDED_WALLET_VERSION}), then come back.

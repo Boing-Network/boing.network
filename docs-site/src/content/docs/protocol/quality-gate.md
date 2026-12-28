@@ -17,7 +17,9 @@ From height **`qa_canonical_activation_height`** (**1700** on public testnet 691
 - **Unsure** deploys follow the on-chain public pool configuration.
 - Related RPCs: `boing_getQaRegistry`, `boing_qaCheck`, `boing_qaPoolConfig`, `boing_qaPoolList`, `boing_qaPoolVote`, plus operator apply helpers when authenticated.
 
-Probe the node for `source: "canonical"` vs `"local"` on pool config after that height.
+The public testnet reported `source: "canonical"` on 27 December 2026. Its pool allows public participation, requires at least two counted votes and uses a 300-block review window. Unresolved submissions expire as rejections. Read `boing_qaPoolConfig` for current thresholds and limits.
+
+**QA v2 has no testnet activation height.** Validator-only voting and the ten-epoch wait for open validators belong to that later ruleset. The planned mainnet beta disables the review pool and rejects uncertain deployments.
 
 ## Purpose categories
 

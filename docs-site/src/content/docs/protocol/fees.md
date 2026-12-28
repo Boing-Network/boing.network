@@ -21,6 +21,8 @@ Call **`boing_getNetworkFeePolicy`**. A recent public-testnet snapshot included:
 | `tip_proposer_bps` | `10000` (tips to proposer by default) |
 | Blob / pin fee knobs | Present; independent of execution BPS |
 
+A standard 21,000-gas transfer costs **0.00021 BOING** before tips at these settings. The treasury receives the protocol gas fee. The proposer receives the optional priority tip. Contract costs depend on gas used. Use `boing_simulateTransaction` to estimate gas before submission.
+
 Product intent on the node: a **tiny always-on execution fee** (spam cost) plus **optional `priority_tip`** for preferred inclusion under congestion. Waiving gas (`execution_gas_fee_bps = 0`) is supported but not recommended.
 
 Exact formulas are returned on the method (`fee_formula`, `fee_formula_base_units`). Specialist write-up: [OPTIONAL-PRIORITY-FEES.md](https://github.com/Boing-Network/boing.network/blob/main/docs/OPTIONAL-PRIORITY-FEES.md). Related printable materials: [PDF downloads](/resources/pdfs/).

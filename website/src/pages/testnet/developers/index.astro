@@ -1,4 +1,5 @@
 ---
+import { RECOMMENDED_SDK_VERSION } from '../../../config/testnet';
 import Layout from '../../../layouts/Layout.astro';
 import IncentivizedTestnetNotice from '../../../components/IncentivizedTestnetNotice.astro';
 import HubNav from '../../../components/HubNav.astro';
@@ -47,11 +48,11 @@ import '../../../styles/hub-common.css';
       <ol class="steps-list steps-list--numbered">
         <li><strong>Get testnet BOING</strong> — Use the <a href="/faucet">faucet</a> for gas and deployment. Public RPC: <code>https://testnet-rpc.boing.network/</code>.</li>
         <li>
-          <strong>Build &amp; deploy</strong> — Follow the <a href="/developers/quickstart">quickstart</a> (CLI, SDK <code>@boing-network/boing-sdk@^0.7.0</code>). Deploy a contract. Endpoints and pool ids: <a href="/testnet/join">Join Testnet</a>. Native DEX routing and wallet handoff for sibling repos (Express, Observer) are documented in the open-source repo:
+          <strong>Build &amp; deploy</strong> — Follow the <a href="/developers/quickstart">quickstart</a> (CLI, SDK <code>@boing-network/boing-sdk@^{RECOMMENDED_SDK_VERSION}</code>). Deploy a contract. Endpoints and pool ids: <a href="/testnet/join">Join Testnet</a>. Native DEX routing and wallet handoff for sibling repos (Express, Observer) are documented in the open-source repo:
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/HANDOFF-DEPENDENT-PROJECTS.md" target="_blank" rel="noopener">HANDOFF-DEPENDENT-PROJECTS.md</a>
           and
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/THREE-CODEBASE-ALIGNMENT.md" target="_blank" rel="noopener">THREE-CODEBASE-ALIGNMENT.md</a>.
-          Pinned **token** bytecode (minimal and secured), SDK helpers, and env overrides:
+          Pinned <strong>token</strong> bytecode (minimal and secured), SDK helpers, and env overrides:
           <a href="https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-CANONICAL-DEPLOY-ARTIFACTS.md" target="_blank" rel="noopener">BOING-CANONICAL-DEPLOY-ARTIFACTS.md</a>.
         </li>
         <li><strong>Track your dApp on testnet</strong> — Add your contract on the <a href="/testnet/developers/dashboard">Dashboard</a>. When mainnet and metrics RPC exist, the planned method is <code>boing_registerDappMetrics</code> (not live today).</li>
@@ -62,9 +63,7 @@ import '../../../styles/hub-common.css';
     <section class="section fade-in-up delay-2">
       <h2>Builder grants: 60M BOING</h2>
       <p>
-        The mainnet genesis sets aside <strong>60 million BOING (6% of the initial supply)</strong> for <strong>ecosystem grants and successful dApps</strong>, with a <strong>per-dApp cap</strong> so one project cannot drain the pool. Grants are paid in mainnet BOING after the mainnet beta launches; rules and amounts will be published before the first payout. Registering your dApp here is how we find builders to fund. Details:
-        <a href="/build#grants">Build on Boing</a> and
-        <a href="/pdfs/BOING-BLOCKCHAIN-DESIGN-PLAN.pdf" target="_blank" rel="noopener">BOING-BLOCKCHAIN-DESIGN-PLAN (PDF)</a>.
+        <a href="/build/grants">Builder grant applications are open</a>. The planned genesis reserves 60 million BOING for grants, with a maximum of 250,000 BOING per project. Approved grants pay by milestone after beta launches. Registering a dApp does not submit an application or guarantee an award.
       </p>
       <p><a href="/testnet/developers/dashboard" class="btn btn-secondary">My Dashboard</a> · <a href="/testnet/developers/community" class="btn btn-secondary">Community</a> · <a href="/testnet/developers/resources" class="btn btn-secondary">Resources</a></p>
     </section>
