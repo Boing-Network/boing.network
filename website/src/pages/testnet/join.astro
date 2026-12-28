@@ -65,7 +65,7 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
 
     <aside class="status-box" role="note" aria-label="Network status">
       <p><strong>Testnet:</strong> if something looks off, check <a href="/status">Network Status</a>.</p>
-      <p><strong>Running a node?</strong> Upgrade to <a href={relUrl} target="_blank" rel="noopener"><code>{TESTNET_NODE_RELEASE}</code></a> before block 225,000 (around midday UTC on 13 December 2026), when the anchor validator switches to a new key. Older releases stop at 224,999. The same upgrade fixes a node stuck at 209,999 and covers block 260,000.</p>
+      <p><strong>Running a node?</strong> Install <a href={relUrl} target="_blank" rel="noopener"><code>{TESTNET_NODE_RELEASE}</code></a> before block <strong>420,000</strong>. Check that your node reports <code>execution_safety_activation_height</code> of <code>420000</code> in <code>boing_getNetworkInfo</code>. See the <a href="https://docs.boing.network/nodes/run-a-node/">upgrade steps</a>.</p>
       <p><strong>Mainnet beta:</strong> postponed while security fixes continue, with no date set. It will start with a single validator. Outside validators are not open on mainnet yet.</p>
     </aside>
 
@@ -125,7 +125,7 @@ const checkSync = `curl -s -X POST http://127.0.0.1:8545 -H 'content-type: appli
     <section class="section" id="run-a-node">
       <h2><Icon name="rocket" size={22} class="section-icon" /> Run a node</h2>
       <p class="muted">
-        Boing is proof of stake with HotStuff BFT, so there is nothing to mine. A node checks every block and can serve your own RPC.
+        Boing is proof of stake with locked two-phase BFT, so there is nothing to mine. A node checks every block and can serve your own RPC.
       </p>
       <PeerJoinPausedNotice />
       <a class="manual-cta" href={MANUAL_PDF} target="_blank" rel="noopener">

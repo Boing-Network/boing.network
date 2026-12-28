@@ -42,7 +42,7 @@ Accounts are **32-byte Ed25519 public keys** (`0x` + 64 hex characters), not 20-
 Install the SDK (ESM, Node 18+ or any modern bundler):
 
 ```bash
-npm install @boing-network/boing-sdk@^0.7.0
+npm install @boing-network/boing-sdk@^0.8.0
 ```
 
 Boing Express (the browser extension) injects `window.boing`. Browsers without the extension, such as mobile, Safari and Firefox, can use the **web wallet** at `boing.express` through a popup. The SDK gives both the same EIP-1193-style `request()` interface:
@@ -275,7 +275,7 @@ if (!receipt.success) throw new Error(receipt.error ?? 'transaction failed');
 
 - **Block time** is about **2 seconds** (`target_block_time_secs` in `boing_getNetworkInfo`).
 - **Finality is immediate on commit.** Boing uses BFT consensus with commit certificates, so a block that has a receipt is committed and isn't rolled back. `finalized_height` in `boing_getSyncState` equals `head_height`. One receipt is enough, and you don't need to wait several blocks as on proof-of-work chains.
-- **A successful receipt doesn't always mean "it worked" on older templates.** Reference NFT v1–v3 and fungible v1/v2 *stop* rather than fail on a rejected call. Use v4 templates, which fail loudly, or check state afterwards with `assertCallEffect` (see [Tokens, NFTs & game items](/developers/tokens-and-items/)).
+- **A successful receipt doesn't always mean "it worked" on older templates.** Reference NFT v1–v3 and fungible v1/v2 *stop* rather than fail on a rejected call. Use reference v5 for new testnet tokens and NFTs. For older contracts, check state afterwards with `assertCallEffect` (see [Tokens, NFTs & game items](/developers/tokens-and-items/)).
 
 ## 8. Limits to plan for
 
@@ -286,7 +286,7 @@ if (!receipt.success) throw new Error(receipt.error ?? 'transaction failed');
 | read | balances, accounts, blocks, receipts, storage, names, network info | **600 / minute** |
 | heavy read | `boing_getLogs`, `boing_simulateTransaction`, `boing_simulateContractCall`, `boing_getBlob`, `boing_listTokens`, `boing_qaCheck` | **30 / minute** |
 | submit | `boing_submitTransaction` | **30 / minute** |
-| faucet | `boing_faucetRequest` | **3 / minute** (and 60 s per account) |
+| faucet | `boing_faucetRequest` | **3 / minute** at the gateway. Regular claims are limited to one per address and three per IP in 24 hours. |
 | JSON-RPC batch | calls per HTTP request | **32** (each call still counts) |
 
 Over a limit you get HTTP 429 or JSON-RPC error `-32016` with a retry hint. `createClient({ maxRetries: 3 })` backs off automatically. Turn errors into player-facing text with `explainBoingRpcError(e)`.

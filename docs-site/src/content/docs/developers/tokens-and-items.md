@@ -13,7 +13,7 @@ Every deploy passes the [Quality Gate](/protocol/quality-gate/). The templates d
 |----------|----------|--------------|--------|
 | A fixed-supply coin (tradeable on the [native DEX](/protocol/native-dex/)) | **Reference fungible** | One mint only, at deploy | Fixed forever |
 | Stackable items, or a coin your server keeps minting (gold, iron, potions, badges with a count) | **Reference multi-token** | Admin key, any time, any amount | Open-ended, per item id |
-| Unique things (a house deed, a named sword, a character) | **Reference NFT v4** | Admin key, any time | One owner per token id |
+| Unique things (a house deed, a named sword, a character) | **Reference NFT v5** on testnet | Admin key, any time | One owner per token id |
 | Things a player earns but can't sell or give away (achievements, badges, quest rewards, account-bound gear) | **Soulbound items** | Admin key, any time | Open-ended, per item id |
 
 **Games:** the multi-token template is usually the right default. One contract holds every item type (`balance[item_id][player]`). Your server key is the admin and can mint as needed, and players transfer their own items. Minting 1,000 of an item costs the same as minting 1.
@@ -42,7 +42,7 @@ There are two ways to deploy:
 
   The deploy also shows up on [Boing Observer](https://boing.observer) under the deployer's address. To let your server mint, call `transfer_admin` with the server's address.
 
-- **From the `boing` CLI** with a key in `BOING_SECRET_HEX`. `boing token` is in the release binaries. `boing items` is newer than the latest release (testnet-v0.1.24), so build the CLI from source for it: `cargo build --release -p boing-cli`.
+- **From the `boing` CLI** with a dedicated testnet key in `BOING_SECRET_HEX`. The [testnet-v0.1.40 release](https://github.com/Boing-Network/boing.network/releases/tag/testnet-v0.1.40) includes both `boing token` and `boing items`. Run `boing items --help` for supported actions.
 
 ## Reference multi-token (items and mintable currencies)
 
@@ -102,28 +102,30 @@ Items are bound to an **address**, not a person. If a player loses their key, mi
 A single currency with a supply that is set once and never grows.
 
 ```bash
-boing --rpc-url https://testnet-rpc.boing.network/ token deploy --symbol GOLD --name "Gold" --initial-supply 1000000
+boing --rpc-url https://testnet-rpc.boing.network/ token deploy --version v5 --symbol GOLD --name "Gold" --initial-supply 1000000
 ```
 
-The deploy and the one-time `mint_first` are sent back to back from the same key, so the whole supply goes to the deployer, who is also the admin. SDK: `deployBoingToken`, `transferBoingToken`, `getBoingTokenBalance`, `approveBoingToken`. Boing Finance has a deploy wizard with optional policy switches (pause, caps, denylist) using the *secured* variant.
+With a positive initial supply, deployment sets the admin and mints the entire supply in **one transaction**. The deployer is the admin and the default recipient. Without an initial supply, the admin can call `mint_first` once. SDK helpers include `deployBoingToken`, `transferBoingToken`, `getBoingTokenBalance` and `approveBoingToken`.
 
 | Selector | Call |
 |----------|------|
-| `0x01` | `transfer(to, amount)`: returns `1` (v4) |
-| `0x02` | `mint_first(to, amount)`: once only, returns `1` (v4) |
+| `0x01` | `transfer(to, amount)` returns `1` on success (v4 and v5) |
+| `0x02` | `mint_first(to, amount)` can succeed only once, including any mint at deployment |
 | `0x08` / `0x09` / `0x0a` | `approve`, `transfer_from`, `allowance` |
 
-:::note[v4 by default]
-The CLI and SDK deploy template **v4**, where every rejected call (not enough balance, a second mint, a self-transfer) **fails the transaction**, so a successful receipt means the tokens moved. Older v1/v2 tokens, including tokens deployed with SDK 0.6.0 or earlier, *stop* on a rejected call and report `success: true` with nothing moved. For those, confirm the balance changed with `getBoingTokenBalance`, or use `assertCallEffect`. `boing_getTokenMetadata` reports which template a token runs (`standard`).
+:::note[Choose the version for your network]
+Use **v5** for new public testnet tokens. Its hashed balance and allowance keys require the Blake3 opcode, active since 260,000. The CLI defaults to v4, so pass `--version v5`. With the SDK, pass the result of `recommendedBoingTokenVersion(info.blake3_opcode_activation_height, info.head_height)` as `version`. Both v4 and v5 fail rejected calls. For legacy v1/v2 contracts, confirm the state change even when the receipt reports success. The [template guide](https://github.com/Boing-Network/boing.network/blob/main/docs/HASHED-STORAGE-KEY-TEMPLATES.md) explains compatibility.
 :::
 
 Spec: [BOING-REFERENCE-TOKEN.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-REFERENCE-TOKEN.md).
 
-## Reference NFT v4 (unique tokens)
+<a id="reference-nft-v4-unique-tokens"></a>
 
-One owner per 32-byte `token_id`, with an optional metadata hash per token. Use **v4** for new collections, because its failed calls revert and every change emits a log. v1 to v3 stop silently on failure and assign admin to whoever calls first.
+## Reference NFT v5 (unique tokens)
 
-Deploy from a connected wallet the same way as above, using `buildReferenceNftV4DeployMetaTx({ name: 'Deeds', symbol: 'DEED' })`. The deployer becomes admin.
+For new collections on chain 6913, use **v5**. Each 32-byte `token_id` has one owner and an optional metadata hash. The v5 runtime uses hashed storage keys and supports the [fixed-price marketplace](/developers/build-a-game/#marketplace-and-inventory). Legacy v4 collections use a different storage layout.
+
+Deploy with `buildReferenceNftV5DeployMetaTx({ name: 'Deeds', symbol: 'DEED' })` from a connected wallet. The deployer becomes admin.
 
 Then hand admin to your server key with `transfer_admin` (`encodeReferenceNftTransferAdminCalldata`) if the server should mint.
 
@@ -137,9 +139,9 @@ Then hand admin to your server key with `transfer_admin` (`encodeReferenceNftTra
 | `0x0c` | `transfer_admin(new_admin)` | admin |
 | `0x0d` / `0x0e` | `freeze_metadata`, `freeze_all_metadata` | admin |
 
-SDK: `encodeReferenceMintBatchCalldata`, `encodeReferenceTransferNftCalldata`, `referenceNftTokenIdWordFromU64(n)` for sequential ids, `fetchReferenceNftV4Token` and `fetchReferenceNftV4CollectionInfo` for reads, and `decodeReferenceNftV4Log` for events.
+Use `encodeReferenceMintBatchCalldata` and `encodeReferenceTransferNftCalldata` to build calls. For v5 ownership and metadata reads, use `gameInventory(client, collection, ids)`. Pass layout 4 explicitly for an existing v4 collection.
 
-Spec: [BOING-REFERENCE-NFT.md](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-REFERENCE-NFT.md) (§ Template v4).
+See the [NFT reference](https://github.com/Boing-Network/boing.network/blob/main/docs/BOING-REFERENCE-NFT.md) and the [game integration guide](https://github.com/Boing-Network/boing.network/blob/main/docs/GAME-INTEGRATION.md).
 
 ## Metadata and media
 
@@ -155,7 +157,7 @@ There is **no high-level contract language or compiler yet** (nothing like Solid
 
 Build calldata for your own selectors with `encodeBoingCallTyped` / `encodeBoingCall` from the SDK. Test with `boing_simulateContractCall` before deploying, and check deploy bytecode with `boing_qaCheck`. For most apps the templates above are a safer choice than hand-written bytecode.
 
-## Not available yet
+## Support and limits
 
 | Feature | Status |
 |---------|--------|

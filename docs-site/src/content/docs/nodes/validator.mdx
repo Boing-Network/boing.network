@@ -32,9 +32,7 @@ Running a testnet node is not incentivized right now, and testnet activity is no
    (don't use your everyday wallet). Copy its **AccountId** and use **Reveal private key** to get the 32-byte
    secret.
 
-3. **Fund it.** The bond is 100 BOING, plus about 1 BOING per transaction for fees. The
-   [faucet](https://boing.network/faucet) sends 20 BOING per request, so a few requests cover it. Ask in
-   [Discord](https://discord.gg/K3w9nbUw4N) if you need help.
+3. **Fund it.** Registration locks **100 BOING**. Keep extra BOING for fees. The Hub requests a one-time testnet top-up through `boing_faucetValidatorGrant` for eligible accounts. The [regular faucet](https://boing.network/faucet) sends 20 BOING per address every 24 hours. A standard transfer costs about 0.00021 BOING before tips. Other fees depend on gas used.
 
 4. **Restart the node as a validator.** Put the key in an env file only you can read, never on the command line:
 

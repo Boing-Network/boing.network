@@ -1,7 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../../components/Icon.astro';
-import { TESTNET_NODE_RELEASE } from '../../config/testnet';
+import { TESTNET_NODE_RELEASE, RECOMMENDED_SDK_VERSION } from '../../config/testnet';
 import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL } from '../../config/faucet';
 
 const relUrl = `https://github.com/Boing-Network/boing.network/releases/tag/${TESTNET_NODE_RELEASE}`;
@@ -40,12 +40,12 @@ export BOING_SECRET_HEX=&lt;64-hex private key&gt;</code></pre>
           Never commit it or paste it into chat. Use a dedicated testnet wallet.
         </li>
         <li>
-          <strong>Fund it.</strong> Request testnet BOING from the <a href="/faucet">faucet</a>. Each request sends {FAUCET_AMOUNT_BOING} BOING, and each address can request once every {FAUCET_COOLDOWN_LABEL}. A token deploy costs about 10–20 BOING, so one request usually covers it; if it runs short, wait for the cooldown or send BOING from another wallet.
+          <strong>Fund it.</strong> Request testnet BOING from the <a href="/faucet">faucet</a>. Each request sends {FAUCET_AMOUNT_BOING} BOING, and each address can request once every {FAUCET_COOLDOWN_LABEL}. Deployment cost depends on the contract. Use <code>boing_simulateTransaction</code> to estimate gas and check the <a href="https://docs.boing.network/protocol/fees/">fee policy</a> before signing.
         </li>
         <li>
           <strong>Deploy a token.</strong>
-          <pre><code>boing --rpc-url https://testnet-rpc.boing.network token deploy --symbol TKN --name "My Token" --initial-supply 1000000</code></pre>
-          The CLI prints your token address. Add <code>--dry-run</code> to see the signed transactions without sending them.
+          <pre><code>boing --rpc-url https://testnet-rpc.boing.network token deploy --version v5 --symbol TKN --name "My Token" --initial-supply 1000000</code></pre>
+          Testnet supports v5 since block 260,000. The CLI prints your token address. Add <code>--dry-run</code> to inspect the deployment without sending them.
         </li>
         <li>
           <strong>Verify.</strong>
@@ -60,7 +60,7 @@ export BOING_SECRET_HEX=&lt;64-hex private key&gt;</code></pre>
       <ul>
         <li><strong>No code:</strong> the deploy wizard on <a href="https://boing.finance" target="_blank" rel="noopener">Boing Finance</a> (Boing Testnet, signed with Boing Express).</li>
         <li><strong>CLI:</strong> <code>boing token deploy</code>, shown above.</li>
-        <li><strong>TypeScript:</strong> <code>@boing-network/boing-sdk</code> <code>buildReferenceFungibleDeployMetaTx</code> (<code>npm i @boing-network/boing-sdk</code>; see repository <code>boing-sdk/README.md</code>).</li>
+        <li><strong>TypeScript:</strong> <code>@boing-network/boing-sdk</code> <code>buildReferenceFungibleDeployMetaTx</code> (<code>npm i @boing-network/boing-sdk@^{RECOMMENDED_SDK_VERSION}</code>; see repository <code>boing-sdk/README.md</code>).</li>
       </ul>
       <p>All three use the canonical reference fungible template (QA purpose <code>token</code>). The minimal template allows exactly <strong>one</strong> mint (fixed supply). The deploy itself makes the deployer the admin and, with an initial supply, mints it in the same transaction, so nobody can call the new token first and take the mint. Details: repository <code>docs/BOING-REFERENCE-TOKEN.md</code>.</p>
     </section>
@@ -87,7 +87,7 @@ export BOING_SECRET_HEX=&lt;64-hex private key&gt;</code></pre>
         </thead>
         <tbody>
           <tr><td><code>boing-primitives</code></td><td>Types, hashing (BLAKE3), cryptography</td></tr>
-          <tr><td><code>boing-consensus</code></td><td>PoS + HotStuff BFT</td></tr>
+          <tr><td><code>boing-consensus</code></td><td>Proof of stake, two-phase BFT with commit certificates</td></tr>
           <tr><td><code>boing-state</code></td><td>State store (sparse Merkle commitments; Verkle upgrade path in specs)</td></tr>
           <tr><td><code>boing-execution</code></td><td>VM + parallel scheduler</td></tr>
           <tr><td><code>boing-tokenomics</code></td><td>Emission and block-timing constants</td></tr>

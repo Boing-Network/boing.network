@@ -10,16 +10,20 @@ description: Install and use @boing-network/boing-sdk against public testnet.
 | | |
 |--|--|
 | npm | **`@boing-network/boing-sdk`** |
-| Recommended (live `client_hints`) | **`^0.7.0`** |
+| Recommended (live `client_hints`) | **`^0.8.0`** |
 | Source | [`boing-sdk/`](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk) |
 
 Install the **scoped** package. Do not depend on an unscoped `boing-sdk` name for external apps.
 
 ```bash
-npm install @boing-network/boing-sdk@^0.7.0
+npm install @boing-network/boing-sdk@^0.8.0
 ```
 
 Working on the SDK itself? Run `npm run build` in `boing-sdk/` after changes so `dist/` matches `src/`.
+
+## Selecting a deployment template
+
+SDK 0.8.0 supports [fixed-price NFT sales and settlement checks](/developers/build-a-game/#marketplace-and-inventory). For new testnet deployments, use [v5 fungible and NFT templates](/developers/tokens-and-items/) with hashed storage keys. Secured fungible tokens with a transfer timelock require secured v3. Check the network activation settings before choosing a runtime.
 
 ## Core client
 

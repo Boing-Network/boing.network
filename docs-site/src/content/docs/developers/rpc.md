@@ -15,7 +15,9 @@ description: The public Boing JSON-RPC endpoint, how to discover methods, and th
 
 ### Public RPC rate limits
 
-Per client IP: **600 reads / min**, **30 heavy reads / min** (`boing_getLogs`, `boing_simulateTransaction`, `boing_simulateContractCall`, `boing_getBlob`, `boing_listTokens`, `boing_qaCheck`), **30 submits / min** (`boing_submitTransaction`), **3 faucet requests / min**. Each call in a batch counts. There is no daily request cap. Over a limit you get HTTP 429 or JSON-RPC `-32016` with a retry hint, so set `maxRetries: 2–3` in the SDK client. Operator and governance methods aren't served on the public hostname. For more throughput, [run your own node](/nodes/run-a-node/).
+Per IP, the gateway allows **600 reads**, **30 heavy reads**, **30 transaction submissions**, **10 other writes** and **3 faucet requests** per minute. Heavy reads include `boing_getLogs`, simulation, `boing_getBlob`, `boing_listTokens` and `boing_qaCheck`. Each call in a batch counts separately. The [faucet](https://boing.network/faucet) also limits successful regular claims to one per address and three per IP in 24 hours.
+
+For HTTP 429 or JSON-RPC `-32016`, respect the retry interval. In the SDK set `maxRetries` to 2 or 3. For sustained higher throughput, [run a node](/nodes/run-a-node/).
 
 ### Daily backup window
 
@@ -28,6 +30,10 @@ Blocks are about **2 s** apart (`target_block_time_secs`). A block is final as s
 
 Browser apps that call the RPC directly depend on the gateway's CORS settings. If a browser blocks your requests, route them through a same-origin proxy on your own site.
 
+## Check the network before submitting
+
+Verify chain ID **6913** and the current [activation heights](/protocol/network/). Since block 340,000, the sender must exist and each transaction must use the sender’s next nonce. Recheck the nonce after a failed submission. Before block 420,000, update nodes and replay tools and verify `execution_safety_activation_height` is `420000`.
+
 ## Discover what the node implements
 
 Ask the node what it supports instead of hardcoding a method list:
@@ -39,7 +45,7 @@ Ask the node what it supports instead of hardcoding a method list:
 | `boing_getRpcOpenApi` | OpenAPI document |
 | HTTP | `GET /openapi.json`, `GET /.well-known/boing-rpc` |
 
-The node implements over 100 `boing_*` methods. [RPC-API-SPEC.md](https://github.com/Boing-Network/boing.network/blob/main/docs/RPC-API-SPEC.md) documents every one of them with exact parameters and results; a test in the node fails if a method is missing from it.
+The gateway can restrict methods even when they appear in node discovery. For example, native multisig is active on testnet, but the public endpoint returns `-32601` for `boing_getMultisig`. Use your own current node for that query. Operator and governance methods are also unavailable on the public hostname. See the [full node specification](https://github.com/Boing-Network/boing.network/blob/main/docs/RPC-API-SPEC.md) for parameters and results.
 
 ## Method groups (orientation)
 
@@ -52,7 +58,9 @@ The node implements over 100 `boing_*` methods. [RPC-API-SPEC.md](https://github
 | DEX directory | `boing_listDexPools`, `boing_listDexTokens`, `boing_getDexToken` |
 | Tokens | `boing_listTokens`, `boing_getTokenMetadata` |
 | Media blobs | `boing_getMediaBlobParams`, `boing_getBlob`, `boing_getBlobMeta`, DAS/sample helpers |
-| QA / governance | `boing_qaCheck`, `boing_qaPool*`, `boing_governance*` |
+| Quality Gate | `boing_qaCheck`, `boing_qaPoolConfig`, `boing_qaPoolList` |
+| Governance | `boing_governance*` requires a suitably configured private endpoint |
+| Multisig and bridge | `boing_getMultisig` (own node), `boing_getBridgeStatus` (public) |
 | Names | `boing_resolveName`, `boing_getNameInfo`, … |
 | Vesting | `boing_getVestingSchedule` |
 | Staking reward pool | `boing_getStakingRewardPool`, `boing_getStakingRewardPoolSettlement` |

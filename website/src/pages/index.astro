@@ -75,7 +75,7 @@ import Layout from '../layouts/Layout.astro';
     <p class="section-lead" data-reveal>An independent chain with its own stack — not a fork or an EVM-compatibility layer.</p>
     <dl class="spec-row" data-reveal-stagger="scale">
       <div><dt>Rust</dt><dd>Protocol &amp; node</dd></div>
-      <div><dt>HotStuff PoS</dt><dd>Consensus</dd></div>
+      <div><dt>Two-phase BFT</dt><dd>Consensus</dd></div>
       <div><dt>Ed25519</dt><dd>Signatures</dd></div>
       <div><dt>BLAKE3</dt><dd>Hashing</dd></div>
       <div><dt>Purpose-built VM</dt><dd>Not EVM-compatible</dd></div>
@@ -114,28 +114,29 @@ import Layout from '../layouts/Layout.astro';
       <div class="road-col">
         <h3 class="road-live">Live on testnet</h3>
         <ul>
-          <li>Public RPC and faucet</li>
-          <li>Quality Gate with published rules</li>
+          <li>Public RPC, faucet and open validator registration</li>
+          <li>Quality Gate and public review pool</li>
           <li>Express wallet &amp; Observer explorer</li>
-          <li>Node, CLI, and SDK tooling</li>
+          <li>Consensus v2, native multisig and strict nonces</li>
         </ul>
       </div>
       <div class="road-col">
         <h3 class="road-dev">In development</h3>
         <ul>
-          <li>Community review pool</li>
+          <li>QA v2 reviewer rules (no activation set)</li>
+          <li><a href="https://docs.boing.network/protocol/network/">Execution safety at block 420,000</a></li>
           <li>Validator growth &amp; hardening</li>
           <li>Finance liquidity routes</li>
           <li>Incentivized testnet (not running)</li>
         </ul>
       </div>
       <div class="road-col">
-        <h3 class="road-req">Before mainnet</h3>
+        <h3 class="road-req">Mainnet beta</h3>
         <ul>
-          <li>Independent security audits</li>
+          <li>Independent audits remain incomplete</li>
           <li>Genesis &amp; launch-partner readiness</li>
-          <li>Finalized slashing &amp; incident response</li>
-          <li>Mainnet still not live</li>
+          <li>One validator planned at launch</li>
+          <li>Beta postponed, no launch date set</li>
         </ul>
       </div>
     </div>
@@ -147,7 +148,7 @@ import Layout from '../layouts/Layout.astro';
     <p class="section-lead" data-reveal>Four products, one network. Three steps onto the public testnet.</p>
     <ol class="first-steps" data-reveal-stagger aria-label="First steps on the Boing testnet">
       <li><a href="https://boing.express" target="_blank" rel="noopener"><strong>1. Get a wallet</strong><span>Boing Express — web or Chrome</span></a></li>
-      <li><a href="/faucet"><strong>2. Get testnet BOING</strong><span>Free fees from the faucet</span></a></li>
+      <li><a href="/faucet"><strong>2. Get testnet BOING</strong><span>Get test tokens from the faucet</span></a></li>
       <li><a href="https://boing.observer" target="_blank" rel="noopener"><strong>3. Send and verify</strong><span>Confirm in Boing Observer</span></a></li>
     </ol>
     <div class="apps-row" data-reveal-stagger>
@@ -209,7 +210,7 @@ import Layout from '../layouts/Layout.astro';
         <ul class="legend">
           <li><span class="dot dot-gold"></span> Treasury 100% at launch</li>
         </ul>
-        <p class="chart-note">All gas fees go to the treasury on day one. An 80% validators / 20% treasury split will be revisited once there is more than one validator.</p>
+        <p class="chart-note">At beta launch, all protocol gas fees go to the treasury. Optional tips go to the proposer. An 80/20 validator and treasury split remains a proposal.</p>
       </div>
       <div class="tokenomics-block">
         <h3>Emission schedule <span class="chart-badge">Locked</span></h3>
@@ -225,7 +226,7 @@ import Layout from '../layouts/Layout.astro';
             <polyline pathLength="1" points="0,24 33,48 67,66 100,79 133,90 200,108" fill="none" class="stroke-teal" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </div>
-        <p class="chart-note">~8% Y1 of the 1B base, decay ≈ 0.85, floor 1%; ~70% of each block emission goes to the proposer. No TGE date.</p>
+        <p class="chart-note">The annual rate starts at 8% of the initial billion and multiplies by 0.85 each year down to 1%. The proposer receives 70% of each block emission. No TGE date.</p>
       </div>
     </div>
     <div class="tokenomics-faq" data-reveal>
