@@ -286,7 +286,7 @@ if (!receipt.success) throw new Error(receipt.error ?? 'transaction failed');
 | read | balances, accounts, blocks, receipts, storage, names, network info | **600 / minute** |
 | heavy read | `boing_getLogs`, `boing_simulateTransaction`, `boing_simulateContractCall`, `boing_getBlob`, `boing_listTokens`, `boing_qaCheck` | **30 / minute** |
 | submit | `boing_submitTransaction` | **30 / minute** |
-| faucet | `boing_faucetRequest` | **3 / minute** (and 60 s per account) |
+| faucet | `boing_faucetRequest` | **3 / minute** at the gateway. Regular claims are limited to one per address and three per IP in 24 hours. |
 | JSON-RPC batch | calls per HTTP request | **32** (each call still counts) |
 
 Over a limit you get HTTP 429 or JSON-RPC error `-32016` with a retry hint. `createClient({ maxRetries: 3 })` backs off automatically. Turn errors into player-facing text with `explainBoingRpcError(e)`.
