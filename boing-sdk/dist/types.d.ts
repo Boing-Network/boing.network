@@ -369,6 +369,10 @@ export interface NetworkInfo extends BoingChainParameters {
     consensus: {
         validator_count: number;
         model: string;
+        /** Finality rule for the active consensus model. Omitted by older nodes. */
+        finality?: string;
+        /** First height using consensus v2, or null if unscheduled. */
+        consensus_v2_activation_height?: number | null;
     };
     /** Native denomination (`docs/NATIVE-DENOMINATION.md`); see `nativeDecimalsAt`. */
     native_currency: {

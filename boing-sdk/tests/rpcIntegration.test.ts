@@ -107,8 +107,13 @@ describe.skipIf(!run)(
         expect(info.target_block_time_secs).toBeGreaterThan(0);
         expect(info.client_version).toMatch(/^boing-node\//);
         expect(info.consensus.validator_count).toBeGreaterThan(0);
-        // Live testnet may still report the legacy label until redeployed.
-        expect(['single_round_quorum_commit', 'hotstuff_bft']).toContain(info.consensus.model);
+        if (info.consensus.model === 'locked_two_phase_bft') {
+          expect(info.consensus.finality).toBe('commit_certificate');
+          expect(info.consensus.consensus_v2_activation_height).toBeGreaterThanOrEqual(0);
+        } else {
+          // Older nodes may still report a legacy model without finality metadata.
+          expect(['single_round_quorum_commit', 'hotstuff_bft']).toContain(info.consensus.model);
+        }
         expect(info.native_currency.symbol).toBe('BOING');
         expect(info.chain_native.account_count).toBeGreaterThanOrEqual(1);
         expect(BigInt(info.chain_native.total_balance)).toBeGreaterThanOrEqual(0n);
