@@ -1,3 +1,10 @@
+/*
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'self' blob:
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
 /interfaces/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
