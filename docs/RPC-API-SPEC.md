@@ -7,7 +7,7 @@
 > At finalized block **360,053**, [public RPC](https://testnet-rpc.boing.network/) reported **four validators**, locked two-phase BFT and commit-certificate finality. Check `boing_getNetworkInfo` for the latest count and height. Use `testnet-v0.1.40` before block **420,000**. Verify that `boing_getNetworkInfo` reports `execution_safety_activation_height: 420000`. After activation, only blocks made entirely of independent transfers with fully declared access lists qualify for parallel execution. Mixed blocks execute in transaction order.
 
 > 👋 **Everyday users:** you do not call this API directly. The [wallet](https://boing.express) and [explorer](https://boing.observer) do it for you.  
-> 🛠️ **Developers:** this is the contract. Prefer `@boing-network/boing-sdk@^0.8.0` `createClient(url)` over hand-rolled `fetch`. Probe with `boing_getRpcMethodCatalog` / `probeBoingRpcCapabilities`.\
+> 🛠️ **Developers:** this is the contract. Prefer `@boing-network/boing-sdk@^0.9.0` `createClient(url)` over hand-rolled `fetch`. Probe with `boing_getRpcMethodCatalog` / `probeBoingRpcCapabilities`.\
 > 🛰️ **Operators:** CORS, batch limits, `/live` `/ready`, and `BOING_*` env for `boing_getNetworkInfo.end_user`.
 
 **Version:** 0.1  
@@ -535,7 +535,7 @@ Lightweight **liveness** and **build identity** for probes, dashboards, and load
   "client_hints": {
     "min_wallet_version": "0.1.18",
     "recommended_wallet_version": "0.1.26",
-    "recommended_sdk": "0.8.0",
+    "recommended_sdk": "0.9.0",
     "sdk_npm_package": "@boing-network/boing-sdk",
     "note": "Advisory only ..."
   },
@@ -636,7 +636,7 @@ Single-call snapshot for dApps: chain metadata (from env when configured), tip s
   "client_hints": {
     "min_wallet_version": "0.1.18",
     "recommended_wallet_version": "0.1.26",
-    "recommended_sdk": "0.8.0",
+    "recommended_sdk": "0.9.0",
     "sdk_npm_package": "@boing-network/boing-sdk"
   },
   "native_currency": {

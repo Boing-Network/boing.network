@@ -58,6 +58,12 @@ namespace Boing
         SoulboundItems,
         /// <summary>Unique NFTs, one owner per token id. Purpose <c>nft</c>.</summary>
         NftV4,
+        // Hashed storage templates require the BLAKE3 opcode on the target network.
+        FungibleV5,
+        MultiTokenV2,
+        SoulboundItemsV2,
+        NftV5,
+        SecuredV3,
     }
 
     public static class Deploy
@@ -70,11 +76,16 @@ namespace Boing
                 case Template.MultiToken: return TemplateBytecode.MultiTokenDeploy;
                 case Template.SoulboundItems: return TemplateBytecode.SoulboundItemsDeploy;
                 case Template.NftV4: return TemplateBytecode.NftV4Deploy;
+                case Template.FungibleV5: return TemplateBytecode.FungibleV5Deploy;
+                case Template.MultiTokenV2: return TemplateBytecode.MultiTokenV2Deploy;
+                case Template.SoulboundItemsV2: return TemplateBytecode.SoulboundItemsV2Deploy;
+                case Template.NftV5: return TemplateBytecode.NftV5Deploy;
+                case Template.SecuredV3: return TemplateBytecode.SecuredV3Deploy;
                 default: throw new ArgumentOutOfRangeException(nameof(t));
             }
         }
 
-        public static string Purpose(Template t) => t == Template.FungibleV4 ? "token" : "nft";
+        public static string Purpose(Template t) => t is Template.FungibleV4 or Template.FungibleV5 or Template.SecuredV3 ? "token" : "nft";
 
         /// <summary>Deploy payload for a reference template.</summary>
         public static ContractDeployPayload Payload(Template t, string? name = null, string? symbol = null) =>

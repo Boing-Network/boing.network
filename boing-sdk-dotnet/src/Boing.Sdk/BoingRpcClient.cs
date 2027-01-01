@@ -75,10 +75,10 @@ namespace Boing
     }
 
     /// <summary>
-    /// Minimal Boing JSON-RPC client. Every method maps to one RPC call; <see cref="CallAsync"/> reaches any
+    /// Boing JSON-RPC client. Every method maps to one RPC call; <see cref="CallAsync"/> reaches any
     /// method the node supports (see docs/RPC-API-SPEC.md).
     /// </summary>
-    public class BoingRpcClient
+    public partial class BoingRpcClient
     {
         public const string TestnetUrl = "https://testnet-rpc.boing.network/";
 

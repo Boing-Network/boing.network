@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - "boing-sdk-dotnet/**"
+      - "crates/boing-primitives/src/types.rs"
+      - "docs/fixtures/sdk-payloads.json"
       - "docs/fixtures/tx-signing-golden-vectors.json"
       - "docs/artifacts/**"
       - ".github/workflows/boing-sdk-dotnet.yml"
   pull_request:
     paths:
       - "boing-sdk-dotnet/**"
+      - "crates/boing-primitives/src/types.rs"
+      - "docs/fixtures/sdk-payloads.json"
       - "docs/fixtures/tx-signing-golden-vectors.json"
       - "docs/artifacts/**"
       - ".github/workflows/boing-sdk-dotnet.yml"

@@ -354,6 +354,17 @@ export interface RpcMethodCatalog {
 export type RpcOpenApiDocument = Record<string, unknown>;
 /** Result of `boing_getNetworkInfo` — dApp discovery; see RPC-API-SPEC.md. */
 export interface NetworkInfo extends BoingChainParameters {
+    /** Node-reported activation heights. Older nodes may omit these fields. */
+    account_tree_v3_activation_height?: number | null;
+    blake3_opcode_activation_height?: number | null;
+    bridge_activation_height?: number | null;
+    equivocation_slash_activation_height?: number | null;
+    execution_safety_activation_height?: number | null;
+    governance_consensus_tx_activation_height?: number | null;
+    liveness_slash_activation_height?: number | null;
+    qa_canonical_activation_height?: number | null;
+    vm_hardening_activation_height?: number | null;
+    vm_jump_strict_activation_height?: number | null;
     instance_id?: string | null;
     /** Advisory wallet/SDK version hints; omitted by older nodes. */
     client_hints?: BoingClientHints;
@@ -369,6 +380,8 @@ export interface NetworkInfo extends BoingChainParameters {
     consensus: {
         validator_count: number;
         model: string;
+        finality?: string;
+        consensus_v2_activation_height?: number | null;
     };
     /** Native denomination (`docs/NATIVE-DENOMINATION.md`); see `nativeDecimalsAt`. */
     native_currency: {

@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\..\docs\fixtures\sdk-payloads.json" Link="fixtures\sdk-payloads.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Same golden vectors the Rust and TypeScript implementations are tested against. -->
     <None Include="..\..\..\docs\fixtures\tx-signing-golden-vectors.json" Link="fixtures\tx-signing-golden-vectors.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

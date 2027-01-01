@@ -393,6 +393,9 @@ export type TransactionPayloadInput =
       /** Bincode bytes of `boing_primitives::EquivocationEvidence` (two `ConsensusVote`s). */
       evidence: Uint8Array;
     }
+  /** Bincode of the corresponding Rust V2 evidence structure, without the payload tag. */
+  | { kind: 'reportEquivocationV2'; evidence: Uint8Array }
+  | { kind: 'reportLivenessV2'; evidence: Uint8Array }
   | { kind: 'governancePropose'; targetKey: string; targetValue: Uint8Array }
   | { kind: 'governanceVote'; proposalId: bigint; approve: boolean }
   | { kind: 'governanceAdvanceCooling'; proposalId: bigint }
@@ -777,6 +780,10 @@ export function encodeTransactionPayload(payload: TransactionPayloadInput): Uint
         need32(payload.blobId, 'blobId'),
         need32(payload.grantee, 'grantee'),
       );
+    case 'reportEquivocationV2':
+      return concatBytes(writeU32Le(PayloadVariant.ReportEquivocationV2), payload.evidence);
+    case 'reportLivenessV2':
+      return concatBytes(writeU32Le(PayloadVariant.ReportLivenessV2), payload.evidence);
     case 'reportEquivocation':
       // Nested `EquivocationEvidence` is already bincode; wrap as the variant payload body.
       return concatBytes(writeU32Le(PayloadVariant.ReportEquivocation), payload.evidence);
