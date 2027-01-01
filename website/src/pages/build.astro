@@ -5,6 +5,8 @@ import { RECOMMENDED_SDK_VERSION } from '../config/testnet';
 import { FAUCET_AMOUNT_BOING, FAUCET_COOLDOWN_LABEL } from '../config/faucet';
 
 const DOCS = 'https://docs.boing.network';
+const TS_GUIDE = `${DOCS}/developers/sdk/`;
+const CSHARP_GUIDE = `${DOCS}/developers/sdk-dotnet/`;
 const DISCORD = 'https://discord.gg/K3w9nbUw4N';
 const GITHUB = 'https://github.com/Boing-Network/boing.network';
 ---
@@ -29,6 +31,22 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
     </header>
 
     <div class="page-wrap-inner build-content" style="max-width: 960px;">
+      <section id="sdks" aria-labelledby="sdk-heading">
+        <h2 id="sdk-heading"><Icon name="code" size={22} class="section-icon" /> Choose your SDK</h2>
+        <div class="why-grid">
+          <div class="why-card" style="display: flex; flex-direction: column;">
+            <h3>TypeScript SDK</h3>
+            <p>Build for browsers and Node.js with <code>@boing-network/boing-sdk</code>. Connect to testnet and read a player’s inventory.</p>
+            <a style="margin-top: auto; padding-top: 0.75rem;" href={TS_GUIDE}>Read the TypeScript SDK guide &rarr;</a>
+          </div>
+          <div class="why-card" style="display: flex; flex-direction: column;">
+            <h3>C# SDK</h3>
+            <p>Build for Unity, Godot 4 and .NET with <code>BoingNetwork.Sdk</code>. Verify wallet sign-in and award items from your game server.</p>
+            <a style="margin-top: auto; padding-top: 0.75rem;" href={CSHARP_GUIDE}>Read the C# SDK guide &rarr;</a>
+          </div>
+        </div>
+      </section>
+
       <section data-reveal id="why">
         <h2><Icon name="rocket" size={22} class="section-icon" /> Why build here</h2>
         <div class="why-grid" data-reveal-stagger="drop">
@@ -45,8 +63,8 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
             <p><a href="https://boing.express" target="_blank" rel="noopener">Boing Express</a> exposes an EIP-1193-style <code>request()</code> provider, plus a web wallet for mobile, Safari and Firefox. Sign in with Boing is built in.</p>
           </div>
           <div class="why-card">
-            <h3>SDKs for web and games</h3>
-            <p>TypeScript <code>@boing-network/boing-sdk</code> for browsers and Node, and a C# SDK (<code>BoingNetwork.Sdk</code>) for Unity, Godot and .NET servers.</p>
+            <h3>One inventory across platforms</h3>
+            <p>Read the same item balances from a browser, a game engine or a server. Both <a href="#sdks">SDK guides</a> use a sword as the example item.</p>
           </div>
           <div class="why-card">
             <h3>Fast, with building blocks</h3>
@@ -96,9 +114,12 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
             <strong>Get a wallet and testnet BOING.</strong> Install <a href="https://boing.express" target="_blank" rel="noopener">Boing Express</a>, then claim {FAUCET_AMOUNT_BOING} BOING from the <a href="/faucet">faucet</a> (one claim per address every {FAUCET_COOLDOWN_LABEL}).
           </li>
           <li>
-            <strong>Install the SDK.</strong>
+            <strong>Install your SDK.</strong>
+            <a href={TS_GUIDE}>TypeScript for browsers and Node.js</a>
             <pre><code>npm install @boing-network/boing-sdk@^{RECOMMENDED_SDK_VERSION}</code></pre>
-            Building in Unity, Godot or .NET? <code>dotnet add package BoingNetwork.Sdk</code>.
+            <a href={CSHARP_GUIDE}>C# for Godot 4 and .NET</a>
+            <pre><code>dotnet add package BoingNetwork.Sdk</code></pre>
+            For Unity, install <code>BoingNetwork.Sdk</code> through NuGetForUnity.
           </li>
           <li>
             <strong>Follow the build guide.</strong> <a href={`${DOCS}/developers/build-a-game/`}>Build a game or web app</a> walks through wallet connect, sign-in, balances, transactions and server payouts. Then pick a template in <a href={`${DOCS}/developers/tokens-and-items/`}>Tokens, NFTs &amp; game items</a>.
@@ -130,7 +151,8 @@ const GITHUB = 'https://github.com/Boing-Network/boing.network';
         <h2><Icon name="book" size={22} class="section-icon" /> Docs and help</h2>
         <div class="help-grid">
           <a class="help-link fx-lift" href={`${DOCS}/developers/build-a-game/`}><strong>Build guide</strong><span>Wallet, sign-in, transactions, payouts</span></a>
-          <a class="help-link fx-lift" href={`${DOCS}/developers/sdk/`}><strong>SDK</strong><span>TypeScript and C# reference</span></a>
+          <a class="help-link fx-lift" href={TS_GUIDE}><strong>TypeScript SDK</strong><span>Browsers and Node.js</span></a>
+          <a class="help-link fx-lift" href={CSHARP_GUIDE}><strong>C# SDK</strong><span>Unity, Godot 4 and .NET</span></a>
           <a class="help-link fx-lift" href={`${DOCS}/developers/rpc/`}><strong>JSON-RPC</strong><span>Every method and error code</span></a>
           <a class="help-link fx-lift" href={`${GITHUB}/tree/main/examples`} target="_blank" rel="noopener"><strong>Examples</strong><span>dApp starter and tutorial scripts</span></a>
           <a class="help-link fx-lift" href={DISCORD} target="_blank" rel="noopener"><strong>Discord</strong><span>Ask the team and other builders</span></a>
