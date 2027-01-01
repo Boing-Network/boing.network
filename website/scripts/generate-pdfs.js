@@ -18,7 +18,14 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Print the same guides that Starlight serves.
+const sdkGuides = new Map([
+  ['TYPESCRIPT-SDK.md', 'sdk.md'],
+  ['CSHARP-SDK.md', 'sdk-dotnet.md'],
+]);
+
 const DOCS_TO_PDF = [
+  ...sdkGuides.keys(),
   'Executive-Summary-Pitch-Deck.md',
   'TESTNET.md',
   'RUNBOOK.md',
@@ -125,7 +132,10 @@ async function main() {
   });
 
   for (const name of docs) {
-    const src = path.join(docsDir, name);
+    const guide = sdkGuides.get(name);
+    const src = guide
+      ? path.join(repoRoot, 'docs-site/src/content/docs/developers', guide)
+      : path.join(docsDir, name);
     if (!fs.existsSync(src)) {
       console.warn('Skip (not found):', name);
       continue;
@@ -133,7 +143,13 @@ async function main() {
     const base = name.replace(/\.md$/i, '');
     const dest = path.join(outDir, base + '.pdf');
     const isSixPillars = base === 'SIX-PILLARS';
-    const processed = mermaidFencesToHtml(fs.readFileSync(src, 'utf8'));
+    let markdown = fs.readFileSync(src, 'utf8');
+    if (guide) {
+      markdown = markdown
+        .replace(/^---\r?\ntitle: ([^\r\n]+)\r?\n[\s\S]*?\r?\n---\r?\n/, '# $1\n')
+        .replace(/\]\(\//g, '](https://docs.boing.network/');
+    }
+    const processed = mermaidFencesToHtml(markdown);
     const tmpSrc = path.join(tmpDir, name);
     const tmpHtml = path.join(tmpDir, base + '.html');
     fs.writeFileSync(tmpSrc, processed, 'utf8');

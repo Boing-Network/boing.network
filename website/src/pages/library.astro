@@ -9,7 +9,7 @@ import Icon from '../components/Icon.astro';
  * Page count and file size are read from public/pdfs at build time, so they stay
  * accurate after `npm run build:pdfs`.
  */
-type Shelf = 'start' | 'tokenomics' | 'specs' | 'roadmap';
+type Shelf = 'start' | 'tokenomics' | 'sdk' | 'specs' | 'roadmap';
 
 interface Book {
   file: string;
@@ -23,6 +23,7 @@ interface Book {
 const SHELVES: { id: Shelf; label: string; hue: string }[] = [
   { id: 'start', label: 'Start here', hue: '#3B8CFF' },
   { id: 'tokenomics', label: 'Tokenomics', hue: '#FFB800' },
+  { id: 'sdk', label: 'Game SDKs', hue: '#4DD9BC' },
   { id: 'specs', label: 'Specs & operations', hue: '#8DB8FF' },
   { id: 'roadmap', label: 'Design & roadmap', hue: '#2563EB' },
 ];
@@ -38,6 +39,8 @@ const BOOKS: Book[] = [
   { file: 'BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET', title: 'Tokenomics & Testnet', blurb: '1B genesis then uncapped (BN-155), the locked beta allocation, and honest incentivized-testnet framing.', shelf: 'tokenomics' },
   { file: 'BOING-INITIAL-TOKENOMICS', title: 'Initial Tokenomics', blurb: 'Locked genesis allocation, emissions and proposed quest rewards.', shelf: 'tokenomics' },
   { file: 'BOING-NODE-OPERATOR-MANUAL', title: 'Node Operator Manual', blurb: 'Step by step: install a node, sync it, keep it running, validate on testnet, and fix common problems.', shelf: 'specs', isNew: true },
+  { file: 'TYPESCRIPT-SDK', title: 'TypeScript SDK', blurb: 'Connect a browser game or Node.js server to testnet and read a player’s inventory.', shelf: 'sdk', isNew: true },
+  { file: 'CSHARP-SDK', title: 'C# SDK', blurb: 'Read game items in Unity or Godot, verify sign-in and award items from a .NET server.', shelf: 'sdk', isNew: true },
   { file: 'RPC-API-SPEC', title: 'JSON-RPC API', blurb: 'The full method catalog that wallets, explorers and dApps build on.', shelf: 'specs' },
   { file: 'TESTNET', title: 'Testnet Guide', blurb: 'How to join, run a node, and use the public testnet.', shelf: 'specs' },
   { file: 'RUNBOOK', title: 'Runbook', blurb: 'Operator procedures for running and recovering Boing nodes.', shelf: 'specs' },
@@ -69,7 +72,7 @@ const totalPages = books.reduce((n, b) => n + b.pages, 0);
 
 <Layout
   title="PDF Library"
-  description="Every Boing Network paper as a downloadable PDF: essentials, whitepaper, tokenomics, specs and roadmap."
+  description="Every Boing Network paper as a downloadable PDF: essentials, whitepaper, tokenomics, game SDKs, specs and roadmap."
   canonical="/library"
 >
   <article class="library-page">

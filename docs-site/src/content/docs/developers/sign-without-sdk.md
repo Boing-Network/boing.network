@@ -3,7 +3,7 @@ title: Sign without the SDK
 description: Build and sign Boing transactions from Godot, Unity, Unreal, Python or any language without JavaScript. Byte layout, signing digest and a test vector.
 ---
 
-**Using C# (Unity, Godot, .NET)?** Use the [C# SDK](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk-dotnet) instead of this page; it implements everything below and is tested against the same vectors.
+**Using C# (Unity, Godot, .NET)?** Use the [C# SDK](/developers/sdk-dotnet/) instead of this page; it implements everything below and is tested against the same vectors.
 
 For other languages, you have two options:
 

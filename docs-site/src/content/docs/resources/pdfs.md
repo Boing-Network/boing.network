@@ -1,6 +1,6 @@
 ---
 title: PDF downloads
-description: Printable PDFs of the Boing Network whitepaper, essentials, tokenomics, specifications, and runbooks.
+description: Printable PDFs of the Boing Network whitepaper, essentials, tokenomics, game SDKs, specifications, and runbooks.
 ---
 
 Printable versions of the main Boing Network papers and specifications, hosted on boing.network. Use them for offline reading, sharing, and audits.
@@ -23,6 +23,13 @@ Printable versions of the main Boing Network papers and specifications, hosted o
 |-----|----------|
 | Tokenomics and incentivized testnet | [BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf](https://boing.network/pdfs/BOING-TOKENOMICS-AND-INCENTIVIZED-TESTNET.pdf) |
 | Initial tokenomics | [BOING-INITIAL-TOKENOMICS.pdf](https://boing.network/pdfs/BOING-INITIAL-TOKENOMICS.pdf) |
+
+## Game development SDKs
+
+| Online guide | Download |
+|-----|----------|
+| [TypeScript SDK for browsers and Node.js](/developers/sdk/) | [TYPESCRIPT-SDK.pdf](https://boing.network/pdfs/TYPESCRIPT-SDK.pdf) |
+| [C# SDK for Unity, Godot and .NET](/developers/sdk-dotnet/) | [CSHARP-SDK.pdf](https://boing.network/pdfs/CSHARP-SDK.pdf) |
 
 ## Specifications and operations
 
