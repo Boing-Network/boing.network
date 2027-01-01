@@ -58,11 +58,11 @@ Current node builds apply these heights automatically on chain 6913. A node runn
 
 ## Client hints
 
-`client_hints` on network info / health (advisory only):
+The current source defaults are advisory. Running nodes may advertise earlier versions in `client_hints` on network info and health.
 
 - `min_wallet_version`: **0.1.18**
 - `recommended_wallet_version`: **0.1.27**
-- `recommended_sdk`: **0.8.0**
+- `recommended_sdk`: **0.9.0**
 - `sdk_npm_package`: **`@boing-network/boing-sdk`**
 
 ## Machine-readable pointers

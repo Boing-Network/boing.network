@@ -33,7 +33,7 @@ Accounts are **32-byte Ed25519 public keys** (`0x` + 64 hex characters), not 20-
 | **Sign-in** | Browser signs, your server verifies | Proves the player owns an address | `boing_signMessage` + Ed25519 verify |
 | **Server-signed actions** (payouts, minting items) | Your backend, never the game client | Your server holds a key and signs transactions | SDK in Node 18+ (`submit*WithSimulationRetry`) |
 
-**Engines without JavaScript (Godot, Unity, Unreal):** for **Unity, Godot (C#) and .NET servers**, use the [C# SDK](/developers/sdk-dotnet/). Install it with `dotnet add package BoingNetwork.Sdk`. It covers reads, wallet sign-in verification, signing, a serialized sender for payouts, template deploys, and item and token helpers. For other engines, reads are plain JSON-RPC, and you can either run a small Node service with the TypeScript SDK next to your game server or sign natively by following [Sign without the SDK](/developers/sign-without-sdk/). Rust crates also exist (`boing-primitives`).
+**Engines without JavaScript (Godot, Unity, Unreal):** for **Unity, Godot (C#) and .NET servers**, use the [C# SDK](/developers/sdk-dotnet/). See the guide for Unity installation or run `dotnet add package BoingNetwork.Sdk --version 0.2.0` in a .NET project. It covers reads, wallet sign-in verification, signing, a serialized sender for payouts, template deploys, and item and token helpers. For other engines, reads are plain JSON-RPC, and you can either run a small Node service with the TypeScript SDK next to your game server or sign natively by following [Sign without the SDK](/developers/sign-without-sdk/). Rust crates also exist (`boing-primitives`).
 
 **Never ship a signing key in a game client.** Anything in the client can be extracted. Keep keys on the server and expose narrow endpoints such as `POST /payout`, with your own limits.
 
@@ -42,7 +42,7 @@ Accounts are **32-byte Ed25519 public keys** (`0x` + 64 hex characters), not 20-
 Install the SDK (ESM, Node 18+ or any modern bundler):
 
 ```bash
-npm install @boing-network/boing-sdk@^0.8.0
+npm install @boing-network/boing-sdk@^0.9.0
 ```
 
 Boing Express (the browser extension) injects `window.boing`. Browsers without the extension, such as mobile, Safari and Firefox, can use the **web wallet** at `boing.express` through a popup. The SDK gives both the same EIP-1193-style `request()` interface:
@@ -142,7 +142,7 @@ Token, NFT and item balances are reads too. See [Tokens, NFTs & game items](/dev
 import { getBoingTokenBalance, fetchMultiTokenBalance } from '@boing-network/boing-sdk';
 
 const coins = await getBoingTokenBalance(client, TOKEN_ID, address);           // bigint
-const iron = await fetchMultiTokenBalance(client, ITEMS_ID, address, 1n);      // item id 1
+const iron = await fetchMultiTokenBalance(client, ITEMS_ID, address, 1n); // v1 items
 ```
 
 Without the SDK, a read is one HTTPS POST:
@@ -299,7 +299,7 @@ The `*WithSimulationRetry` helpers make one simulate call (heavy read) and one s
 
 ## Marketplace and inventory
 
-These helpers require a build from the [SDK source](https://github.com/Boing-Network/boing.network/tree/main/boing-sdk) containing the game changes. Check your installed exports. Older nodes and wallet builds can lack the new receipt fields and previews.
+These helpers ship in the [TypeScript SDK](/developers/sdk/). Older nodes and wallet builds can lack the new receipt fields and previews.
 
 For fixed-price native BOING sales use the exact reference V5 NFT runtime. Create one immutable listing per sale. Each step below builds a separate unsigned transaction. Sign and submit it with the correct account and wait for successful finalization before advancing.
 
