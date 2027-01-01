@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 - Added named client methods for all 82 node RPCs and payload factories for all 51 transaction variants.
 - Added hashed storage keys, new reference deployments, NFT calldata and multisig actions.
 - Changed new fungible v4 deployments to set the deployer as administrator in the deployment transaction. This changes the deploy bytes and transaction ID. Existing contracts retain their original state.
