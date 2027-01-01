@@ -11,7 +11,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const sdk = await import(pathToFileURL(join(here, '..', '..', 'boing-sdk', 'dist', 'index.js')).href);
 
 const entries = [
-  ['FungibleV4Deploy', 'DEFAULT_REFERENCE_FUNGIBLE_TEMPLATE_V4_BYTECODE_HEX', 'Reference fungible v4 (deploy payload; purpose token)'],
+  ['FungibleV4Deploy', sdk.boingTokenDeployBytecodeHex({ version: 4 }), 'Fungible v4 with deployer admin init'],
+  ['FungibleV5Deploy', sdk.boingTokenDeployBytecodeHex({ version: 5 }), 'Fungible v5 with deployer admin init'],
+  ['MultiTokenV2Deploy', 'REFERENCE_MULTI_TOKEN_V2_DEPLOY_BYTECODE_HEX', 'Multi-token v2'],
+  ['SoulboundItemsV2Deploy', 'REFERENCE_SOULBOUND_ITEMS_V2_DEPLOY_BYTECODE_HEX', 'Soulbound items v2'],
+  ['NftV5Deploy', 'DEFAULT_REFERENCE_NFT_V5_DEPLOY_BYTECODE_HEX', 'NFT v5'],
+  ['SecuredV3Deploy', 'DEFAULT_REFERENCE_FUNGIBLE_SECURED_V3_PINNED_DEPLOY_BYTECODE_HEX', 'Secured fungible v3 with pinned init'],
   ['MultiTokenDeploy', 'DEFAULT_REFERENCE_MULTI_TOKEN_DEPLOY_BYTECODE_HEX', 'Reference multi-token v1 (0xFD init: admin = deployer; purpose nft)'],
   ['MultiTokenRuntime', 'DEFAULT_REFERENCE_MULTI_TOKEN_RUNTIME_BYTECODE_HEX', 'Reference multi-token v1 installed runtime'],
   ['SoulboundItemsDeploy', 'DEFAULT_REFERENCE_SOULBOUND_ITEMS_DEPLOY_BYTECODE_HEX', 'Soulbound items v1 (0xFD init: admin = deployer; purpose nft)'],
@@ -28,7 +33,7 @@ let out =
   '    /// <summary>Pinned reference template bytecode (hex), identical to the TypeScript SDK and the boing CLI.</summary>\n' +
   '    public static partial class TemplateBytecode\n    {\n';
 for (const [name, exp, doc] of entries) {
-  const hex = sdk[exp];
+  const hex = exp.startsWith('0x') ? exp : sdk[exp];
   if (typeof hex !== 'string' || !hex.startsWith('0x')) throw new Error(`missing export ${exp}`);
   out += `        /// <summary>${doc}.</summary>\n        public const string ${name} = "${hex.toLowerCase()}";\n\n`;
 }

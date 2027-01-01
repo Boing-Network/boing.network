@@ -131,6 +131,42 @@ namespace Boing
             Words.ToU128(await rpc.GetContractStorageAsync(contractHex, SupplyKey(itemId), ct).ConfigureAwait(false));
     }
 
+    /// <summary>Reference NFT v4/v5 calldata. Each token ID and metadata hash is a 32-byte word.</summary>
+    public static class ReferenceNft
+    {
+        private static byte[] Call(byte selector, params byte[][] args)
+        {
+            var w = new BincodeWriter().Raw(Words.Selector(selector));
+            foreach (var arg in args) w.Fixed32(arg);
+            return w.ToArray();
+        }
+
+        public static byte[] OwnerOf(byte[] id) => Call(3, id, new byte[32]);
+        public static byte[] Transfer(byte[] to, byte[] id) => Call(4, to, id);
+        public static byte[] SetMetadataHash(byte[] id, byte[] hash) => Call(5, id, hash);
+
+        public static byte[] MintBatch(byte[] to, IReadOnlyList<(byte[] Id, byte[] Hash)> tokens)
+        {
+            if (tokens.Count < 1 || tokens.Count > 500) throw new ArgumentOutOfRangeException(nameof(tokens));
+            var w = new BincodeWriter().Raw(Call(6, to, Words.U64((ulong)tokens.Count)));
+            foreach (var token in tokens) w.Fixed32(token.Id);
+            foreach (var token in tokens) w.Fixed32(token.Hash);
+            return w.ToArray();
+        }
+
+        public static byte[] Approve(byte[] spender, byte[] id) => Call(7, spender, id);
+        public static byte[] SetApprovalForAll(byte[] operatorId, bool approved) => Call(8, operatorId, Words.U64(approved ? 1UL : 0UL));
+        public static byte[] GetApproved(byte[] id) => Call(9, id);
+        public static byte[] IsApprovedForAll(byte[] owner, byte[] operatorId) => Call(10, owner, operatorId);
+        public static byte[] Admin() => Call(11);
+        public static byte[] TransferAdmin(byte[] newAdmin) => Call(12, newAdmin);
+        public static byte[] FreezeMetadata(byte[] id) => Call(13, id);
+        public static byte[] FreezeAllMetadata() => Call(14);
+        public static byte[] MetadataHash(byte[] id) => Call(15, id);
+        public static byte[] TotalMinted() => Call(16);
+        public static byte[] IsMetadataFrozen(byte[] id) => Call(17, id);
+    }
+
     /// <summary>Reference <b>fungible</b> token (in-game currency, v2/v4 layout).</summary>
     public static class ReferenceToken
     {

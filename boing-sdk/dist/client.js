@@ -3,7 +3,12 @@
  */
 import { BoingRpcError, isRetriableBoingRpcError } from './errors.js';
 import { parseRetryAfterMs } from './retryAfter.js';
-import { ensureHex, validateHex32 } from './hex.js';
+import { bytesToHex, ensureHex, validateHex32 } from './hex.js';
+function proposalId(value) {
+    if (!Number.isSafeInteger(value) || value < 0)
+        throw new RangeError('Invalid proposal ID');
+    return value;
+}
 const DEFAULT_RPC_ID = 1;
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_RETRY_BASE_MS = 250;
@@ -455,6 +460,57 @@ export class BoingClient {
     /** Build identity string for this node (e.g. `boing-node/0.1.0`). Params: `[]`. */
     async clientVersion() {
         return this.request('boing_clientVersion', []);
+    }
+    async governanceListProposals() {
+        return this.request('boing_governanceListProposals');
+    }
+    async governanceGetProposal(id) {
+        return this.request('boing_governanceGetProposal', [proposalId(id)]);
+    }
+    /** Operator writes are sent once, even when read retries are enabled. */
+    async governancePropose(key, valueJson) {
+        return this.requestOnce('boing_governancePropose', [key, valueJson]);
+    }
+    async governanceVote(id, voter, approve, weight) {
+        const params = [proposalId(id), validateHex32(voter), approve];
+        if (weight !== undefined) {
+            if (weight < 0n || weight >= (1n << 128n))
+                throw new RangeError('weight must fit u128');
+            params.push(weight.toString());
+        }
+        return this.requestOnce('boing_governanceVote', params);
+    }
+    async governanceAdvanceCooling(id) {
+        return this.requestOnce('boing_governanceAdvanceCooling', [proposalId(id)]);
+    }
+    async governanceAdvanceExecution(id) {
+        return this.requestOnce('boing_governanceAdvanceExecution', [proposalId(id)]);
+    }
+    async governanceExecute(id) {
+        return this.requestOnce('boing_governanceExecute', [proposalId(id)]);
+    }
+    async getBlobAccess(blobId) {
+        const id = typeof blobId === 'string' ? blobId : validateHex32(bytesToHex(blobId));
+        return this.request('boing_getBlobAccess', [id]);
+    }
+    async listBlsDualKeys() {
+        return this.request('boing_listBlsDualKeys');
+    }
+    /** Operator only. The caller supplies an existing proof of possession. */
+    async registerBlsDualKey(accountId, publicKey, proof, chainId) {
+        const params = [validateHex32(accountId), publicKey, proof];
+        if (chainId !== undefined) {
+            if (chainId < 0n || chainId >= (1n << 64n))
+                throw new RangeError('chainId must fit u64');
+            params.push(chainId.toString());
+        }
+        return this.requestOnce('boing_registerBlsDualKey', params);
+    }
+    async verifyBlsAggregate(input) {
+        return this.request('boing_verifyBlsAggregate', [input]);
+    }
+    async verifyBlsAggregateResolve(input) {
+        return this.request('boing_verifyBlsAggregateResolve', [input]);
     }
     /**
      * Alphabetically sorted `boing_*` method names implemented by this binary (discovery). Params: `[]`.

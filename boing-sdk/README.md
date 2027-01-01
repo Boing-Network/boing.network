@@ -1,5 +1,25 @@
 # Boing SDK
 
+## Discover what a node supports
+
+```ts
+import { createClient } from '@boing-network/boing-sdk';
+
+const client = createClient({ baseUrl: 'https://testnet-rpc.boing.network/' });
+const methods = await client.rpcSupportedMethods();
+const network = await client.getNetworkInfo();
+if (methods.includes('boing_governanceListProposals')) {
+  console.log((await client.governanceListProposals()).proposals);
+}
+console.log(network.consensus.finality, network.bridge_activation_height);
+```
+
+The client covers all 82 RPC names in this node revision. The method catalog provides schemas for a subset.
+Check feature activation and permissions separately. Governance writes and dual-key registration require
+an authorized operator client. Keep operator headers on trusted servers. These writes bypass automatic retries.
+The 51 transaction encoders include consensus reports and bridge claims that require evidence already
+encoded with the corresponding Rust type. A successful encoding does not verify that evidence.
+
 > 🛠️ **Developers:** this is the TypeScript client for Boing JSON-RPC, QA errors, native DEX calldata, and wallet glue.  
 > 👋 **Everyday users:** you use this indirectly through [boing.express](https://boing.express), [boing.observer](https://boing.observer), and [boing.finance](https://boing.finance).  
 > 🛰️ **Operators:** after SDK **source** changes, run `npm run build` here and commit `dist/`. Tutorial `file:` consumers need a fresh `dist/`.

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added governance proposal reads and operator actions, blob access lists, dual-key registration and aggregate verification RPCs.
+- Added consensus V2 report encoding and exposed finality and activation heights in network info.
+- Checked all node RPC names and shared payload examples against C# and Rust.
+
+
 ## [0.8.0] - 2026-12-22
 
 ### Game integration

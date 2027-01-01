@@ -351,6 +351,14 @@ export type TransactionPayloadInput = {
     kind: 'reportEquivocation';
     /** Bincode bytes of `boing_primitives::EquivocationEvidence` (two `ConsensusVote`s). */
     evidence: Uint8Array;
+}
+/** Bincode of the corresponding Rust V2 evidence structure, without the payload tag. */
+ | {
+    kind: 'reportEquivocationV2';
+    evidence: Uint8Array;
+} | {
+    kind: 'reportLivenessV2';
+    evidence: Uint8Array;
 } | {
     kind: 'governancePropose';
     targetKey: string;

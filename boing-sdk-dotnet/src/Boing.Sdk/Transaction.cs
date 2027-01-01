@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Boing
 {
-    /// <summary>A transaction payload. Only the variants games usually need are modelled here.</summary>
+    /// <summary>A transaction payload. See NativePayloads for the full set of node variants.</summary>
     public abstract class Payload
     {
         internal abstract void Encode(BincodeWriter w);

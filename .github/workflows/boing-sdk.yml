@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "boing-sdk/**"
+      - "crates/boing-primitives/src/types.rs"
+      - "docs/fixtures/sdk-payloads.json"
+      - "boing-sdk-dotnet/src/Boing.Sdk/**"
+      - "boing-sdk-dotnet/scripts/embed-templates.mjs"
       - "examples/native-boing-tutorial/**"
       - ".github/workflows/boing-sdk.yml"
       - "scripts/public-rpc-edge.mjs"
@@ -20,6 +24,10 @@ on:
   pull_request:
     paths:
       - "boing-sdk/**"
+      - "crates/boing-primitives/src/types.rs"
+      - "docs/fixtures/sdk-payloads.json"
+      - "boing-sdk-dotnet/src/Boing.Sdk/**"
+      - "boing-sdk-dotnet/scripts/embed-templates.mjs"
       - "examples/native-boing-tutorial/**"
       - ".github/workflows/boing-sdk.yml"
       - "scripts/public-rpc-edge.mjs"
@@ -59,6 +67,11 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Verify C# templates match TypeScript
+        run: |
+          node ../boing-sdk-dotnet/scripts/embed-templates.mjs
+          git diff --exit-code -- ../boing-sdk-dotnet/src/Boing.Sdk/Templates.g.cs
 
       - name: Verify committed dist/ matches TypeScript output
         run: |

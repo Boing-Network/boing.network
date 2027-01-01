@@ -32,10 +32,13 @@ public class DeployTests
     [Fact]
     public void DeployTransactionsMatchTypeScript()
     {
-        // buildBoingTokenDeployTransaction({ nonce: 0, name: 'Gold', symbol: 'GLD' }) in @boing-network/boing-sdk
+        // buildBoingTokenDeployTransaction({ nonce: 0, version: 4, name: 'Gold', symbol: 'GLD' }) in @boing-network/boing-sdk
         var fungible = new Transaction(0, Key.Address, Deploy.Payload(Template.FungibleV4, "Gold", "GLD"));
-        Assert.Equal("0x97ec70aa57e8ca9c57884b3fa04932727a1d815c5f76ee0abd9a2bedca659d7c", Hex.Encode(fungible.Id()));
-        Assert.Equal(12122, TxSigning.SignHex(fungible, Key, 6913).Length);
+        Assert.Equal("0xb005ed4cdd7fb65f361bf651913866b5e15c2c70c07fac11e53e31280bb0285c", Hex.Encode(fungible.Id()));
+        Assert.Equal(26104, TxSigning.SignHex(fungible, Key, 6913).Length);
+        var v5 = new Transaction(0, Key.Address, Deploy.Payload(Template.FungibleV5, "Gold", "GLD"));
+        Assert.Equal("0x763e371a4d3b467411f2d8b571782fa94e96bc03fb301f05328b9d83a24ab9f3", Hex.Encode(v5.Id()));
+        Assert.Equal(29588, TxSigning.SignHex(v5, Key, 6913).Length);
         // Soulbound deploy with a name and no symbol.
         var sb = new Transaction(1, Key.Address, Deploy.Payload(Template.SoulboundItems, "Achievements"));
         Assert.Equal("0xe20fe20dceeb8c93c8d3b95149b50451b1239578d515c2dfa4cefd3328a619c6", Hex.Encode(sb.Id()));

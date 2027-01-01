@@ -48,7 +48,36 @@ import type {
   NetworkFeePolicyResult,
   JsonRpcBatchResponseItem,
 } from './types.js';
-import { ensureHex, validateHex32 } from './hex.js';
+import { bytesToHex, ensureHex, validateHex32 } from './hex.js';
+
+export interface GovernanceProposal {
+  id: number;
+  phase: 'proposal' | 'cooling' | 'execution';
+  target_key: string;
+  target_value_utf8: string;
+  proposed_at_unix: number;
+  cooling_ends_at_unix: number | null;
+  execution_ends_at_unix: number | null;
+  vote_count: number;
+  approve_weight: string;
+  reject_weight: string;
+  cast_weight: string;
+}
+
+export interface BlobAccess {
+  blobId: string;
+  publisher: string;
+  grantees: string[];
+  epoch: number;
+  aclActive: boolean;
+  aclActivationHeight: number | null;
+  note: unknown;
+}
+
+function proposalId(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Invalid proposal ID');
+  return value;
+}
 
 const DEFAULT_RPC_ID = 1;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -611,6 +640,70 @@ export class BoingClient {
   /** Build identity string for this node (e.g. `boing-node/0.1.0`). Params: `[]`. */
   async clientVersion(): Promise<string> {
     return this.request<string>('boing_clientVersion', []);
+  }
+
+  async governanceListProposals(): Promise<{ proposals: GovernanceProposal[] }> {
+    return this.request('boing_governanceListProposals');
+  }
+
+  async governanceGetProposal(id: number): Promise<GovernanceProposal | null> {
+    return this.request('boing_governanceGetProposal', [proposalId(id)]);
+  }
+
+  /** Operator writes are sent once, even when read retries are enabled. */
+  async governancePropose(key: 'qa_registry' | 'qa_pool_config' | 'network_fee_config', valueJson: string) {
+    return this.requestOnce<{ ok: boolean; id: number }>('boing_governancePropose', [key, valueJson]);
+  }
+
+  async governanceVote(id: number, voter: string, approve: boolean, weight?: bigint) {
+    const params: unknown[] = [proposalId(id), validateHex32(voter), approve];
+    if (weight !== undefined) {
+      if (weight < 0n || weight >= (1n << 128n)) throw new RangeError('weight must fit u128');
+      params.push(weight.toString());
+    }
+    return this.requestOnce<Record<string, unknown>>('boing_governanceVote', params);
+  }
+
+  async governanceAdvanceCooling(id: number) {
+    return this.requestOnce<Record<string, unknown>>('boing_governanceAdvanceCooling', [proposalId(id)]);
+  }
+
+  async governanceAdvanceExecution(id: number) {
+    return this.requestOnce<Record<string, unknown>>('boing_governanceAdvanceExecution', [proposalId(id)]);
+  }
+
+  async governanceExecute(id: number) {
+    return this.requestOnce<Record<string, unknown>>('boing_governanceExecute', [proposalId(id)]);
+  }
+
+  async getBlobAccess(blobId: string | Uint8Array): Promise<BlobAccess | null> {
+    const id = typeof blobId === 'string' ? blobId : validateHex32(bytesToHex(blobId));
+    return this.request('boing_getBlobAccess', [id]);
+  }
+
+  async listBlsDualKeys(): Promise<Record<string, unknown>> {
+    return this.request('boing_listBlsDualKeys');
+  }
+
+  /** Operator only. The caller supplies an existing proof of possession. */
+  async registerBlsDualKey(accountId: string, publicKey: string, proof: string, chainId?: bigint) {
+    const params = [validateHex32(accountId), publicKey, proof];
+    if (chainId !== undefined) {
+      if (chainId < 0n || chainId >= (1n << 64n)) throw new RangeError('chainId must fit u64');
+      params.push(chainId.toString());
+    }
+    return this.requestOnce<Record<string, unknown>>('boing_registerBlsDualKey', params);
+  }
+
+  async verifyBlsAggregate(input: { message: string; aggregate: string; accountIds: string[] }) {
+    return this.request<Record<string, unknown>>('boing_verifyBlsAggregate', [input]);
+  }
+
+  async verifyBlsAggregateResolve(input: {
+    appealId: number; approved: boolean; signerBitset: string; aggregate: string;
+    slashId?: number; signerPubkeys?: string[]; chainId?: number; pinned?: string[];
+  }) {
+    return this.request<Record<string, unknown>>('boing_verifyBlsAggregateResolve', [input]);
   }
 
   /**

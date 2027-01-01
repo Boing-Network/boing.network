@@ -432,6 +432,10 @@ export function encodeTransactionPayload(payload) {
             return concatBytes(writeU32Le(PayloadVariant.GrantBlobDownload), need32(payload.blobId, 'blobId'), need32(payload.grantee, 'grantee'));
         case 'revokeBlobDownload':
             return concatBytes(writeU32Le(PayloadVariant.RevokeBlobDownload), need32(payload.blobId, 'blobId'), need32(payload.grantee, 'grantee'));
+        case 'reportEquivocationV2':
+            return concatBytes(writeU32Le(PayloadVariant.ReportEquivocationV2), payload.evidence);
+        case 'reportLivenessV2':
+            return concatBytes(writeU32Le(PayloadVariant.ReportLivenessV2), payload.evidence);
         case 'reportEquivocation':
             // Nested `EquivocationEvidence` is already bincode; wrap as the variant payload body.
             return concatBytes(writeU32Le(PayloadVariant.ReportEquivocation), payload.evidence);

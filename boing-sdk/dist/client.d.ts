@@ -2,6 +2,28 @@
  * Boing JSON-RPC client — typed methods for all node RPCs.
  */
 import type { AccountBalance, AccountProof, AccountState, Block, ExecutionReceipt, GetLogsFilter, RpcLogEntry, FaucetResult, FaucetValidatorGrantResult, QaCheckResponse, QaPoolConfigResult, QaStatsResult, QaPoolListResult, QaPoolVoteResult, ListSlashRecordsParams, ListSlashRecordsResult, ReverifySlashAppealBallotsParams, ReverifySlashAppealBallotsResult, SubmitSlashAppealResult, ResolveSlashAppealResult, RegisterDappResult, SimulateResult, SubmitIntentResult, SubmitTransactionResult, SyncState, NetworkInfo, BoingHealth, RpcMethodCatalog, RpcOpenApiDocument, BoingRpcPreflightResult, ContractStorageWord, ContractCode, DexPoolListPage, DexTokenListPage, DexTokenListRow, TokenListPage, TokenMetadata, VerifyProofResult, OperatorApplyQaPolicyResult, QaRegistryResult, NetworkFeePolicyResult, JsonRpcBatchResponseItem } from './types.js';
+export interface GovernanceProposal {
+    id: number;
+    phase: 'proposal' | 'cooling' | 'execution';
+    target_key: string;
+    target_value_utf8: string;
+    proposed_at_unix: number;
+    cooling_ends_at_unix: number | null;
+    execution_ends_at_unix: number | null;
+    vote_count: number;
+    approve_weight: string;
+    reject_weight: string;
+    cast_weight: string;
+}
+export interface BlobAccess {
+    blobId: string;
+    publisher: string;
+    grantees: string[];
+    epoch: number;
+    aclActive: boolean;
+    aclActivationHeight: number | null;
+    note: unknown;
+}
 /**
  * Default UA for Node/CLI calls to public RPC (some CDN/WAF edges return HTTP 403 for empty/bot UA).
  * Overridable via {@link BoingClientConfig.extraHeaders}.
@@ -93,6 +115,38 @@ export declare class BoingClient {
     chainHeight(): Promise<number>;
     /** Build identity string for this node (e.g. `boing-node/0.1.0`). Params: `[]`. */
     clientVersion(): Promise<string>;
+    governanceListProposals(): Promise<{
+        proposals: GovernanceProposal[];
+    }>;
+    governanceGetProposal(id: number): Promise<GovernanceProposal | null>;
+    /** Operator writes are sent once, even when read retries are enabled. */
+    governancePropose(key: 'qa_registry' | 'qa_pool_config' | 'network_fee_config', valueJson: string): Promise<{
+        ok: boolean;
+        id: number;
+    }>;
+    governanceVote(id: number, voter: string, approve: boolean, weight?: bigint): Promise<Record<string, unknown>>;
+    governanceAdvanceCooling(id: number): Promise<Record<string, unknown>>;
+    governanceAdvanceExecution(id: number): Promise<Record<string, unknown>>;
+    governanceExecute(id: number): Promise<Record<string, unknown>>;
+    getBlobAccess(blobId: string | Uint8Array): Promise<BlobAccess | null>;
+    listBlsDualKeys(): Promise<Record<string, unknown>>;
+    /** Operator only. The caller supplies an existing proof of possession. */
+    registerBlsDualKey(accountId: string, publicKey: string, proof: string, chainId?: bigint): Promise<Record<string, unknown>>;
+    verifyBlsAggregate(input: {
+        message: string;
+        aggregate: string;
+        accountIds: string[];
+    }): Promise<Record<string, unknown>>;
+    verifyBlsAggregateResolve(input: {
+        appealId: number;
+        approved: boolean;
+        signerBitset: string;
+        aggregate: string;
+        slashId?: number;
+        signerPubkeys?: string[];
+        chainId?: number;
+        pinned?: string[];
+    }): Promise<Record<string, unknown>>;
     /**
      * Alphabetically sorted `boing_*` method names implemented by this binary (discovery). Params: `[]`.
      */
