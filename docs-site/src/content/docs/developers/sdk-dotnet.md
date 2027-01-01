@@ -3,21 +3,21 @@ title: C# SDK
 description: Use BoingNetwork.Sdk in Unity, Godot 4 and .NET to read inventory, verify wallet sign-in and grant game items on testnet.
 ---
 
-Use `BoingNetwork.Sdk` for Unity, Godot 4 with C# and .NET game servers. Browser games and Node.js servers can use the [TypeScript SDK](/developers/sdk/). Both examples read item 7 from the same kind of multi-token contract.
+Use [BoingNetwork.Sdk 0.2.0](https://www.nuget.org/packages/BoingNetwork.Sdk/0.2.0) for Unity, Godot 4 with C# and .NET game servers. Browser games and Node.js servers can use the [TypeScript SDK](/developers/sdk/). Both examples read item 7 from the same kind of multi-token contract.
 
 ## Install
 
 **Godot 4 with C# or .NET 6 and later** — Run this command in the folder containing your game's or server's `.csproj` file.
 
 ```bash
-dotnet add package BoingNetwork.Sdk
+dotnet add package BoingNetwork.Sdk --version 0.2.0
 ```
 
-**Unity 2021.2 and later** — Install [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity), then search for and install `BoingNetwork.Sdk`. The package targets .NET Standard 2.1 and uses the `Boing` namespace.
+**Unity 2021.2 and later** — Install [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity), then search for and install `BoingNetwork.Sdk` 0.2.0. The package targets .NET Standard 2.1 and uses the `Boing` namespace.
 
 ## Read a player's inventory
 
-Start on public testnet (chain ID 6913). Pass the address of your deployed reference multi-token contract and the player's wallet address as 32-byte hex strings. You can run this read in the game client without a key.
+Start on public testnet (chain ID 6913). Pass the address of your deployed **multi-token v2** contract and the player's wallet address as 32-byte hex strings. You can run this read in the game client without a key.
 
 ```csharp
 using Boing;
@@ -32,13 +32,34 @@ public class Inventory
     public Task<BigInteger> SwordCountAsync(
         string itemsContract, string playerAddress)
     {
-        return ReferenceItems.GetBalanceAsync(
+        return HashedStorage.GetItemBalanceAsync(
             rpc, itemsContract, playerAddress, itemId: 7);
     }
 }
 ```
 
-Display the returned count next to the sword. If the read fails, mark the last count as stale. A successful read of zero means the player owns no swords.
+For v1 items use `ReferenceItems.GetBalanceAsync`. A failed read means the balance is unknown.
+
+## Discover network features
+
+Version 0.2.0 covers 82 RPC methods and 51 native transaction variants. In an async method, check the target network before using your game’s contract addresses.
+
+```csharp
+var rpc = new BoingRpcClient(BoingRpcClient.TestnetUrl);
+if (await rpc.GetChainIdAsync() != 6913)
+    throw new System.Exception("Wrong network");
+var info = await rpc.GetNetworkInfoAsync();
+var methods = await rpc.RpcSupportedMethodsAsync();
+var pools = await rpc.ListDexPoolsAsync(new { limit = 10 });
+```
+
+New RPC methods return `JsonElement`. Use `NativePayloads` to construct staking, name, governance, bridge, vesting and multisig transactions. Consensus reports and bridge claims require encoded evidence from the caller. Check activation and permissions before submitting. Keep operator headers off player devices.
+
+## Choose a template
+
+For new deployments on networks with the BLAKE3 opcode, use `Template.MultiTokenV2`, `SoulboundItemsV2`, `FungibleV5`, `SecuredV3` or `NftV5`. Compare `blake3_opcode_activation_height` with `head_height` in network info. Use `ReferenceNft` to build v4 and v5 NFT calls.
+
+New fungible v4 deployments now set the deployer as administrator during deployment. Their transaction IDs change. Existing contracts keep their storage layout. Read v5 token balances with `HashedStorage.GetTokenBalanceAsync` and v2/v4 balances with `ReferenceToken.GetBalanceAsync`.
 
 ## Verify wallet sign-in on the server
 

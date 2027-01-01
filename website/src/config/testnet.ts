@@ -52,8 +52,8 @@ export const TESTNET_NODE_RELEASE = 'testnet-v0.1.40' as const;
 /** Recommended Boing Express (wallet) version; matches live `client_hints.recommended_wallet_version` (2026-12-27). */
 export const RECOMMENDED_WALLET_VERSION = '0.1.27' as const;
 
-/** Recommended `@boing-network/boing-sdk`; matches live `client_hints.recommended_sdk` (2026-12-27). */
-export const RECOMMENDED_SDK_VERSION = '0.8.0' as const;
+/** Recommended `@boing-network/boing-sdk` for new integrations. */
+export const RECOMMENDED_SDK_VERSION = '0.9.0' as const;
 
 /** Explorer / wallet / DEX product URLs for ecosystem cards. */
 export const ECOSYSTEM = {

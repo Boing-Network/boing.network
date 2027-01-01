@@ -28,8 +28,8 @@ Printable versions of the main Boing Network papers and specifications, hosted o
 
 | Online guide | Download |
 |-----|----------|
-| [TypeScript SDK for browsers and Node.js](/developers/sdk/) | [TYPESCRIPT-SDK.pdf](https://boing.network/pdfs/TYPESCRIPT-SDK.pdf) |
-| [C# SDK for Unity, Godot and .NET](/developers/sdk-dotnet/) | [CSHARP-SDK.pdf](https://boing.network/pdfs/CSHARP-SDK.pdf) |
+| [TypeScript SDK 0.9.0 for browsers and Node.js](/developers/sdk/) | [TYPESCRIPT-SDK.pdf](https://boing.network/pdfs/TYPESCRIPT-SDK.pdf) |
+| [C# SDK 0.2.0 for Unity, Godot and .NET](/developers/sdk-dotnet/) | [CSHARP-SDK.pdf](https://boing.network/pdfs/CSHARP-SDK.pdf) |
 
 ## Specifications and operations
 
