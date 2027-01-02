@@ -10,15 +10,15 @@
  *   - the archived tip hash equals the tip hash the public RPC reports (so the node we copied from
  *     is on the same chain users see).
  *
- * The state can be rebuilt by replaying these blocks, so together with the hot standby and Fly
+ * The state can be rebuilt by replaying these blocks, so together with the hot standby and
  * volume snapshots this is the third copy of the chain (docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §6).
  *
- * Reads from the standby's Fly origin (with the origin-gate header) so the dump does not spend the
+ * Reads from the standby's private origin (with the origin-gate header) so the dump does not spend the
  * Cloudflare Workers free-plan request budget; only the final tip check goes through the gateway.
  *
  * Env:
- *   ARCHIVE_RPC_URL           RPC to dump from, normally https://boing-mainnet-standby.fly.dev/ (required)
- *   ARCHIVE_ORIGIN_GATE_TOKEN value for X-Boing-Origin-Gate when dumping from a gated Fly origin
+ *   ARCHIVE_RPC_URL           standby RPC origin (required)
+ *   ARCHIVE_ORIGIN_GATE_TOKEN value for X-Boing-Origin-Gate when dumping from a gated private origin
  *   ARCHIVE_PUBLIC_RPC_URL    public RPC for the tip cross-check (optional; skipped when unset)
  *   ARCHIVE_OUT               output file (default mainnet-blocks.jsonl)
  *   ARCHIVE_BATCH             JSON-RPC batch size (default 25)

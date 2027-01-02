@@ -40,7 +40,7 @@ Native DEX pools are not created automatically. Operators deploy them with the s
 | Topic | Document |
 |-------|----------|
 | Operator hub | [TESTNET-RPC-INFRA.md](https://github.com/Boing-Network/boing.network/blob/main/docs/TESTNET-RPC-INFRA.md) |
-| Fly.io hosting (former setup, rollback reference) | [FLY-IO.md](https://github.com/Boing-Network/boing.network/blob/main/docs/FLY-IO.md) |
+| Public RPC upgrades | [Upgrade checklist](https://github.com/Boing-Network/boing.network/blob/main/docs/PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md) |
 | Runbook | [RUNBOOK.md](https://github.com/Boing-Network/boing.network/blob/main/docs/RUNBOOK.md) · [PDF](https://boing.network/pdfs/RUNBOOK.pdf) |
 | All environment variables | [ENVIRONMENT-VARIABLES.md](https://github.com/Boing-Network/boing.network/blob/main/docs/ENVIRONMENT-VARIABLES.md) |
 | Copy-paste commands | [NODE-OPERATOR-COMMANDS.md](https://github.com/Boing-Network/boing.network/blob/main/docs/NODE-OPERATOR-COMMANDS.md) |

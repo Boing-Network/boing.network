@@ -20,8 +20,8 @@ migrations_dir = "migrations"
 crons = []
 
 [vars]
-# Public RPC hostname (same as native-dex-indexer). The direct Fly origin now requires
-# X-Boing-Origin-Gate (2026-11-08), which this Worker does not hold, so fly.dev returns 401.
+# Public RPC hostname (same as native-dex-indexer). The direct origin now requires
+# X-Boing-Origin-Gate (2026-11-08), which this Worker does not hold, so the origin returns 401.
 BOING_RPC_URL = "https://testnet-rpc.boing.network"
 BOING_CHAIN_ID = "boing-testnet"
 # Blocks are fetched in JSON-RPC batches of 32 (one subrequest each), so 128 blocks = 4 fetches + ~3 tip/reorg

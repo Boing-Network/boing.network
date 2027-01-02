@@ -1,7 +1,7 @@
 # Boing Testnet — Infrastructure Setup Guide
 
 > **Role:** Home-lab / private-tunnel appendix of the operator hub ([TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md)).
-> **Public production RPC** has been served from our own server through a Cloudflare Tunnel since 2026-12-05 (formerly Cloudflare Worker → Fly, see [FLY-IO.md](FLY-IO.md)). The layout below is still the generic home-lab guide.
+> Public RPC runs on our own server behind a Cloudflare Tunnel.
 
 
 > 👋 **Everyday users:** this is a specialist document. Start at [README.md](README.md) for user / developer / operator paths.
@@ -11,7 +11,7 @@
 
 **Routing:** [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md) places this guide next to **public RPC** and **testnet** docs in one map.
 
-**Canonical public testnet** is Fly **`boing-testnet-1`** plus the Cloudflare RPC gateway Worker ([FLY-IO.md](FLY-IO.md)). Use this guide only when you want a **local / home-lab** two-machine layout (bootnodes + optional private Cloudflare Tunnel). **Do not** point `testnet-rpc.boing.network` at a laptop tunnel — that hostname is the Worker in `workers/public-rpc-gateway` → Fly only (`boing-testnet-2` retired 2026-10-24).
+The layout below is for private networks. Keep the public RPC hostname on the production tunnel.
 
 ---
 
@@ -65,7 +65,7 @@ Set via **GitHub → Settings → Secrets and variables → Actions → Variable
 
 | Machine | Role | Ports | Notes |
 |---------|------|-------|-------|
-| **Primary** | Bootnode 1 + Faucet + RPC | 4001 (P2P), 8545 (RPC) | Local/home-lab only; public RPC is the Fly + Worker edge in [FLY-IO.md](FLY-IO.md) |
+| **Primary** | Bootnode 1 + Faucet + RPC | 4001 (P2P), 8545 (RPC) | Private network only |
 | **Secondary** | Bootnode 2 | 4001 (P2P), 8546 (RPC) | Connects to Bootnode 1; provides redundancy |
 
 ### Public RPC: QA operator methods
@@ -157,14 +157,14 @@ curl -s -A boing-sdk/json-rpc -X POST https://testnet-rpc.boing.network/ \
 
 Explorers (e.g. **boing.observer/qa**) and tooling call these read-only methods on **the same public URL** (`https://testnet-rpc.boing.network/`). They are implemented in **current `boing-node`**. If the public URL returns **Method not found**, the hosted node (or your self-hosted origin) is an **older binary** — not a “wrong URL in the website” problem.
 
-**Canonical public hostname (since 2026-12-05):** `testnet-rpc.boing.network` is a **proxied CNAME** to the project's Cloudflare Tunnel. On our server, a local build of `workers/public-rpc-gateway` applies the allow-list and per-IP limits and proxies to the hosted validator. (Formerly the `boing-public-rpc-gateway` Worker → Fly `boing-testnet-1`, kept only for rollback.)
+**Canonical public hostname (since 2026-12-05):** `testnet-rpc.boing.network` is a **proxied CNAME** to the project's Cloudflare Tunnel. On our server, a local build of `workers/public-rpc-gateway` applies the allow-list and per-IP limits and proxies to the hosted validator.
 
 **Operator checklist (hosted public RPC):**
 
 1. Confirm DNS: `testnet-rpc` → the project's tunnel, proxied.
 2. Confirm the tunnel service, gateway and node are running on the server (the server's own README lists them).
 3. Confirm gateway: `GET https://testnet-rpc.boing.network/__gateway/health` → single backend, `live: true`.
-4. Upgrade the hosted node on the server when shipping RPC changes (the Fly steps in [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node) apply only to the rollback machine).
+4. Follow the [public RPC upgrade checklist](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md) when shipping RPC changes.
 5. Verify from any machine:
    ```bash
    node scripts/verify-public-testnet-rpc.mjs
@@ -257,7 +257,7 @@ Client → https://testnet-rpc.boing.network/
       → our server: public-rpc-gateway code → boing-node
 ```
 
-(Before 2026-12-05: Cloudflare Worker → `https://boing-testnet-1.fly.dev`.) DNS for `testnet-rpc` must be a **proxied CNAME to the project's tunnel**; don't point it at Pages or a different tunnel. Bot Fight Mode must stay **off** (or skipped) for that hostname. Details: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md), [FLY-IO.md](FLY-IO.md).
+DNS for `testnet-rpc` must be a **proxied CNAME to the project's tunnel**; don't point it at Pages or a different tunnel. Bot Fight Mode must stay **off** (or skipped) for that hostname. Details: [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md), [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md).
 
 ### Why you see HTTP 405
 

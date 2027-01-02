@@ -8,7 +8,7 @@ import worker, { hasJsonEnvelope, resetOversizeMemo } from "../src/index";
 
 type Env = Parameters<typeof worker.fetch>[1];
 
-const ORIGIN = "https://boing-testnet-1.fly.dev";
+const ORIGIN = "https://node.example.invalid";
 const env: Env = { RPC_BACKENDS: ORIGIN, EDGE_POLICY_MODE: "off" };
 const MIB = 1_048_576;
 

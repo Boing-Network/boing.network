@@ -130,7 +130,7 @@ Every `BOING_*` variable, its default and the default ports are listed in [ENVIR
 - Set **`BOING_OPERATOR_RPC_TOKEN`**. Without it, operator-only methods (`boing_operatorApplyFeePolicy`, `boing_operatorApplyQaPolicy`, `boing_submitSlashAppeal`, `boing_resolveSlashAppeal`, `boing_registerBlsDualKey`, `boing_putBlobSampleOffer`, and `boing_qaPoolVote` unless the QA pool has public membership) are rejected with `-32057` (fail-closed). Existing deployments that relied on the old open behavior must now set the token and send `X-Boing-Operator`.
 - Keep the rate profile at `mainnet` (default); never use `--dev-rate-limits` on public RPC.
 - Never pass `--faucet-enable` on mainnet; the faucet key is public. **Enforced:** when `BOING_CHAIN_ID=6914` (mainnet) the node exits at startup if `BOING_OPERATOR_RPC_TOKEN` is unset/blank, or if `--faucet-enable` is passed (also checked against the installed network history's chain id). Testnet (6913), devnets and unset chain ids do not refuse to start without the token and may enable the faucet, but operator-only methods are still rejected (fail-closed, `-32057`) until the token is set, so set it on any node where you need them.
-- Keep `BOING_VALIDATOR_KEY` in a secret store (an env file readable only by the node's user, or Fly secrets on Fly), not in config files or shell history.
+- Keep `BOING_VALIDATOR_KEY` in a secret store (an env file readable only by the node's user, or a managed secrets service), not in config files or shell history.
 - Public RPC: the node's HTTP rate limit is one global bucket, so per-IP limits, a method allow-list and origin lock-down belong at the edge. The rules are config-as-code in `ops/cloudflare/public-rpc/`: `node scripts/public-rpc-edge.mjs check` (drift check), `node scripts/public-rpc-edge.mjs apply` (dry run), `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... node scripts/public-rpc-edge.mjs apply --apply` (applies; `--remove --apply` rolls back). The zone rate-limit rules depend on the Cloudflare plan (`zone_rules.plan` in `policy.json`, default **free**: one rule, 100 requests / 10 s per IP on path `/`, block; or `--plan pro|business|enterprise`); per-method-class limits live in the gateway Worker. After upgrading the plan, change `zone_rules.plan` and re-run generate + apply. Numbers, rationale and rollout order: [PUBLIC-RPC-WAF-GUIDANCE.md](PUBLIC-RPC-WAF-GUIDANCE.md#2a-implemented-edge-policy-config-as-code).
 
 ### Storage-tree v2 activation (testnet only for now)
@@ -388,7 +388,7 @@ The **faucet** is an RPC method (`boing_faucetRequest`) on a node started with `
 
 ### 8.3 Public RPC edge (`testnet-rpc.boing.network`)
 
-**Canonical path (since 2026-12-05):** Cloudflare proxy → Cloudflare Tunnel → our own server, where Caddy hands requests to a local Node build of [`workers/public-rpc-gateway`](../workers/public-rpc-gateway/) (same method allow-list, 8 MiB body cap and per-IP limits, counters in memory) → the hosted node. There is no Workers daily request cap on this path. The former path (Worker → Fly `boing-testnet-1`) is kept only as a rollback: the Fly machine is stopped. `boing-testnet-2` was retired 2026-10-24. The node pauses for about a minute daily around 09:40 UTC for a backup.
+**Canonical path (since 2026-12-05):** Cloudflare proxy → Cloudflare Tunnel → our own server, where Caddy hands requests to a local Node build of [`workers/public-rpc-gateway`](../workers/public-rpc-gateway/) (same method allow-list, 8 MiB body cap and per-IP limits, counters in memory) → the hosted node. There is no Workers daily request cap on this path. The node pauses for about a minute daily around 09:40 UTC for a backup.
 
 > Server-side layout, restart and rebuild steps live in the server's own README, not in this public repo.
 
@@ -433,7 +433,7 @@ Optional **lab** tunnels (private hostname only): [INFRASTRUCTURE-SETUP.md](INFR
 
 ## 9. Operations watchlist
 
-Short, checkable lists. Longer activation design: [STORAGE-TREE-V2-ACTIVATION.md](STORAGE-TREE-V2-ACTIVATION.md), [ACCOUNT-TREE-V3-ACTIVATION.md](ACCOUNT-TREE-V3-ACTIVATION.md). Public edge: [PUBLIC-RPC-WAF-GUIDANCE.md](PUBLIC-RPC-WAF-GUIDANCE.md), [FLY-IO.md](FLY-IO.md).
+Short, checkable lists. Longer activation design: [STORAGE-TREE-V2-ACTIVATION.md](STORAGE-TREE-V2-ACTIVATION.md), [ACCOUNT-TREE-V3-ACTIVATION.md](ACCOUNT-TREE-V3-ACTIVATION.md). Public edge: [PUBLIC-RPC-WAF-GUIDANCE.md](PUBLIC-RPC-WAF-GUIDANCE.md), [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md).
 
 ### 9.1 Testnet height 1500 crossing (storage-tree v2 + account-tree v3 + VM hardening)
 

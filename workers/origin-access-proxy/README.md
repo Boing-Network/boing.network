@@ -1,10 +1,8 @@
 # boing-origin-access-proxy
 
-Reverse proxy for **`https://origin-testnet.boing.network/`** → **`https://boing-testnet-1.fly.dev`**.
+This optional operator proxy sits behind Cloudflare Access. Public testnet clients use `https://testnet-rpc.boing.network/` and do not need this proxy.
 
-Cloudflare Access (service token + operator email) sits on the custom hostname. This Worker exists so TLS terminates at Cloudflare without waiting on a Fly ACME cert for the custom name (orange-cloud CNAME to `*.workers.dev`).
-
-**Not on the public RPC hot path.** `boing-public-rpc-gateway` talks to Fly directly with `X-Boing-Origin-Gate` (single Worker hop). Use this Worker for Access/human break-glass only — routing every `testnet-rpc` request through the service binding double-counts Free-plan invocations.
+Set `UPSTREAM_ORIGIN` to the trusted private node origin before deployment. Keep `BOING_ORIGIN_GATE_TOKEN` in the Worker secret store. The proxy returns HTTP 503 when the origin is missing. Verify that Access protects the configured hostname before enabling the route.
 
 ## Deploy
 

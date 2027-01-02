@@ -18,7 +18,7 @@ export const TESTNET_RPC_URL =
  * Official testnet bootnode multiaddrs. Set PUBLIC_BOOTNODES (comma-separated)
  * at build time to override; otherwise this fallback is used.
  * Since 2026-12-06: a dedicated non-validator bootnode on its own cloud server (DNS name, so the IP can change).
- * The Fly `boing-testnet-1` address 169.155.48.188 is dead (see RETIRED_BOOTNODES).
+ * The former primary address 169.155.48.188 is dead (see RETIRED_BOOTNODES).
  * Keep in sync with DEFAULT_BOOTNODES in functions/api/networks.js and desktop-hub validatorGuide.ts.
  */
 export const BOOTNODES: string[] =
@@ -31,8 +31,8 @@ export const PEER_JOIN_PAUSED = BOOTNODES.length === 0;
 
 /** Bootnodes retired from service; shown so operators can remove them from old configs. */
 export const RETIRED_BOOTNODES = [
-  { addr: '/ip4/169.155.48.188/tcp/4001', note: 'Fly boing-testnet-1, stopped 2026-12-04' },
-  { addr: '/ip4/109.105.220.118/tcp/4001', note: 'Fly boing-testnet-2, retired 2026-10-24' },
+  { addr: '/ip4/169.155.48.188/tcp/4001', note: 'Former primary, stopped 2026-12-04' },
+  { addr: '/ip4/109.105.220.118/tcp/4001', note: 'Former secondary, retired 2026-10-24' },
 ] as const;
 
 /** Comma-joined bootnodes for `--bootnodes` copy-paste (a placeholder while peering is paused). */

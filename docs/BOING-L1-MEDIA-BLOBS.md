@@ -12,11 +12,11 @@ Content-addressed media on L1: sidecar bytes + consensus metadata via PutBlob / 
 |--|--|
 | Protocol floor (unset PHASE7) | **16 MiB** (`MAX_MEDIA_BLOB_BYTES`) |
 | PHASE7 gated raise | **256 MiB** when tip ≥ `BOING_MEDIA_BLOBS_PHASE7_CAP_ACTIVATION_HEIGHT` |
-| **Public testnet (Fly)** | **256 MiB consensus** active since height **1306** |
+| **Public testnet** | **256 MiB consensus** active since height **1306** |
 
-**Practical limits on Fly today:** consensus allows 256 MiB, but inline PutBlob through JSON-RPC hex is RAM-bound. Load-tested successful Puts reached ~**80 MiB** on an 8 GiB VM (the live VM is now 2 GiB, so expect a much lower ceiling); **≥128 MiB** risk OOM before inclusion. The public gateway Worker still caps request bodies at **8 MiB** — large Puts must hit Fly RPC directly (or use BlobAnnounce / segmented paths). Prefer Express PutBlob sessions for multi-file dApp uploads rather than one mega-Put.
+**Practical limits:** The 256 MiB consensus limit does not guarantee an inline JSON-RPC upload of that size. Hex encoding increases memory use, and the public gateway caps request bodies at **8 MiB**. Prefer BlobAnnounce, segmented uploads or Express PutBlob sessions. Test large inline uploads on isolated infrastructure before changing memory or body limits.
 
-New validators outside the coordinated Fly set should only set PHASE7 after agreeing on the same activation height.
+New validators outside the coordinated validator set should only set PHASE7 after agreeing on the same activation height.
 
 ## Payload indices (media-related)
 
@@ -78,7 +78,7 @@ New validators outside the coordinated Fly set should only set PHASE7 after agre
 | 32 Opt-in BLS multi-pin committee flip (32→33) | **Merged** (#99) |
 | 33 ReservedRealV1 IPA/KZG/SNARK scaffold (`NotWired`) | **Merged** (#98) — live on public testnet |
 | 34 Deployer-owned blob download ACL (Grant/Revoke) | **Shipped** — see [HANDOFF_BLOB_DOWNLOAD_ACL.md](./HANDOFF_BLOB_DOWNLOAD_ACL.md) |
-| PHASE7 256 MiB consensus cap | **Active** on Fly at height **1306** |
+| PHASE7 256 MiB consensus cap | **Active** on testnet at height **1306** |
 
 ### Remaining
 
@@ -93,11 +93,11 @@ New validators outside the coordinated Fly set should only set PHASE7 after agre
 
 | Item | Guidance |
 |------|----------|
-| Hosted validator | Fly **`boing-testnet-1` only** (`boing-testnet-2` retired 2026-10-24). |
+| Hosted validator | Our own server behind the local RPC gateway |
 | `BOING_MEDIA_BLOBS_ACTIVATION_HEIGHT` | **Leave at 1200**. Do not change. |
-| `BOING_MEDIA_BLOBS_PHASE7_CAP_ACTIVATION_HEIGHT` | **`1306`** on Fly (active). Do not partially unset after tip ≥ H. |
+| `BOING_MEDIA_BLOBS_PHASE7_CAP_ACTIVATION_HEIGHT` | **`1306`** on testnet (active). Do not partially unset after tip ≥ H. |
 | `BOING_MEDIA_BLOBS_BLS_COMMITTEE_FLIP_HEIGHT` | **Leave unset** (multi-pin default stays Ed25519 **32**). |
-| Fly RAM / body | Live VM is **shared-cpu-2x / 2 GiB** (2026-10-31); scale memory up (e.g. performance-2x / 8 GiB) before large inline Put tests; `BOING_RPC_MAX_BODY_MB=600` on the validator for large inline Puts. |
+| RAM and body limits | Monitor peak memory and `BOING_RPC_MAX_BODY_MB` independently of the public gateway limit. |
 | `slash_appeals_registry.bin` | **Do not clear.** Stay **V5**. |
 | `bls_dual_key_registry.bin` | Host-local BDKR v1; PoP still required on register. |
 | Clients | npm **`@boing-network/boing-sdk@^0.7.0`**; PutBlob **publish sessions** are Express-side. |
@@ -108,10 +108,10 @@ New validators outside the coordinated Fly set should only set PHASE7 after agre
 ## Env
 
 ```bash
-# Admission — coordinated on Fly at 1200; do not change unless operators re-agree:
+# Admission — coordinated on testnet at 1200; do not change unless operators re-agree:
 # BOING_MEDIA_BLOBS_ACTIVATION_HEIGHT=1200
 
-# Public testnet Fly: PHASE7 active at 1306 (256 MiB consensus).
+# Public testnet: PHASE7 active at 1306 (256 MiB consensus).
 # BOING_MEDIA_BLOBS_PHASE7_CAP_ACTIVATION_HEIGHT=1306
 # Unset on a fresh solo-dev node keeps the 16 MiB floor.
 
@@ -141,7 +141,7 @@ Large `PutBlob` bodies are stubbed in explorer block JSON (`include_code=false`)
 | `boing_getBlob` | `{ meta, dataHex }` — optional auth via `BOING_BLOB_GET_REQUIRE_AUTH` |
 | Tx **34** / **35** | `GrantBlobDownload` / `RevokeBlobDownload` (publisher-only) |
 
-See [HANDOFF_BLOB_DOWNLOAD_ACL.md](./HANDOFF_BLOB_DOWNLOAD_ACL.md). Explorer (boing.observer) supports wallet-signed download proofs plus the operator-token break-glass path, proxying over Fly-direct (not the public gateway).
+See [HANDOFF_BLOB_DOWNLOAD_ACL.md](./HANDOFF_BLOB_DOWNLOAD_ACL.md). Explorer (boing.observer) supports wallet-signed download proofs plus the operator-token break-glass path, proxying directly to the origin (not the public gateway).
 
 ## PutBlob publish sessions (Express)
 

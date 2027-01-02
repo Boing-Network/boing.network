@@ -6,7 +6,7 @@
 **Criteria:** Project store `docs/mainnet-launch-criteria.md` (six must-pass gates)  
 **Scorecard (detailed evidence):** Project store `docs/mainnet-readiness-scorecard.md` — keep in sync when this file changes.
 
-> **Hosting plan changed (2026-12-06):** mainnet will not run on Fly.io, and the public testnet has run on our own server behind Cloudflare Tunnel since 2026-12-05. Items below that cite Fly apps, `*.fly.dev` or the Cloudflare Worker gateway are historical evidence from the Fly era; the mainnet hosting item is reopened until a new plan is written.
+> **Hosting plan pending.** Testnet runs on our own server behind Cloudflare Tunnel. Revalidate historical results on the selected mainnet infrastructure before launch.
 
 This is the in-repo operator checklist. Scores below are **current** as of the date above against public testnet + shipped `main` code. **Do not invent tokenomics** — open economics stay on BN-155.
 
@@ -33,7 +33,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 
 - [x] Issue #61 Critical consensus/runtime blockers fixed or activation-gated on `main`
 - [x] High pass H1–H10 code/docs shipped; live tip has mainnet rate profile, blob get-auth, ACL height **1317**, QA v1–v7 blocklist
-- [x] Public origin gate live (`BOING_ORIGIN_GATE_TOKEN` / `X-Boing-Origin-Gate`) — naked `*.fly.dev` JSON-RPC **401** (H5 closed via companion gate + Access break-glass)
+- [x] Origin gate implemented. Recheck that unauthenticated JSON-RPC requests return HTTP 401 on each protected origin.
 - [x] Stake-mode **liveness evidence** tx (H2) shipped activation-gated ([LIVENESS-SLASH-ACTIVATION.md](LIVENESS-SLASH-ACTIVATION.md)) — Closed 2026-11-12
 - [x] Second validator / dual-proposer soak (H10) — not BFT HA (`n ≥ 4`); see [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) — Closed 2026-11-12
 - [x] M6 governance **deferred past genesis** (null height; owner Nico) ([BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md)) — Closed 2026-11-12. **Blake3 changed 2026-12-16 (Nico): on from mainnet genesis**, because the fixed token templates (fungible v5, secured v3) need it
@@ -45,7 +45,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 | ID | Residual | Disposition |
 |----|----------|-------------|
 | **H2** | Stake-mode liveness slash | **Closed** (2026-11-12) — `ReportLiveness` #40 activation-gated; [LIVENESS-SLASH-ACTIVATION.md](LIVENESS-SLASH-ACTIVATION.md) |
-| **H5** | Fly origin bypass | **Closed** (2026-11-08) — origin gate + Access break-glass |
+| **H5** | Node origin bypass | **Closed** (2026-11-08) — origin gate + Access break-glass |
 | **H6** | Permissionless `register_pair` | Uniqueness on-chain; no owner/bond — product may accept for launch |
 | **H10** | Single hosted validator residual | **Closed** (2026-11-12) as second validator live / dual-proposer soak — **not** BFT HA until `n ≥ 4`; [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) |
 | **M6** | Governance / Blake3 activation heights | Governance: **Closed** (2026-11-12) deferred past genesis / null until Nico height. Blake3: **on from mainnet genesis** (2026-12-16, Nico) for the fixed token templates; [BLAKE3-AND-GOVERNANCE-ACTIVATION.md](BLAKE3-AND-GOVERNANCE-ACTIVATION.md) |
@@ -89,7 +89,7 @@ This is the in-repo operator checklist. Scores below are **current** as of the d
 - [x] Public RPC: `https://testnet-rpc.boing.network/` (public-rpc-gateway as a local Node service on our own server, behind Cloudflare Tunnel, since 2026-12-05; Worker → Fly + origin gate before that)
 - [x] `BOING_RATE_PROFILE=mainnet` on hosted validator
 - [x] RUNBOOK monitoring + incident sections
-- [x] Hybrid heavy-ops + Fly origin lockdown runbooks (Project store + `docs/FLY-IO.md`)
+- [x] Hybrid heavy-ops + Node origin lockdown runbooks (Project store + `docs/PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md`)
 - [x] Faucet refused on chain id **6914** without operator token / faucet flag
 
 ### Ops pack (Project store — BN-221)
@@ -108,7 +108,7 @@ Checklists only; **not executed**. Do **not** rotate live testnet secrets or ena
 - [ ] Mainnet validator / treasury / operator **keys** generated, backed up offline, never in git (ceremony checklist ready; date / custodians = **Nico**)
 - [ ] Named **on-call** + week-1 incident channel (template ready; create Discord/Slack + name roster = **Nico**)
 - [x] External monitoring/alerts: `.github/workflows/mainnet-beta-probe.yml` (gateway health / 1027 cliff, `boing_health`, rail drift, height regression). Quiet-chain stalls are caught by the 6-hourly canary transaction (`mainnet-beta-canary.yml`); nightly verified block archive (`mainnet-block-archive.yml`); incidents post to boing.network/status and a site banner (runbook §5–6)
-- [ ] Mainnet hosting plan: **reopened 2026-12-06**. Mainnet will not run on Fly.io, so the validator + hot standby Fly configs (`fly.mainnet-1.toml`, `fly.mainnet-standby.toml`) and the Worker gateway plan are superseded. The RPC hostname `https://rpc.boing.network/` and the gateway's `--env mainnet` settings still apply; where the validator, standby and gateway run is not decided yet.
+- [ ] Agree on the mainnet validator, standby and gateway placement. Document private RPC origins, restore tests and signer fencing before publishing `https://rpc.boing.network/`.
 - [x] Second testnet validator path executed (H10 closed 2026-11-12; still not BFT HA) ([SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md))
 - [ ] Freeze window **scheduled and executed** (procedure below + store freeze doc; calendar = **Nico**)
 
@@ -163,8 +163,8 @@ curl -fsS https://testnet-rpc.boing.network/__gateway/health
 curl -fsS -A boing-sdk/json-rpc -X POST https://testnet-rpc.boing.network/ \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_chainHeight","params":[]}'
-# Naked Fly JSON-RPC should 401 without X-Boing-Origin-Gate:
-curl -sS -o /dev/null -w '%{http_code}\n' -A boing-sdk/json-rpc -X POST https://boing-testnet-1.fly.dev/ \
+# Set NODE_ORIGIN to the private gated RPC URL. Expect HTTP 401 without the gate header.
+curl -sS -o /dev/null -w '%{http_code}\n' -A boing-sdk/json-rpc -X POST "${NODE_ORIGIN:?Set the private gated RPC URL}" \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"boing_chainHeight","params":[]}'
 ```
@@ -176,7 +176,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -A boing-sdk/json-rpc -X POST https://
 - [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) — rails, key ceremony, infra, halt/cutover, launch-day sequence, bounty
 
 - [RUNBOOK.md](RUNBOOK.md) — node ops, monitoring, incidents  
-- [FLY-IO.md](FLY-IO.md) — hosted testnet + origin gate  
+- [Public RPC upgrades](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md)
 - [TESTNET.md](TESTNET.md) — public testnet honesty bounds  
 - [NEXT-STEPS-FUTURE-WORK.md](NEXT-STEPS-FUTURE-WORK.md) — H2 liveness slash and roadmap  
 - [LIVENESS-SLASH-ACTIVATION.md](LIVENESS-SLASH-ACTIVATION.md) — H2 blocker + patch path  

@@ -1,6 +1,6 @@
 interface Env {
   UPSTREAM_ORIGIN: string;
-  /** Optional; forwarded as X-Boing-Origin-Gate to the Fly node companion gate. */
+  /** Optional; forwarded as X-Boing-Origin-Gate to the node companion gate. */
   BOING_ORIGIN_GATE_TOKEN?: string;
 }
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fly / container entrypoint for boing-node.
+# Container entrypoint for boing-node.
 # Flags come from env so the same image can run validator+faucet or a peering full node.
 set -eu
 
@@ -42,7 +42,7 @@ run_node() {
   exec "$@"
 }
 
-# When started as root (Fly volume mounts), fix /data ownership then drop privileges.
+# When started as root (mounted volumes), fix /data ownership then drop privileges.
 if [ "$(id -u)" = "0" ]; then
   chown -R "${BOING_USER}:${BOING_USER}" "$DATA_DIR" || true
   exec gosu "$BOING_USER" /usr/local/bin/entrypoint.sh

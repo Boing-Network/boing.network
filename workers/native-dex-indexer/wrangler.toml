@@ -46,7 +46,7 @@ NATIVE_DEX_INDEXER_RECEIPT_ARCHIVE_BLOCKS = "500"
 # Optional static USD map / extra token rows for the indexer JSON (escape quotes for TOML).
 # NATIVE_DEX_INDEXER_TOKEN_USD_JSON = "{\"0x…\":\"1\"}"
 # NATIVE_DEX_INDEXER_TOKEN_DIRECTORY_JSON = "[{\"id\":\"0x…\",\"symbol\":\"FOO\"}]"
-# Hosted Fly testnet (2026-08-24) has not published canonical native DEX contracts yet
+# Hosted testnet (2026-08-24) has not published canonical native DEX contracts yet
 # (`boing_getNetworkInfo.end_user.canonical_native_*` is null). Re-enable after bootstrap.
 # NATIVE_DEX_INDEXER_LP_VAULT_HEXES = "0x…"
 # REACT_APP_BOING_NATIVE_AMM_POOL = "0x…"

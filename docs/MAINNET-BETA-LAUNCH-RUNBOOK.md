@@ -4,7 +4,7 @@
 **Status:** Prepared 2026-11-30. No launch date is set here. Gates and evidence: [MAINNET-READINESS.md](MAINNET-READINESS.md).
 **Why a beta:** there is no external audit. The internal review (Nov 2026) found consensus issues that are only safe with one validator, so the network launches behind the rails below and each rail is lifted only when its fix ships.
 
-> **Hosting plan changed (2026-12-06): mainnet will not run on Fly.io.** The Fly-specific parts of this runbook (`fly.mainnet-*.toml`, `fly` commands, `*.fly.dev` URLs, Fly volume snapshots, the restore drill against `boing-testnet-1`) and the Cloudflare Worker gateway's daily-budget notes are superseded. They stay below only as a record until the new mainnet hosting plan is written. The public testnet has run on our own server behind Cloudflare Tunnel since 2026-12-05 ([INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md)). The rails, keys, monitoring and halt policy are unaffected.
+> **Hosting decision pending.** The original deployment plan was withdrawn on 2026-12-06. Complete and rehearse the replacement plan before launch. The testnet topology is documented in [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md).
 
 ---
 
@@ -35,7 +35,7 @@ Follow the Project store checklist `docs/mainnet-key-ceremony-checklist.md` (off
 
 | Genesis label | Amount (BOING) | Custody |
 |---------------|---------------:|---------|
-| `validator` | 0 (earns block emission; excluded from the reward pool) | Fly secret on `boing-mainnet-1` + offline backup |
+| `validator` | 0 (earns block emission; excluded from the reward pool) | Validator secret store + offline backup |
 | `staking_reserve` | 500,000,000 | No key: `PROTOCOL:staking_reward_pool`, the keyless reward pool paid monthly by uptime ([BOING-STAKING-REWARD-POOL.md](BOING-STAKING-REWARD-POOL.md)) |
 | `treasury` | 190,000,000 | Offline, two custodians (pays audits, bounty top-ups and anything the operations account cannot cover) |
 | `operations` | 10,000,000 (1%, carved from the treasury) | Nico; spendable from launch for operating costs (hosting and other infra, domains, services). Every spend is listed in `docs/OPERATIONS-SPEND.md` |
@@ -73,7 +73,7 @@ Once a schedule exists nobody can cancel or speed it up, so check the first-unlo
 3. It writes one secret file per label to `secrets/` (mode 600), a filled `genesis.mainnet-6914.json` (public keys only), and `PUBLIC-KEYS.txt`. Both custodians read the public keys aloud against the printed sheet and sign it.
 4. Back up each secret twice: an encrypted USB (e.g. `age` with a passphrase each custodian knows half of, or VeraCrypt) and paper in a sealed envelope. Store the two copies in different places. The team tranche keys go to their owners only.
 5. Copy only `genesis.mainnet-6914.json` and `PUBLIC-KEYS.txt` off the machine, then wipe the live USB.
-6. The validator secret goes into Fly as `BOING_VALIDATOR_KEY` on launch day, typed from the backup, never pasted into chat or git.
+6. Store the validator secret in the approved secret store as `BOING_VALIDATOR_KEY` on launch day, typed from the backup, never pasted into chat or git.
 
 Then:
 
@@ -88,20 +88,19 @@ Seven days before genesis, freeze economics, consensus parameters, the genesis f
 
 ## 4. Infrastructure
 
-> **Superseded (2026-12-06):** this table and the deploy order describe the former Fly.io plan. Mainnet will not run on Fly; the replacement hosting plan is not written yet.
+The following requirements apply once the hosting plan is approved. Record the exact hosts, commands, access controls and recovery evidence before launch.
 
 | Piece | Config | Notes |
 |-------|--------|-------|
-| Validator | `fly.mainnet-1.toml` (`boing-mainnet-1`) | Secrets: `BOING_VALIDATOR_KEY`, `BOING_OPERATOR_RPC_TOKEN`, `BOING_ORIGIN_GATE_TOKEN`, `BOING_SYNC_TRUSTED_PEERS` (standby peer id) |
-| Hot standby | `fly.mainnet-standby.toml` (`boing-mainnet-standby`) | `BOING_VALIDATOR=0`, no validator key. `BOING_SYNC_TRUSTED_PEERS` = validator peer id |
-| Public RPC | `workers/public-rpc-gateway` `--env mainnet` → `https://rpc.boing.network/` | Same origin-gate secret as the Fly apps. Lock `*.fly.dev` with the origin gate as on testnet ([FLY-IO.md](FLY-IO.md)) |
+| Validator | One active signer | Protect `BOING_VALIDATOR_KEY`, `BOING_OPERATOR_RPC_TOKEN` and `BOING_ORIGIN_GATE_TOKEN`. Set `BOING_SYNC_TRUSTED_PEERS` to the standby peer ID. |
+| Hot standby | Independent storage | `BOING_VALIDATOR=0`, no validator key. Trust the validator peer ID for sync. |
+| Public RPC | `https://rpc.boing.network/` | Configure private `RPC_BACKENDS` and restrict origin access to the gateway. |
 | Probe | `.github/workflows/mainnet-beta-probe.yml` | Set repo variables `MAINNET_RPC_URL`, `MAINNET_PROBE_MIN_PEERS=1`, then `MAINNET_PROBE_MIN_HEIGHT` after launch |
 | Canary | `.github/workflows/mainnet-beta-canary.yml` | Repo secret `MAINNET_CANARY_SECRET_HEX` (a dedicated, lightly funded key; §5) |
-| Block archive | `.github/workflows/mainnet-block-archive.yml` | Repo variable `MAINNET_ARCHIVE_RPC_URL` = the standby's `https://boing-mainnet-standby.fly.dev/`, secret `MAINNET_ORIGIN_GATE_TOKEN` (§6) |
+| Block archive | `.github/workflows/mainnet-block-archive.yml` | Set `MAINNET_ARCHIVE_RPC_URL` to the standby RPC and `MAINNET_ORIGIN_GATE_TOKEN` to the matching secret. |
 
-Order: create both Fly apps and volumes → set secrets → deploy the standby first so its peer id is known → put it in the validator's `BOING_SYNC_TRUSTED_PEERS` → deploy the validator → put the validator's peer id in the standby's list and restart it → deploy the gateway → add the DNS record → set `NEXT_PUBLIC_MAINNET_RPC` (Observer), the Express mainnet RPC and `/api/networks` only after the first block.
+Provision independent storage and peer identities. Verify reciprocal trusted peers, then test the standby, validator and gateway. Publish the endpoint in Observer, Express and `/api/networks` only after the first block.
 
-The Worker shares the Free plan's daily request budget with testnet. If the probe starts failing with a non-JSON response, it is the 1027 cliff. Moving to Workers Paid is Nico's call.
 
 ## 5. Monitoring and on-call
 
@@ -112,35 +111,35 @@ The Worker shares the Free plan's daily request budget with testnet. If the prob
 
 ## 6. Halt, resume, upgrade, standby cutover
 
-**Who can halt:** Nico, and Nico's partner as backup halt owner. Either can halt alone; no second approval. Both need Fly deploy access to `boing-mainnet-1` and `boing-mainnet-standby`, and Cloudflare access to the gateway.
+**Who can halt:** Nico, and Nico's partner as backup halt owner. Either can halt alone; no second approval. Both need deployment access to the validator and standby, and Cloudflare access to the gateway.
 
-**Halt** (there is no in-protocol pause): `fly machine list -a boing-mainnet-1`, then `fly machine stop <id> -a boing-mainnet-1`. Blocks stop and state freezes. Post in the incident channel and on the site: add an entry to `website/src/data/status-incidents.json` (instructions in the file) and push to main. While it is open, a banner shows on every page and the incident leads [boing.network/status](https://boing.network/status). Say what is affected, that funds are not moved, and the next update time. Add an update to the entry each time you post one, and set it to `resolved` with the all-clear.
+**Halt** (there is no in-protocol pause): stop the active signer and disable automatic restart. Blocks stop and state freezes. Post in the incident channel and on the site: add an entry to `website/src/data/status-incidents.json` (instructions in the file) and push to main. While it is open, a banner shows on every page and the incident leads [boing.network/status](https://boing.network/status). Say what is affected, that funds are not moved, and the next update time. Add an update to the entry each time you post one, and set it to `resolved` with the all-clear.
 
-**Resume:** `fly machine start <id> -a boing-mainnet-1`, confirm with `boing_health` that the height continues from where it stopped, post the all-clear (and mark the status entry `resolved`).
+**Resume:** start only the designated signer, confirm with `boing_health` that the height continues from where it stopped, post the all-clear (and mark the status entry `resolved`).
 
 **Upgrade:** new binary, new behaviour behind an activation height above the tip (the existing pattern). Pin the minimum Express, SDK and Observer versions before the height. Under the beta rails, consensus-gate env overrides are refused, so a gate change is always a release.
 
 **Cutover to the standby** (validator host lost):
 
-1. Make sure `boing-mainnet-1` is stopped and cannot restart (`fly machine stop <id>`, and `fly secrets unset BOING_VALIDATOR_KEY -a boing-mainnet-1` if the host is reachable). Two nodes with the validator key is equivocation.
+1. Stop the original signer and prevent automatic restart. Do not promote a standby unless the original signer is verifiably fenced.
 2. Check the standby's height equals the last height the validator produced.
-3. On the standby: `fly secrets set BOING_VALIDATOR_KEY=… -a boing-mainnet-standby`, set `BOING_VALIDATOR=1`, redeploy.
+3. Only after fencing, provision `BOING_VALIDATOR_KEY` through the approved secret store on the standby, set `BOING_VALIDATOR=1` and restart it.
 4. Point the gateway's `RPC_BACKENDS` at the standby first. Build a new standby before doing anything else.
 
 **Backups (three copies of the chain):**
 
 1. **The hot standby** holds a full, live copy and is the first thing to fail over to (above).
-2. **Fly volume snapshots.** Fly takes a daily snapshot of each volume and keeps it for 5 days by default. Check they exist with `fly volumes list -a boing-mainnet-standby`, then `fly volumes snapshots list <volume id>`. Snapshot storage counts toward Fly's usage, so check the first invoice and keep the default retention unless it is free. Take an extra one by hand before any upgrade: `fly volumes snapshots create <volume id>`.
+2. **Volume snapshots.** Define a schedule and retention period, monitor successful snapshots, and verify restoration before launch.
 3. **Nightly block archive.** `.github/workflows/mainnet-block-archive.yml` dumps every block from the standby's origin (so it does not spend the Workers request budget), checks that the heights have no gaps, that every parent hash links up and that the tip matches the public RPC, and keeps the gzipped JSON Lines file as a 30-day workflow artifact. Download the newest one from the workflow's run page. The state can be rebuilt by replaying these blocks. When the file gets big (hundreds of MB), move the copy to Cloudflare R2's free 10 GB instead.
 
 Never restore the validator's `/data/bft_*` or vote files onto a different machine while the old one can still run: two nodes signing with the validator key is equivocation (same rule as the cutover).
 
 **Restore drill (do once before launch, on testnet, then once a quarter):**
 
-1. Pick the newest snapshot of the testnet node's volume: `fly volumes snapshots list <volume id> -a boing-testnet-1`.
-2. Create a new volume from it in a scratch app: `fly volumes create restore_drill --snapshot-id <snapshot id> -a <scratch app> -r iad`.
+1. Select a recent testnet storage snapshot.
+2. Restore it to an isolated scratch volume without access to any signing key.
 3. Start a non-validator node on that volume (`BOING_VALIDATOR=0`, the standby config pointed at testnet) and check that `boing_health` reports the snapshot's height, then that it syncs to the live tip.
-4. Run the block archive against the testnet origin (`ARCHIVE_RPC_URL=https://boing-testnet-1.fly.dev/ ARCHIVE_ORIGIN_GATE_TOKEN=… node scripts/mainnet-block-archive/archive.mjs`), and check the archive replays: `BOING_REPLAY_FULL_CHAIN=mainnet-blocks.jsonl cargo test -p boing-node --test testnet_replay replay_full_live_chain_to_the_tip`.
+4. Run the block archive against the testnet origin with `ARCHIVE_RPC_URL` and `ARCHIVE_ORIGIN_GATE_TOKEN` configured (`node scripts/mainnet-block-archive/archive.mjs`), and check the archive replays: `BOING_REPLAY_FULL_CHAIN=mainnet-blocks.jsonl cargo test -p boing-node --test testnet_replay replay_full_live_chain_to_the_tip`.
 5. Destroy the scratch app and volume, and note the date and how long each step took in the incident channel.
 
 ## 7. Launch day sequence

@@ -110,7 +110,7 @@ pub struct RpcState {
     pub rpc_metrics: Arc<RpcHttpMetrics>,
     /// Phase 34.1 partial: single-use download-proof nonce cache (process-local).
     pub blob_download_nonce_cache: Arc<crate::blob_download_nonce_cache::BlobDownloadNonceCache>,
-    /// When set (`BOING_ORIGIN_GATE_TOKEN`), all HTTP except Fly health `GET|HEAD /live`
+    /// When set (`BOING_ORIGIN_GATE_TOKEN`), all HTTP except node health `GET|HEAD /live`
     /// requires matching `X-Boing-Origin-Gate` (companion to Cloudflare Access on the custom hostname).
     pub origin_gate_token: Option<Arc<str>>,
 }
@@ -508,7 +508,7 @@ fn operator_token_matches(expected: Option<&str>, headers: &HeaderMap) -> bool {
         .is_some_and(|v| secret_eq(v, expected))
 }
 
-/// Optional companion gate for naked `*.fly.dev` HTTP (pairs with Cloudflare Access on a custom hostname).
+/// Optional companion gate for direct origin HTTP (pairs with Cloudflare Access on a custom hostname).
 /// Read once at router build; unset = gate off (default).
 fn parse_origin_gate_token_env() -> Option<Arc<str>> {
     std::env::var("BOING_ORIGIN_GATE_TOKEN")
@@ -519,7 +519,7 @@ fn parse_origin_gate_token_env() -> Option<Arc<str>> {
 }
 
 fn origin_gate_path_exempt(method: &Method, path: &str) -> bool {
-    // Fly `http_service.checks` probe GET /live without operator headers; keep them working when the
+    // Load balancers probe GET /live without operator headers; keep them working when the
     // gate is on. JSON-RPC and other surfaces still require `X-Boing-Origin-Gate`.
     matches!(*method, Method::GET | Method::HEAD) && (path == "/live" || path == "/live.json")
 }
@@ -7043,7 +7043,7 @@ pub fn rpc_router(
     let origin_gate_token = parse_origin_gate_token_env();
     if origin_gate_token.is_some() {
         tracing::info!(
-            "BOING_ORIGIN_GATE_TOKEN is set: HTTP requires X-Boing-Origin-Gate (GET|HEAD /live exempt for Fly health checks)"
+            "BOING_ORIGIN_GATE_TOKEN is set: HTTP requires X-Boing-Origin-Gate (GET|HEAD /live exempt for node health checks)"
         );
     }
 

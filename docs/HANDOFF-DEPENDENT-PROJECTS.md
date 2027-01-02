@@ -76,7 +76,7 @@ Dependent apps should **pin or track** published **`@boing-network/boing-sdk`** 
 | **P1** | **Routing** | **`nativeDexRouting`** for quotes; multihop / pool encoders in **`boing-sdk`**. |
 | **P1** | **D1 directory pagination** | Optional **`REACT_APP_BOING_NATIVE_DEX_DIRECTORY_BASE_URL`** + **`fetchNativeDexDirectoryPoolsPage`**; merge indexer stats by **`poolHex`**. Verify: **`npm run verify-native-dex-directory-worker`**. |
 | **P2** | **Wallet** | **`providerSupportsBoingNativeRpc`**; steer to Boing Express when false. |
-| **P2** | **Native NFT batch mint** | Template **v2** + **`encodeReferenceMintBatchCalldata`**; Create NFT deploy still uses pinned hex. Large batches need Fly nodes on **3M** call gas ([BOING-REFERENCE-NFT.md](BOING-REFERENCE-NFT.md)). |
+| **P2** | **Native NFT batch mint** | Template **v2** + **`encodeReferenceMintBatchCalldata`**; Create NFT deploy still uses pinned hex. Large batches need hosted nodes on **3M** call gas ([BOING-REFERENCE-NFT.md](BOING-REFERENCE-NFT.md)). |
 | **Protocol** | **Unsigned simulate, LP positions, history** | [PROTOCOL_NATIVE_DEX_RPC_AND_INDEXING_ROADMAP.md](PROTOCOL_NATIVE_DEX_RPC_AND_INDEXING_ROADMAP.md). |
 
 ### Directory API (boing.finance engineers)

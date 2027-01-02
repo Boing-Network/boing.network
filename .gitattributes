@@ -7,7 +7,7 @@
 desktop-hub/src-tauri/** text eol=lf
 # Icons are binary — the rule above must not apply to them (PNG signature includes 0x0D 0x0A; text eol=lf corrupts it).
 desktop-hub/src-tauri/icons/** binary
-# Shell scripts run inside Linux images (Fly entrypoint): CRLF breaks the shebang
+# Shell scripts run inside Linux images (node entrypoint): CRLF breaks the shebang
 *.sh text eol=lf
 # boing-sdk build output: tsc always emits LF; keep the working copy LF so a local rebuild on Windows is not a spurious diff
 boing-sdk/dist/** text eol=lf

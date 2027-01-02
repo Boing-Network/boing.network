@@ -1,6 +1,6 @@
 # Public RPC: WAF and rate-limit guidance
 
-For operators who expose a `boing-node` JSON-RPC port to the internet (for example `https://testnet-rpc.boing.network/`, served by the Cloudflare Worker in [`workers/public-rpc-gateway`](../workers/public-rpc-gateway/README.md) in front of the Fly validator). It says what the node already enforces, what it deliberately does **not** enforce, and what to configure at the edge. Nothing here changes node behaviour.
+For operators who expose a `boing-node` JSON-RPC port to the internet (for example `https://testnet-rpc.boing.network/`, served by the Cloudflare Worker in [`workers/public-rpc-gateway`](../workers/public-rpc-gateway/README.md) in front of the hosted validator). It says what the node already enforces, what it deliberately does **not** enforce, and what to configure at the edge. Nothing here changes node behaviour.
 
 ## 1. What the node enforces
 
@@ -30,7 +30,7 @@ Adjust numbers to the traffic you actually see (`boing_health` and your edge ana
 6. **Method allow-list for public hostnames.** Public RPC only needs the read methods plus `boing_submitTransaction`, and `boing_simulate*`. Block `boing_operator*`, `boing_submitSlashAppeal`, `boing_resolveSlashAppeal`, `boing_registerBlsDualKey` and `boing_putBlobSampleOffer` at the edge; operators use the origin. This is defence in depth: those methods are already gated by `X-Boing-Operator`. `boing_qaPoolVote` is **not** blocked on the testnet profile because the observer's vote route calls it; it sits in the tightest allowed class instead. Items 1-6 are implemented below.
 7. **Strip or set `X-Boing-Operator` at the edge.** Do not let arbitrary clients choose it; only operator tooling should send it, ideally over a separate hostname or Cloudflare Access policy.
 8. **WebSockets.** Keep `BOING_RPC_WS_MAX_CONNECTIONS` finite and add a per-IP connection limit at the edge.
-9. **Origin lock-down.** Only the gateway should reach the validator's RPC port. On Fly, expose only the gateway-facing service; keep P2P (4001) public but RPC private where possible. Gossip has its own per-peer limits ([ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md): `BOING_P2P_GOSSIP_*`).
+9. **Origin lock-down.** Only the gateway should reach the validator's RPC port. Expose only the gateway-facing service; keep P2P (4001) public but RPC private where possible. Gossip has its own per-peer limits ([ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md): `BOING_P2P_GOSSIP_*`).
 10. **Retry-After.** Make the edge pass through `429` and `Retry-After` unchanged. The SDK client retries transient 429/502/503/504 responses.
 
 ## 2a. Implemented edge policy (config-as-code)

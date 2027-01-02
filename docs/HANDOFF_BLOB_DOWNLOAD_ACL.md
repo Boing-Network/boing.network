@@ -36,7 +36,7 @@ Allow if signer is `meta.publisher` or ACL grantee. Operator / `BOING_BLOB_DOWNL
 
 ## Operator notes
 
-1. Set `BOING_BLOB_ACL_ACTIVATION_HEIGHT` on Fly / public RPC when ready for private-by-default.
+1. Set `BOING_BLOB_ACL_ACTIVATION_HEIGHT` on the hosted public RPC when ready for private-by-default.
 2. Keep `BOING_OPERATOR_RPC_TOKEN` for observer proxy and ops break-glass.
 3. ACL is node-local sidecar (same class as blob bytes) — not in the account SMT / state root.
 4. Capability tickets (`BOING_BLOB_CAP_V1`) are coded in primitives but not yet wired on HTTP (remaining Phase 34.1).

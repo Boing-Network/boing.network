@@ -28,7 +28,7 @@ flowchart TB
   subgraph ops [Operators]
     Infra[TESTNET-RPC-INFRA]
     Runbook[RUNBOOK]
-    Fly[FLY-IO]
+    Upgrade[Public RPC upgrades]
   end
   Pillars --> TestnetUser
   TestnetUser --> WalletSpec
@@ -36,7 +36,7 @@ flowchart TB
   Rpc --> Sdk
   Sdk --> Dex
   Infra --> Runbook
-  Runbook --> Fly
+  Runbook --> Upgrade
 ```
 
 PDFs on the site (`website/public/pdfs/`) are built with `npm run build:pdfs` in `website/`. Mermaid diagrams in the Markdown are rendered into those PDFs.
@@ -129,7 +129,7 @@ PDFs on the site (`website/public/pdfs/`) are built with `npm run build:pdfs` in
 | [HANDOFF_BLOB_DOWNLOAD_ACL.md](HANDOFF_BLOB_DOWNLOAD_ACL.md) | Blob download ACL (Phase 34) |
 | [NODE-OPERATOR-COMMANDS.md](NODE-OPERATOR-COMMANDS.md) | Copy/paste RPC smoke and tutorial `npm run` commands |
 | [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md) | Home-lab / tunnel appendix |
-| [FLY-IO.md](FLY-IO.md) | Former hosted Fly `boing-testnet-1` + RPC Worker setup (stopped 2026-12-05, kept for rollback) |
+| [Public RPC upgrade checklist](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md) | Upgrade and verify the hosted node |
 | [SECOND-VALIDATOR-RUNBOOK.md](SECOND-VALIDATOR-RUNBOOK.md) | H10 — companion / dual / 4-validator path; do not claim HA at n=1 |
 | [MAINNET-READINESS.md](MAINNET-READINESS.md) | In-repo go/no-go + residual checklist (pair with Project scorecard) |
 | [MAINNET-BETA-LAUNCH-RUNBOOK.md](MAINNET-BETA-LAUNCH-RUNBOOK.md) | Mainnet beta (6914): rails, key ceremony, infra, halt / cutover, launch-day sequence, bug bounty |

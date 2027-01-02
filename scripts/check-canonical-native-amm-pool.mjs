@@ -200,7 +200,7 @@ async function main() {
       ...(tunnel1033
         ? {
             opsHint:
-              'Public RPC gateway could not reach a hosted node (HTTP 530 / 1033). See docs/FLY-IO.md and docs/RUNBOOK.md § 8.3.',
+              'Public RPC gateway could not reach a hosted node (HTTP 530 / 1033). See docs/TESTNET-RPC-INFRA.md and docs/RUNBOOK.md § 8.3.',
           }
         : {}),
     };
@@ -224,7 +224,7 @@ async function main() {
               rpc: base,
               chainHeight: height.result,
               reason:
-                'boing_getNetworkInfo.end_user.canonical_native_cp_pool is unset on this RPC. Hosted Fly testnet has not published a canonical pool yet.',
+                'boing_getNetworkInfo.end_user.canonical_native_cp_pool is unset on this RPC. Hosted testnet has not published a canonical pool yet.',
             },
             null,
             2,

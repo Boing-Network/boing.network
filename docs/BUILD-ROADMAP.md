@@ -10,7 +10,7 @@
 
 > 👋 **Everyday users:** testnet is live. A **mainnet beta** (chain 6914, one validator, published limits) is **postponed** (no date set) while security fixes continue. Full mainnet is still ahead. Track phases here; day-to-day use is [wallet](https://boing.express) + [explorer](https://boing.observer).  
 > 🛠️ **Developers:** Foundation and networking crates are in-tree. Remaining work is listed by phase — do not treat TBD vision docs as shipped.  
-> 🛰️ **Operators:** since 2026-12-05 the hosted validator, public RPC, explorer, indexers, website and docs run on our own server behind Cloudflare. The Fly machine is stopped and kept for rollback ([FLY-IO.md](FLY-IO.md)).
+> 🛰️ **Operators:** since 2026-12-05 the hosted validator, public RPC, explorer, indexers, website and docs run on our own server behind Cloudflare. See the public RPC upgrade checklist ([PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md)).
 
 **Priorities:** Security → Scalability → Decentralization → Authenticity → Transparency → True QA  
 **Goal:** Build an independent, efficient L1 with protocol-level quality assurance.  

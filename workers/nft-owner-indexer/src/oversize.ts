@@ -1,6 +1,6 @@
 /**
  * Oversize-block handling. A few early testnet blocks (~1311-1317) are 2 MB to 160 MB; the public RPC
- * gateway refuses responses over its 6 MiB cap with an explicit JSON-RPC error, and the direct Fly origin
+ * gateway refuses responses over its 6 MiB cap with an explicit JSON-RPC error, and the direct origin
  * is gated. Without this, the cursor stalled forever at 1313 (every tick re-requested the same window).
  *
  * Rule (same as workers/deploy-registry-indexer): skip a height ONLY on the gateway's explicit size-cap
