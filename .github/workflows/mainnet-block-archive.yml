@@ -1,10 +1,10 @@
 # Nightly off-site archive of the mainnet beta chain: every block as JSON Lines, verified as one
 # unbroken chain and cross-checked against the public RPC tip, kept as a workflow artifact for
-# 30 days (free on public repositories). Third copy of the chain after the hot standby and Fly
+# 30 days (free on public repositories). Third copy of the chain after the hot standby and
 # volume snapshots; restore steps in docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §6.
 #
 # Dormant until these are set (Settings > Secrets and variables > Actions):
-#   variable MAINNET_ARCHIVE_RPC_URL   the standby's Fly origin, e.g. https://boing-mainnet-standby.fly.dev/
+#   variable MAINNET_ARCHIVE_RPC_URL   the standby's private RPC origin
 #   secret   MAINNET_ORIGIN_GATE_TOKEN the same origin-gate value the gateway uses
 #   variable MAINNET_RPC_URL           (shared with the probe) for the tip cross-check
 

@@ -306,7 +306,7 @@ Paste the three zip hashes into **`website/functions/api/networks.js`** — `BOI
 
 **4. Deploy** — Merge, then rebuild **boing.network** on our server so **`/api/networks`** matches the release (a push alone no longer redeploys the site).
 
-**5. Public RPC (separate)** — Updating listing URLs does **not** upgrade **`https://testnet-rpc.boing.network`**. Upgrade the hosted node on our server to the same **`boing-node`** build (the Fly steps in [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node) apply only to the rollback machine).
+**5. Public RPC (separate)** — Updating listing URLs does **not** upgrade **`https://testnet-rpc.boing.network`**. Upgrade the hosted node on our server to the same **`boing-node`** build using the [public RPC upgrade checklist](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md).
 
 **Also:** [WEBSITE-AND-DEPLOYMENT.md](WEBSITE-AND-DEPLOYMENT.md), [TESTNET-RPC-INFRA.md](TESTNET-RPC-INFRA.md).
 

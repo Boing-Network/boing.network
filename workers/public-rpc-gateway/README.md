@@ -1,21 +1,8 @@
 # Public RPC gateway
 
-> **Since 2026-12-05** this code does not run as a Cloudflare Worker in production. The same gateway logic (method allow-list, 8 MiB body cap, per-IP limits, faucet guard) runs as a local Node service on our own server, behind Cloudflare's proxy and a Cloudflare Tunnel, in front of the hosted validator. Rate-limit and faucet counters live in process memory and reset when the gateway restarts. The Worker deployment and the Fly origin described below are kept only for rollback; the GitHub workflow no longer deploys on push.
+Testnet uses Cloudflare Tunnel and a local Node service on our server. The gateway enforces the method allow-list, request size, per-IP limits and faucet rules. In-memory counters reset when the service restarts. A Worker deployment is optional and does not update the running local service.
 
-Cloudflare Worker that serves **`https://testnet-rpc.boing.network/`** and proxies JSON-RPC to the hosted Fly validator with `/live` health checks.
-
-```
-Clients (observer, website, SDK)
-  → testnet-rpc.boing.network
-    → this Worker  (+ X-Boing-Origin-Gate)
-      → https://boing-testnet-1.fly.dev   ← single Worker hop (Free-tier safe)
-
-Operators / break-glass
-  → https://origin-testnet.boing.network  (Cloudflare Access)
-    → boing-origin-access-proxy → Fly   ← low volume only; not on the hot RPC path
-```
-
-This replaces a home **Cloudflare Tunnel** connector as the origin. The public hostname stays stable so explorer, wallet, and website env do not need to change.
+Set `RPC_BACKENDS` explicitly for each network. Use private node origins, never the public gateway URL. Missing or empty configuration returns HTTP 503 without contacting a node. Check the origin list before deploying either Worker environment.
 
 **Writes:** `boing_submitTransaction` is posted to **every** configured backend in parallel. Reads pick the first healthy origin.
 
@@ -23,11 +10,11 @@ This replaces a home **Cloudflare Tunnel** connector as the origin. The public h
 
 | Secret / var | Purpose |
 |--------------|---------|
-| `RPC_BACKENDS` | **`https://boing-testnet-1.fly.dev`** (single hop). Dual-hop rollback: `service:ORIGIN_PROXY` |
-| `BOING_ORIGIN_GATE_TOKEN` | **Required** while the Fly companion gate is on — sent as `X-Boing-Origin-Gate` (same value as node `BOING_ORIGIN_GATE_TOKEN`) |
-| `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` | Optional; only if this Worker fetches the Access hostname directly (not needed for Fly URL + gate) |
+| `RPC_BACKENDS` | Comma-separated private node URLs. Dual-hop rollback: `service:ORIGIN_PROXY` |
+| `BOING_ORIGIN_GATE_TOKEN` | **Required** while the node companion gate is on — sent as `X-Boing-Origin-Gate` (same value as node `BOING_ORIGIN_GATE_TOKEN`) |
+| `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` | Optional; only if this Worker fetches the Access hostname directly (not needed for direct URL + gate) |
 
-`workers/origin-access-proxy` remains for the Access break-glass hostname only. Public RPC must **not** service-bind through it on every request (that doubled Worker invocations and helped trigger Cloudflare Error 1027 on Free). Runbook: Project `docs/fly-origin-access-lockdown.md` / `docs/rpc-single-hop-collapse.md`. **Do not** put secrets in `wrangler.toml`.
+The [optional Access proxy](../origin-access-proxy/README.md) is for operator access. Keep secrets out of `wrangler.toml`. Configure and verify the private origins and route ownership before using the Worker deployment commands.
 
 ## Deploy
 
@@ -61,14 +48,14 @@ Override backends with Worker var **`RPC_BACKENDS`** (comma-separated origins, n
 
 | Check | Meaning |
 |-------|---------|
-| `GET /live` | Passed through to a healthy Fly node |
+| `GET /live` | Passed through to a healthy node |
 | `GET /__gateway/health` | Which backends the Worker currently marks live |
 | HTTP **530** on the public hostname | DNS still CNAMEs to a dead Cloudflare Tunnel, or the Worker route is missing |
 | HTTP **403** + `cf-mitigated: challenge` | Zone **Bot Fight Mode** is challenging non-browser clients — turn `fight_mode` **off** for JSON-RPC |
 | DNS for `testnet-rpc` | Must be a **proxied** CNAME to this Worker (`*.workers.dev`), **not** `*.cfargotunnel.com` |
 | JSON-RPC body **> ~6 MiB** | Worker returns JSON-RPC `-32000` (“response too large / truncated”) instead of forwarding a cut mid-array body. Tip blocks with large deploy bytecode can exceed this until the node hex-encodes bytecode |
 
-Related: [FLY-IO.md](../../docs/FLY-IO.md), [TESTNET-RPC-INFRA.md](../../docs/TESTNET-RPC-INFRA.md).
+Related: [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](../../docs/PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md), [TESTNET-RPC-INFRA.md](../../docs/TESTNET-RPC-INFRA.md).
 
 ## Tests and typecheck
 

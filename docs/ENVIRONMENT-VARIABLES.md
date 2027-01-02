@@ -1,6 +1,6 @@
 # Environment variables (boing-node, boing-cli, deploy)
 
-Single reference for the `BOING_*` environment variables read by the Rust workspace and the Fly.io image. CLI flags take precedence over the matching variable where both exist (`boing-node --help`). Defaults below are taken from the code; "unset" means the feature is off or the compiled default applies.
+Single reference for the `BOING_*` environment variables read by the Rust workspace and the container image. CLI flags take precedence over the matching variable where both exist (`boing-node --help`). Defaults below are taken from the code; "unset" means the feature is off or the compiled default applies.
 
 > Source of truth is the code. A variable that is added to `crates/` should be added here in the same change.
 
@@ -77,8 +77,8 @@ Single reference for the `BOING_*` environment variables read by the Rust worksp
 | `BOING_RPC_TRUST_FORWARDED` | unset (off) | `1`/`true`: rate-limit buckets use the first `X-Forwarded-For` address instead of the TCP peer. Only enable behind a proxy you control that overwrites the header; otherwise clients can spoof their bucket. |
 | `BOING_MEMPOOL_MAX_TXS` | `10000` | Global pending-tx cap (per-sender cap: 16 on the `mainnet` rate profile, 64 on `dev`; override with `--pending-txs-per-sender`; free-tx cap 4 per sender). |
 | `BOING_MEMPOOL_MAX_BYTES` | `536870912` (512 MiB) | Global cap on the encoded bytes of pending txs (same eviction as the tx-count cap). Each sender may also hold at most 64 MiB pending, beyond a first tx of any size; access lists are limited to 1,024 entries at admission. |
-| `BOING_OPERATOR_RPC_TOKEN` | unset | Shared secret for operator-only RPC methods (header `X-Boing-Operator`). **When unset, operator methods are rejected (fail-closed, `-32057`) and the node logs a startup warning - set it on any node where you need these methods.** **Mainnet (`BOING_CHAIN_ID=6914`): the node refuses to start without it.** Breaking change: earlier releases treated unset as open on testnet / devnet. Compared in constant time. Generate with `openssl rand -hex 32` and store it as a secret: `fly secrets set` on Fly, `.env` (mode 600) for `tools/*docker-compose.yml`, the systemd `EnvironmentFile`, or the `boing-node-operator` Secret in the Kubernetes example. |
-| `BOING_ORIGIN_GATE_TOKEN` | unset | Companion HTTP gate for the validator origin. **When set**, every HTTP request except Fly health `GET\|HEAD /live` (`/live.json`) must send matching `X-Boing-Origin-Gate` or the node returns **401**. Leave unset to keep open `*.fly.dev` HTTP. The **public gateway** (`testnet-rpc`) sets the same Worker secret and attaches the header on its single-hop Fly upstream. Cloudflare Access on `origin-testnet.boing.network` is break-glass only (not the hot path). Compared in constant time. |
+| `BOING_OPERATOR_RPC_TOKEN` | unset | Shared secret for operator-only RPC methods (header `X-Boing-Operator`). **When unset, operator methods are rejected (fail-closed, `-32057`) and the node logs a startup warning - set it on any node where you need these methods.** **Mainnet (`BOING_CHAIN_ID=6914`): the node refuses to start without it.** Breaking change: earlier releases treated unset as open on testnet / devnet. Compared in constant time. Generate with `openssl rand -hex 32` and store it as a secret: `.env` (mode 600) for `tools/*docker-compose.yml`, the systemd `EnvironmentFile`, or the `boing-node-operator` Secret in the Kubernetes example. |
+| `BOING_ORIGIN_GATE_TOKEN` | unset | When set, the node requires `X-Boing-Origin-Gate` on HTTP requests except `GET\|HEAD /live` and `/live.json`. Configure the gateway with the same secret. A missing or incorrect header returns **401**. |
 | `BOING_BLOB_GET_REQUIRE_AUTH` | auto | `1`/`true` forces on; `0`/`false` forces off. When **unset**, enables if `BOING_BLOB_DOWNLOAD_TOKENS` is non-empty **or** `BOING_BLOB_ACL_ACTIVATION_HEIGHT` is set (aligns `boing_getBlob` / `boing_getBlobDasSample` / `boing_getBlobDasLightClientBatch` with private HTTP downloads). |
 | `BOING_BLOB_DOWNLOAD_TOKENS` | unset | Comma-separated shared secrets accepted by `GET /v1/media/blob`. |
 | `BOING_FAUCET_MAX_PER_MINUTE` | `30` (`0` = unlimited) | Testnet faucet rate limit (faucet itself needs `--faucet-enable`; **never on mainnet**; with chain id 6914 `--faucet-enable` makes the node refuse to start). |
@@ -107,10 +107,10 @@ Single reference for the `BOING_*` environment variables read by the Rust worksp
 | `BOING_BENCH_ACCOUNTS`, `BOING_BENCH_ITERS`, `BOING_BENCH_TOUCH` | benches | See [PERFORMANCE.md](PERFORMANCE.md). |
 | `BOING_DISTRIBUTOR_SECRET_HEX` | `scripts/quest-rewards-round.mjs pay` | Secret of the round's Quest Rewards distributor key. See [QUEST-REWARDS.md](QUEST-REWARDS.md). |
 
-## Fly.io image (`deploy/fly/entrypoint.sh`)
+## Container image (`deploy/entrypoint.sh`)
 
-`BOING_DATA_DIR` (`/data`), `BOING_P2P_LISTEN` (`/ip4/0.0.0.0/tcp/4001`), `BOING_RPC_PORT` (`8545`), `BOING_VALIDATOR` (`0`/`1`), `BOING_FAUCET_ENABLE` (`1` enables `--faucet-enable`), `BOING_BOOTNODES` (secret) and `BOING_EXTRA_BOOTNODES`, `BOING_PENDING_TXS_PER_SENDER` (`--pending-txs-per-sender`). See [FLY-IO.md](FLY-IO.md).
+`BOING_DATA_DIR` (`/data`), `BOING_P2P_LISTEN` (`/ip4/0.0.0.0/tcp/4001`), `BOING_RPC_PORT` (`8545`), `BOING_VALIDATOR` (`0`/`1`), `BOING_FAUCET_ENABLE` (`1` enables `--faucet-enable`), `BOING_BOOTNODES` (secret) and `BOING_EXTRA_BOOTNODES`, `BOING_PENDING_TXS_PER_SENDER` (`--pending-txs-per-sender`). See [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md).
 
 ## Default ports
 
-JSON-RPC / WebSocket: **8545** (`--rpc-port`), libp2p: **4001/tcp** (Fly image; `--p2p-listen`). Liveness: `GET /live` (`/live.json`), readiness: `GET /ready` (`/ready.json`); JSON-RPC health: `boing_health`. Also `GET /openapi.json` and `GET /.well-known/boing-rpc`.
+JSON-RPC / WebSocket: **8545** (`--rpc-port`), libp2p: **4001/tcp** (container image; `--p2p-listen`). Liveness: `GET /live` (`/live.json`), readiness: `GET /ready` (`/ready.json`); JSON-RPC health: `boing_health`. Also `GET /openapi.json` and `GET /.well-known/boing-rpc`.

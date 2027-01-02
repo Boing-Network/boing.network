@@ -1,5 +1,5 @@
 # Public testnet JSON-RPC edge: https://testnet-rpc.boing.network/
-# Failover proxy in front of the Fly.io cluster. See README.md and docs/FLY-IO.md.
+# Failover proxy for explicitly configured node origins. See README.md.
 name = "boing-public-rpc-gateway"
 main = "src/index.ts"
 compatibility_date = "2026-03-06"
@@ -10,16 +10,10 @@ pattern = "testnet-rpc.boing.network/*"
 zone_name = "boing.network"
 
 [vars]
-# Single-hop Free-tier path (2026-11-08): gateway → Fly with X-Boing-Origin-Gate.
-# Do NOT route every public RPC through service:ORIGIN_PROXY (double-counts Worker invocations / Error 1027).
-# Dual-hop rollback: RPC_BACKENDS = "service:ORIGIN_PROXY" (requires [[services]] ORIGIN_PROXY below).
-# Secrets: BOING_ORIGIN_GATE_TOKEN (required while the node gate is on); CF_ACCESS_* only if fetching Access hostname.
-RPC_BACKENDS = "https://boing-testnet-1.fly.dev"
+# Set private node origins before any deployment. Empty configuration returns HTTP 503.
+# Never point the gateway at its own public hostname.
+RPC_BACKENDS = ""
 
-# Optional service binding kept for break-glass / dual-hop rollback only (unused when RPC_BACKENDS is the Fly URL).
-[[services]]
-binding = "ORIGIN_PROXY"
-service = "boing-origin-access-proxy"
 # Method allow-list + per-IP class limits (src/edgePolicy.ts): "log" = observe only, "enforce" = reject, "off".
 # Enforcing since 2026-10-28 after two days of log mode (5 of 35,796 requests would have been denied, all unknown methods). Rollback: set "log" or "off" and redeploy, or `wrangler rollback`. Optional secret: EDGE_TRUSTED_TOKEN.
 EDGE_POLICY_MODE = "enforce"
@@ -28,6 +22,11 @@ FAUCET_ADDRESS_COOLDOWN_SECS = "86400"
 FAUCET_IP_MAX_PER_DAY = "3"
 # One-time validator grants (boing_faucetValidatorGrant) per IP per rolling 7 days. 0 disables.
 FAUCET_GRANT_IP_MAX_PER_WEEK = "1"
+
+# Optional Access proxy for operators. Use service:ORIGIN_PROXY only with a configured proxy.
+[[services]]
+binding = "ORIGIN_PROXY"
+service = "boing-origin-access-proxy"
 
 # Workers Logs: persisted, queryable in the dashboard (Workers & Pages > boing-public-rpc-gateway > Logs) and via the telemetry API.
 [observability]
@@ -66,7 +65,7 @@ simple = { limit = 3, period = 60 }
 # Do NOT deploy before genesis: docs/MAINNET-BETA-LAUNCH-RUNBOOK.md §4. Same Free-plan account budget as
 # testnet (100k Worker requests/day shared, Error 1027 past it): the probe alerts on it; Workers Paid is
 # Nico's call, not part of this config.
-# Secrets (wrangler secret put … --env mainnet): BOING_ORIGIN_GATE_TOKEN (same value as the Fly apps').
+# Secrets (wrangler secret put … --env mainnet): BOING_ORIGIN_GATE_TOKEN (same value as the nodes').
 # Env sections do not inherit routes, vars, services or rate limits, so all are repeated here.
 [env.mainnet]
 name = "boing-public-rpc-gateway-mainnet"
@@ -78,7 +77,7 @@ zone_name = "boing.network"
 
 [env.mainnet.vars]
 # Validator first, hot standby second (read failover; writes still reach the validator through P2P gossip).
-RPC_BACKENDS = "https://boing-mainnet-1.fly.dev,https://boing-mainnet-standby.fly.dev"
+RPC_BACKENDS = ""
 EDGE_POLICY_MODE = "enforce"
 # No faucet on mainnet: the node refuses to start with one, so boing_faucetRequest always errors at the origin.
 

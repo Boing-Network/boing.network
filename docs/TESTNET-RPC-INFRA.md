@@ -1,6 +1,6 @@
 # Testnet operations, public RPC, and infrastructure
 
-> ⚠️ **Hosting changed on 2026-12-05.** The hosted testnet validator, faucet and public RPC no longer run on Fly.io or a Cloudflare Worker. They run on our own server: Cloudflare proxy → Cloudflare Tunnel → a local build of `workers/public-rpc-gateway` (same allow-list and per-IP limits, no Workers daily cap) → the node. Fly `boing-testnet-1` is **stopped and kept only for rollback**, and its bootnode address `/ip4/169.155.48.188/tcp/4001` no longer answers. New nodes join through the dedicated bootnode `/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA` (since 2026-12-06). Where this page says to point `testnet-rpc.boing.network` at the Worker or Fly, or never at a tunnel, read it as the former setup.
+> Public testnet traffic reaches our own server through Cloudflare Tunnel. The local gateway applies the RPC policy and forwards requests to the validator.
 
 > 👋 **Everyday users:** public RPC is `https://testnet-rpc.boing.network/`. Faucet and portal live on [boing.network](https://boing.network).  
 > 🛠️ **Developers:** this is the **operator hub** — bootnodes, env matrix, QA apply, monitoring.  
@@ -28,9 +28,9 @@ flowchart TB
 | **User-facing testnet** (join, faucet, bootnodes) | [TESTNET.md](TESTNET.md) |
 | **Copy-paste commands** (`cargo`, `boing-node`, tutorial `npm run`) | [NODE-OPERATOR-COMMANDS.md](NODE-OPERATOR-COMMANDS.md) |
 | **Home-lab bootnode + tunnel + website secrets** | [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md) (lab appendix; **not** production RPC) |
-| **Hosted testnet on Fly.io** | [FLY-IO.md](FLY-IO.md) (`./scripts/fly-deploy-testnet.sh`) |
+| **Hosted testnet** | [Infrastructure](INFRASTRUCTURE-SETUP.md) |
 | **Beta readiness / six pillars** | [TESTNET.md](TESTNET.md) Part 3.1 · [SIX-PILLARS.md](SIX-PILLARS.md) |
-| **Upgrade / restart the node behind public RPC** | [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node) |
+| **Upgrade / restart the node behind public RPC** | [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md) |
 | **JSON-RPC methods, errors, canonical pool hex** | [RPC-API-SPEC.md](RPC-API-SPEC.md) |
 | **Canonical native CP pool (OPS-1) + rotations** | [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md) § Published |
 | **Self-hosted RPC + deploy pool** | [DEVNET-OPERATOR-NATIVE-AMM.md](DEVNET-OPERATOR-NATIVE-AMM.md) |
@@ -46,7 +46,7 @@ flowchart TB
 
 | Surface | Status | Verify |
 |---------|--------|--------|
-| **Public testnet RPC** | **Hosted** — Cloudflare Worker → Fly **`boing-testnet-1` only** (single hop + `X-Boing-Origin-Gate`) at `https://testnet-rpc.boing.network/` (`boing-testnet-2` retired 2026-10-24) | `npm run preflight-rpc`; `GET /__gateway/health` (backend `https://boing-testnet-1.fly.dev`) |
+| **Public testnet RPC** | `https://testnet-rpc.boing.network/` through Cloudflare Tunnel and the local gateway |
 | **QA transparency RPC** | **Live** — registry + pool config | `npm run verify-public-testnet-rpc` |
 | **QA content policy** | **132-term** `content_blocklist` on public RPC (when applied) | `boing_getQaRegistry`; `npm run apply-public-testnet-qa-policy` after edits |
 | **Media blobs** | Phases **1–33** live; **PHASE7 256 MiB** active at H≥**1306**; Phase **34** download ACL shipped | [BOING-L1-MEDIA-BLOBS.md](BOING-L1-MEDIA-BLOBS.md) |
@@ -65,11 +65,11 @@ After a chain reset, **`head_height`** may be **0** while prior bootstrap contra
 
 ### Public RPC HTTP 403 (Bot Fight / WAF)
 
-Cloudflare **Bot Fight Mode** (`fight_mode`) on zone `boing.network` returns **HTTP 403** with `cf-mitigated: challenge` (“Just a moment…”) for automated clients (curl, SDKs, explorer `/api/rpc`). That blocks JSON-RPC even when the Worker and Fly backends are healthy.
+Cloudflare **Bot Fight Mode** (`fight_mode`) on zone `boing.network` returns **HTTP 403** with `cf-mitigated: challenge` (“Just a moment…”) for automated clients (curl, SDKs, explorer `/api/rpc`). That blocks JSON-RPC even when the gateway and node are healthy.
 
 - **Operators:** Keep **Bot Fight Mode off** for this zone (or skip SBFM for `http.host eq "testnet-rpc.boing.network"`). DNS for `testnet-rpc` must CNAME to the Worker (`boing-public-rpc-gateway.*.workers.dev`), **not** a retired `*.cfargotunnel.com` origin.
 - **Integrators:** `boing-sdk` sets **`User-Agent: boing-sdk/json-rpc`** in Node/CLI; UA alone does **not** bypass Bot Fight Mode.
-- **Symptom check:** 403 + `cf-mitigated: challenge` on every UA ⇒ Bot Fight, not a downed origin. `workers.dev` / `*.fly.dev` still 200 while the custom hostname challenges.
+- A 403 with `cf-mitigated: challenge` indicates an edge challenge. Check the gateway and node separately.
 
 ---
 
@@ -80,7 +80,7 @@ Cloudflare **Bot Fight Mode** (`fight_mode`) on zone `boing.network` returns **H
 1. **Same genesis everywhere** — All validators and full nodes share one genesis (faucet account, chain id, etc.).
 2. **Bootnodes** — At least two stable P2P listeners (one today: `bootnode.boing.network`); publish multiaddrs on the website and in [TESTNET.md](TESTNET.md) §6. See [INFRASTRUCTURE-SETUP.md](INFRASTRUCTURE-SETUP.md).
 3. **Validators / block production** — Enough stake and connectivity that height advances.
-4. **Public RPC** — The hosted validator on our own server, behind Cloudflare and a Cloudflare Tunnel, with the `workers/public-rpc-gateway` code in front of it at `https://testnet-rpc.boing.network/` (formerly Fly + Worker, see [FLY-IO.md](FLY-IO.md)). Set **`BOING_CHAIN_ID=6913`**, **`BOING_CHAIN_NAME=Boing Testnet`**, and optional **`BOING_CANONICAL_NATIVE_*`** from [`tools/boing-node-public-testnet.env.example`](../tools/boing-node-public-testnet.env.example). See [RUNBOOK.md](RUNBOOK.md) §8.
+4. **Public RPC** — The hosted validator on our own server, behind Cloudflare and a Cloudflare Tunnel, with the `workers/public-rpc-gateway` code in front of it at `https://testnet-rpc.boing.network/`. Set **`BOING_CHAIN_ID=6913`**, **`BOING_CHAIN_NAME=Boing Testnet`**, and optional **`BOING_CANONICAL_NATIVE_*`** from [`tools/boing-node-public-testnet.env.example`](../tools/boing-node-public-testnet.env.example). See [RUNBOOK.md](RUNBOOK.md) §8.
 5. **Verify RPC from the internet** — Before announcing “testnet is up”:
 
    ```bash
@@ -96,13 +96,13 @@ Cloudflare **Bot Fight Mode** (`fight_mode`) on zone `boing.network` returns **H
 8. **Node listing API** — [NETWORKS-API.md](NETWORKS-API.md); clients read **`GET https://boing.network/api/networks`**.
 9. **Optional: native DEX full stack** — **`npm run deploy-native-dex-full-stack`** from [examples/native-boing-tutorial](../examples/native-boing-tutorial/) after **`boing-sdk`** build. For **public** testnet, publish canonical pool id per [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md) (**OPS-1**).
 10. **Optional: QA content policy** — Edit [`docs/config/qa_content_blocklist.en.json`](config/qa_content_blocklist.en.json), then **`npm run apply-public-testnet-qa-policy`** (requires **`BOING_OPERATOR_RPC_TOKEN`** on the node and the matching `X-Boing-Operator` header; operator methods are rejected with `-32057` when the token is unset). Restart nodes after upgrading **`boing-node`** so **`boing_qaCheck`** uses the live registry.
-11. **Micro fee market (recommended)** — Product target is Solana-like micro fees, not gasless. Set **`BOING_MICRO_FEES_ACTIVATION_HEIGHT`** on public nodes (current tip or tip+1), then **`npm run apply-micro-fee-policy`** (loads [`docs/config/network_fee_config.canonical.json`](config/network_fee_config.canonical.json) via **`boing_operatorApplyFeePolicy`**). Confirm with **`boing_getNetworkFeePolicy`**. Details: [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md), [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node).
+11. **Micro fee market (recommended)** — Product target is Solana-like micro fees, not gasless. Set **`BOING_MICRO_FEES_ACTIVATION_HEIGHT`** on public nodes (current tip or tip+1), then **`npm run apply-micro-fee-policy`** (loads [`docs/config/network_fee_config.canonical.json`](config/network_fee_config.canonical.json) via **`boing_operatorApplyFeePolicy`**). Confirm with **`boing_getNetworkFeePolicy`**. Details: [OPTIONAL-PRIORITY-FEES.md](OPTIONAL-PRIORITY-FEES.md), [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md).
 
-**Later upgrades** to the RPC binary: [FLY-IO.md](FLY-IO.md#upgrade--restart-public-rpc-node).
+**Later upgrades** to the RPC binary: [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md).
 
 ### HTTP 530 / Cloudflare error 1033
 
-Cloudflare returns **530** when a **Tunnel** hostname cannot reach its connector. Public testnet RPC must **not** depend on a home `cloudflared` process. Confirm the Worker route is attached (`workers/public-rpc-gateway`) and Fly `/live` is **200**. Explorer `POST /api/rpc` failsover to `*.fly.dev` if the public hostname is still on a dead tunnel. Details: [FLY-IO.md](FLY-IO.md), [RUNBOOK.md](RUNBOOK.md) §8.3.
+For HTTP 530 or 1033, check tunnel connectivity, DNS, the local gateway and node health. See [RUNBOOK.md](RUNBOOK.md).
 
 ---
 
@@ -120,7 +120,7 @@ Cloudflare returns **530** when a **Tunnel** hostname cannot reach its connector
 
 ## 5. Canonical native AMM pool (integration contract)
 
-1. **Source of truth:** live **`boing_getNetworkInfo.end_user`** on `https://testnet-rpc.boing.network/` ([FLY-IO.md](FLY-IO.md)). Re-check after any volume wipe or full-stack redeploy; historical published hex **`0x5b60d6f8…`** ([OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md); SDK `CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX`) is **not** currently advertised on hosted Fly `end_user`.
+1. **Source of truth:** live **`boing_getNetworkInfo.end_user`** on `https://testnet-rpc.boing.network/` ([PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md)). Re-check after any volume wipe or full-stack redeploy; historical published hex **`0x5b60d6f8…`** ([OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md); SDK `CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX`) is **not** currently advertised on hosted `end_user`.
 2. **Procedure:** [OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md](OPS-CANONICAL-TESTNET-NATIVE-AMM-POOL.md).
 3. **SDK constant:** **`CANONICAL_BOING_TESTNET_NATIVE_CP_POOL_HEX`** in **`boing-sdk`**.
 

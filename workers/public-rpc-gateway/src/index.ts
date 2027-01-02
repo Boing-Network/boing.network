@@ -1,7 +1,7 @@
 /**
  * Public JSON-RPC edge for `testnet-rpc.boing.network`.
  *
- * Cloudflare Worker in front of the hosted Fly validator: health-check `/live`,
+ * Cloudflare Worker in front of the hosted validator: health-check `/live`,
  * proxy JSON-RPC, fan-out `boing_submitTransaction` to every configured origin,
  * and keep the stable public hostname independent of a home Cloudflare Tunnel.
  */
@@ -42,18 +42,18 @@ type Env = {
    * Optional Cloudflare Access service-token pair for upstream origin fetches.
    * When both are set, every probe/proxy request to `RPC_BACKENDS` includes
    * `CF-Access-Client-Id` / `CF-Access-Client-Secret`. Leave unset until Access
-   * is applied on the origin hostname (see Project docs/fly-origin-access-lockdown.md).
+   * is applied on the origin hostname.
    */
   CF_ACCESS_CLIENT_ID?: string;
   CF_ACCESS_CLIENT_SECRET?: string;
   /**
-   * Optional shared secret for a Fly-side HTTP companion gate (`X-Boing-Origin-Gate`).
-   * Used with Access so naked `*.fly.dev` can reject unauthenticated clients.
+   * Optional shared secret for a node-side HTTP companion gate (`X-Boing-Origin-Gate`).
+   * Used with Access so the origin can reject unauthenticated clients.
    */
   BOING_ORIGIN_GATE_TOKEN?: string;
   /**
    * Optional service binding to `boing-origin-access-proxy` for dual-hop rollback /
-   * Access break-glass only. Hot path uses `RPC_BACKENDS=https://boing-testnet-1.fly.dev`
+   * Access break-glass only. Direct connections use `RPC_BACKENDS`
    * + `BOING_ORIGIN_GATE_TOKEN` (single Worker hop). Typed locally — this package's
    * tsconfig uses `"types": []` (no Cloudflare ambient `Fetcher`).
    */
@@ -65,12 +65,11 @@ type Env = {
 const SERVICE_ORIGIN_PROXY = "service:ORIGIN_PROXY";
 
 
-/** Strip internal *.fly.dev hostnames from client-visible error text (audit #61 item 74). */
+/** Strip upstream URLs from client-visible error text (audit #61 item 74). */
 function scrubUpstreamHost(msg: string): string {
-  return msg.replace(/https?:\/\/[a-z0-9.-]+\.fly\.dev/gi, "[upstream]");
+  return msg.replace(/https?:\/\/[^\s]+/gi, "[upstream]");
 }
 
-const DEFAULT_BACKENDS = ["https://boing-testnet-1.fly.dev"];
 
 const HEALTH_TTL_MS = 8_000;
 const UPSTREAM_TIMEOUT_MS = 25_000;
@@ -78,7 +77,7 @@ const UPSTREAM_TIMEOUT_MS = 25_000;
 const SUBMIT_UPSTREAM_TIMEOUT_MS = 20_000;
 const MAX_BODY_BYTES = 8 * 1_048_576;
 /**
- * Cap JSON-RPC response bodies forwarded to clients. Fly can return 15–300 MiB for tip
+ * Cap JSON-RPC response bodies forwarded to clients. Nodes can return 15–300 MiB for tip
  * blocks whose ContractDeploy bytecode is serde'd as JSON number arrays; streaming those
  * through the Worker often truncates mid-array (HTTP 200 + invalid JSON), which breaks
  * explorers (`Expected ',' or ']' after array element…`).
@@ -118,7 +117,7 @@ function backendsFromEnv(env: Env): string[] {
     .filter(Boolean);
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const u of extra.length > 0 ? extra : DEFAULT_BACKENDS) {
+  for (const u of extra) {
     if (seen.has(u)) continue;
     seen.add(u);
     out.push(u);
@@ -223,7 +222,7 @@ const UPSTREAM_ACCEPT_ENCODING = "identity";
 function hopHeaders(req: Request, env: Env): Headers {
   const headers = new Headers();
   headers.set("Accept-Encoding", UPSTREAM_ACCEPT_ENCODING);
-  // Forward operator auth, blob download tokens, and Phase 34 wallet proof headers to Fly.
+  // Forward operator auth, blob download tokens, and Phase 34 wallet proof headers to the node.
   const pass = [
     "content-type",
     "accept",
@@ -686,6 +685,7 @@ async function handle(
     }
 
     const origins = backendsFromEnv(env);
+    if (!origins.length) return json({ error: "No RPC backends configured" }, 503);
     const url = new URL(req.url);
 
     if (url.pathname === "/__gateway/health") {
@@ -838,7 +838,7 @@ async function handle(
         id: null,
         error: {
           code: -32000,
-          message: `Public RPC gateway could not reach a hosted Boing node (${lastText}).`,
+          message: `Public RPC gateway could not reach a hosted Boing node (${scrubUpstreamHost(lastText)}).`,
         },
       },
       lastStatus >= 400 ? lastStatus : 502

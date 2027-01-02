@@ -21,5 +21,4 @@ docs
 tools
 scripts
 *.md
-!deploy/fly/entrypoint.sh
-deploy/fly/.generated
+!deploy/entrypoint.sh

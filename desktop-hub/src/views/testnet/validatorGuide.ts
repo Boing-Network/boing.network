@@ -8,7 +8,7 @@ export const NODE_RELEASE = "testnet-v0.1.40";
 export const NODE_RELEASE_URL = `https://github.com/Boing-Network/boing.network/releases/tag/${NODE_RELEASE}`;
 /**
  * Official bootnodes (keep in sync with website/src/config/testnet.ts). Since 2026-12-06 a dedicated
- * bootnode at bootnode.boing.network; the old Fly address /ip4/169.155.48.188/tcp/4001 is dead.
+ * bootnode at bootnode.boing.network; the old address /ip4/169.155.48.188/tcp/4001 is dead.
  */
 export const BOOTNODES: string[] = ["/dns4/bootnode.boing.network/tcp/4001/p2p/12D3KooWNNdoidbKtwXe2aJDfB2eTAzZVsHJnSnas2YbisH5XKTA"];
 /** True while no public bootnode is published. */

@@ -1,4 +1,4 @@
-# Multi-stage image for Fly.io (and any OCI host): release `boing-node` only.
+# Multi-stage image for OCI hosts: release `boing-node` only.
 # Build from the repository root:
 #   docker build -t boing-node:testnet .
 # Desktop-hub is stripped from the workspace so the image does not need Tauri.
@@ -25,8 +25,8 @@ RUN apt-get update \
     && useradd --system --uid 10001 --gid boing --home-dir /data --shell /usr/sbin/nologin boing
 
 COPY --from=builder /src/target/release/boing-node /usr/local/bin/boing-node
-COPY deploy/fly/entrypoint.sh /usr/local/bin/entrypoint.sh
-# Start as root so Fly volume mounts on /data are writable; entrypoint chowns then
+COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+# Start as root so volume mounts on /data are writable; entrypoint chowns then
 # drops to uid 10001 via gosu (audit #61 item 78).
 RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/boing-node \
     && mkdir -p /data \

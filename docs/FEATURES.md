@@ -203,7 +203,7 @@ Capability overview: [BOING-NATIVE-DEX-CAPABILITY.md](BOING-NATIVE-DEX-CAPABILIT
 
 | Feature | Status | When / evidence | Confidence |
 |---------|--------|-----------------|------------|
-| Hosted node on our own server (validator, faucet, RPC) | live | since **2026-12-05**; Fly `boing-testnet-1` stopped, kept for rollback ([FLY-IO.md](FLY-IO.md)) | high |
+| Hosted node on our own server (validator, faucet, RPC) | live | since **2026-12-05** ([PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md)) | high |
 | Public testnet bootnode | live | dedicated non-validator bootnode at `bootnode.boing.network` since **2026-12-06** | high |
 | `boing-testnet-2` retirement | done | **2026-10-24** | high |
 | Public RPC gateway | live | `workers/public-rpc-gateway` code, run on our own server since **2026-12-05** (no Workers daily request cap); edge policy enforce since **2026-10-28** | high |

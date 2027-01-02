@@ -1,6 +1,6 @@
-# Access-fronted reverse proxy for the Fly validator HTTP origin.
+# Access-fronted reverse proxy for the validator HTTP origin.
 # Hostname: https://origin-testnet.boing.network/  (Cloudflare Access + this Worker)
-# Upstream: https://boing-testnet-1.fly.dev  (optionally gated by BOING_ORIGIN_GATE_TOKEN on the node)
+# Set UPSTREAM_ORIGIN to the private node origin before deploying.
 name = "boing-origin-access-proxy"
 main = "src/index.ts"
 compatibility_date = "2026-03-06"
@@ -12,7 +12,7 @@ pattern = "origin-testnet.boing.network/*"
 zone_name = "boing.network"
 
 [vars]
-UPSTREAM_ORIGIN = "https://boing-testnet-1.fly.dev"
+UPSTREAM_ORIGIN = ""
 
 [observability]
 enabled = true

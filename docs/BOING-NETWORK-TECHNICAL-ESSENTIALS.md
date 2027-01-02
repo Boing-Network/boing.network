@@ -216,7 +216,7 @@ Integration entry: [BOING-DAPP-INTEGRATION.md](BOING-DAPP-INTEGRATION.md). Walle
 
 | Item | Detail |
 |------|--------|
-| Hosted validator/RPC | Our own server since 2026-12-05; the Fly app `boing-testnet-1` is stopped and kept for rollback ([FLY-IO.md](FLY-IO.md)) |
+| Hosted validator/RPC | Our own server since 2026-12-05 ([PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md)) |
 | Public hostname | Cloudflare proxy → Cloudflare Tunnel → the `workers/public-rpc-gateway` code running on our own server (same allow-list and per-IP limits, no daily request cap) → the node |
 | Chain env on public node | `BOING_CHAIN_ID=6913`, `BOING_CHAIN_NAME=Boing Testnet` — templates under `tools/boing-node-public-testnet.*` |
 | Operator auth | Required for operator methods; **mainnet 6914** refuses start without token and refuses `--faucet-enable` |

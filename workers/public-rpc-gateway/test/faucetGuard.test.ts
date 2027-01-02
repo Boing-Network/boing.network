@@ -12,7 +12,7 @@ import {
 } from "../src/faucetGuard";
 
 type Env = Parameters<typeof worker.fetch>[1];
-const ORIGIN = "https://boing-testnet-1.fly.dev";
+const ORIGIN = "https://node.example.invalid";
 const A = "0x" + "ab".repeat(32);
 const B = "0x" + "cd".repeat(32);
 const C = "0x" + "ef".repeat(32);

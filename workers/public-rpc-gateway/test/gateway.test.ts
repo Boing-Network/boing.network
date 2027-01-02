@@ -12,7 +12,7 @@ import { CLASS_LIMITS, MAX_BATCH_SIZE } from "../src/methodPolicy.generated";
 
 type Env = Parameters<typeof worker.fetch>[1];
 
-const ORIGIN = "https://boing-testnet-1.fly.dev";
+const ORIGIN = "https://node.example.invalid";
 const OK_BODY = JSON.stringify({ jsonrpc: "2.0", id: 1, result: "ok" });
 
 let upstreamPosts: string[] = [];
@@ -256,5 +256,13 @@ describe("optional Cloudflare Access / origin-gate upstream auth", () => {
     const hop = upstreamHeaderSnaps[upstreamHeaderSnaps.length - 1]!;
     expect(hop.get("CF-Access-Client-Id")).toBeNull();
     expect(hop.get("CF-Access-Client-Secret")).toBeNull();
+  });
+});
+
+describe("gateway configuration", () => {
+  it.each([undefined, "", " , "])("does not contact an implicit origin for %s", async (RPC_BACKENDS) => {
+    const response = await worker.fetch(rpc(call("boing_getBalance")), { RPC_BACKENDS });
+    expect(response.status).toBe(503);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

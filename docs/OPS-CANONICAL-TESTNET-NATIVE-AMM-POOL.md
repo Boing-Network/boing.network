@@ -5,7 +5,7 @@
 > 🛰️ **Operators:** treat the sections below as the working spec for this topic.
 
 
-**Hosted Fly testnet (verified 2026-11-01):** `https://testnet-rpc.boing.network/` publishes **`end_user.canonical_native_cp_pool`** (and related `canonical_native_*` ids) matching § Published. Live source of truth remains `boing_getNetworkInfo.end_user` — re-check after any chain reset or `BOING_CANONICAL_NATIVE_*` change.
+**Hosted testnet (verified 2026-11-01):** `https://testnet-rpc.boing.network/` publishes **`end_user.canonical_native_cp_pool`** (and related `canonical_native_*` ids) matching § Published. Live source of truth remains `boing_getNetworkInfo.end_user` — re-check after any chain reset or `BOING_CANONICAL_NATIVE_*` change.
 
 **Goal (OPS-1):** When operations freeze a **long-lived** constant-product pool on **Boing testnet (chain id 6913)**, publish its **32-byte pool `AccountId`** once and mirror it everywhere integrators look. This doc is the **checklist**; it does **not** contain a placeholder fake address.
 
@@ -21,7 +21,7 @@
 | **Bytecode** | **v1** constant-product pool (full-stack deploy on public RPC) |
 | **Deploy** | Operator-published id above — **use this hex** for RPC reads, dApp defaults, and **`npm run check-canonical-pool`**. |
 | **Deployer (documented)** | `0x8079f30559c02c5fe087c9ad1bc3b751a29de35992f3f8431734243e825f696e` |
-| **Date** | **2026-05-21** deploy; **re-advertised** on hosted Fly `end_user` (verified **2026-11-01**) |
+| **Date** | **2026-05-21** deploy; **re-advertised** on hosted `end_user` (verified **2026-11-01**) |
 | **Verification** | **`npm run check-canonical-pool`** with **`BOING_REQUIRE_NONZERO_RESERVE=1`**; reserves via **`npm run fetch-native-amm-reserves`** with **`BOING_POOL_HEX`**. Deploy record: [NATIVE-DEX-OPERATOR-DEPLOYMENT-RECORD.md](NATIVE-DEX-OPERATOR-DEPLOYMENT-RECORD.md) **Appendix B**. |
 
 **Related live contracts (same deploy):** factory `0x7322ccec…`, multihop router `0xd8504729…`, ledger v2/v3, LP vault, LP share — see **`boing-sdk`** `canonicalTestnetDex.ts` and [`scripts/canonical-testnet-published.manifest.json`](../scripts/canonical-testnet-published.manifest.json).

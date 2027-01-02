@@ -1,5 +1,5 @@
 /**
- * Thin reverse proxy: Access-protected custom hostname → Fly `*.fly.dev` HTTP.
+ * Thin reverse proxy: Access-protected custom hostname → configured node origin.
  * Public clients still use `testnet-rpc.boing.network`; this hostname is for the
  * gateway Worker (service token) and operator break-glass only.
  */
@@ -23,19 +23,23 @@ const HOP_BY_HOP = new Set([
 ]);
 
 function upstreamBase(env: Env): string {
-  const raw = (env.UPSTREAM_ORIGIN || "https://boing-testnet-1.fly.dev").trim();
+  const raw = (env.UPSTREAM_ORIGIN || "").trim();
   return raw.replace(/\/+$/, "");
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const target = new URL(url.pathname + url.search, `${upstreamBase(env)}/`);
+    const base = upstreamBase(env);
+    if (!base) return new Response("No upstream origin configured", { status: 503 });
+    const target = new URL(base);
+    target.pathname = url.pathname;
+    target.search = url.search;
 
     const headers = new Headers();
     for (const [k, v] of request.headers) {
       if (HOP_BY_HOP.has(k.toLowerCase())) continue;
-      // Avoid sending Access credentials to Fly.
+      // Avoid sending Access credentials upstream.
       if (k.toLowerCase().startsWith("cf-access-")) continue;
       headers.set(k, v);
     }
@@ -44,7 +48,7 @@ export default {
     headers.set("X-Forwarded-Host", url.host);
     headers.set("X-Boing-Origin-Proxy", "1");
 
-    // Inject companion gate toward Fly. Only Access (custom hostname) and the gateway
+    // Inject companion gate toward the node. Only Access (custom hostname) and the gateway
     // service binding can reach this Worker once workers_dev is disabled.
     const gate =
       typeof env.BOING_ORIGIN_GATE_TOKEN === "string"

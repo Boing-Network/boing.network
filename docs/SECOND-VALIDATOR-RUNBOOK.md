@@ -1,11 +1,11 @@
 # Second validator / path toward HA (H10)
 
-**Status:** Public testnet chain **6913** runs **`BOING_VALIDATOR_SET=open`** with a single live anchor proposer historically; H10 close = stand up **`boing-testnet-2`**, sync, open-register so live `validator_count` ≥ 2.  
+**Goal:** Sync an independent second validator on testnet chain **6913**, register it in open mode and verify the live validator count.
 **Do not claim HA or multi-validator BFT** until a live tip reports `validator_count >= 4` with matching sets and quorum commits under load.  
 **Claim after close:** “second validator live; single-machine residual closed” — **not** BFT HA.  
-**Cost:** Size like the hosted validator (2 vCPU / 2 GB is enough). Since 2026-12-05 the hosted validator runs on our own server, not Fly; if you use Fly for a second validator, `shared-cpu-2x` / `2048mb` (under ~$1/day) matches the old `boing-testnet-1` class.
+**Capacity:** Allow for peak sync load and monitor memory and storage during catch-up.
 
-Related: [FLY-IO.md](FLY-IO.md), [RUNBOOK.md](RUNBOOK.md) §8.1, [TESTNET.md](TESTNET.md), [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md), [MAINNET-READINESS.md](MAINNET-READINESS.md) (H10).
+Related: [PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md](PUBLIC-RPC-NODE-UPGRADE-CHECKLIST.md), [RUNBOOK.md](RUNBOOK.md) §8.1, [TESTNET.md](TESTNET.md), [TESTNET-VALIDATOR-GUIDE.md](TESTNET-VALIDATOR-GUIDE.md), [MAINNET-READINESS.md](MAINNET-READINESS.md) (H10).
 
 ## Quorum honesty (read first)
 
@@ -20,20 +20,14 @@ Quorum here is **`floor((n + f) / 2) + 1`** with `f = (n − 1) / 3` (integer di
 
 Anchor mode applies the same formula over the active anchors (1→1, 2→2, 3→2, 4→3).
 
-## Path Open — second Fly validator on live testnet 6913 (preferred)
+## Path Open — second validator on live testnet 6913 (preferred)
 
 Live tip already uses open registration (`boing_getValidators.mode == "open"`). Do **not** flip to a static two-key `BOING_VALIDATORS` set on the mid-flight ledger without a dedicated cutover.
 
-1. Confirm cost: `fly.testnet-2.toml` uses **shared-cpu-2x / 2048mb** (same class as testnet-1, ≈ under $1/day). Stop if spend would clearly exceed that class.
-2. Generate an Ed25519 node key; set Fly secret `BOING_VALIDATOR_KEY` on `boing-testnet-2` (never commit).
-3. Deploy companion:
-
-   ```bash
-   FLY_APP_2=boing-testnet-2 FLY_CONFIG_2=fly.testnet-2.toml \
-     ./scripts/fly-deploy-testnet.sh
-   ```
-
-4. Align non-secret env with testnet-1 (open activation **400**, trees, QA, micro-fees, etc. — already in the toml / preset).
+1. Provision independent storage and a unique peer identity.
+2. Generate a distinct validator key and protect it with the host secret store.
+3. Follow the [validator guide](TESTNET-VALIDATOR-GUIDE.md) to start the companion node.
+4. Match the live network activation heights and validator settings.
 5. Wait until the node syncs near tip (large PutBlob blocks need 2 GiB RAM; watch OOM).
 6. Fund the owner (≥ **100 BOING** bond + fees) via faucet / operator; then:
 
@@ -51,7 +45,7 @@ Public gateway may keep pointing at **testnet-1 only** (single-hop Free Worker).
 
 ## Path A — Companion full node only
 
-Same Fly app with `BOING_VALIDATOR=0` — sync / RPC failover only; does **not** raise `validator_count`.
+Run a separate node with `BOING_VALIDATOR=0` — sync / RPC failover only; does **not** raise `validator_count`.
 
 ## Path B — Dual-validator static set (new nets / coordinated cutover)
 

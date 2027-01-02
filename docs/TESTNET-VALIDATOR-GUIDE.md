@@ -288,12 +288,7 @@ set -a; . ./validator.env; set +a
 
 Docker: add `--env-file validator.env -e BOING_VALIDATOR=1`.
 
-**Fly.io:** copy `fly.testnet-1.toml` to your own `fly.toml`, change `app` and remove the public-RPC/CORS
-extras. Keep the `[env]` consensus values above, add `BOING_VALIDATOR_SET=open`,
-`BOING_OPEN_VALIDATOR_ACTIVATION_HEIGHT=400` and `BOING_BOOTNODES=...`, and put the key in a secret:
-`fly secrets set BOING_VALIDATOR_KEY=...` (type it at the prompt or read it from a file; never commit it). Then run
-`fly volumes create boing_data --size 10` and `fly deploy --remote-only`. The image entrypoint maps
-`BOING_VALIDATOR=1` to the CLI flag.
+For an OCI deployment, see the [node entrypoint](../deploy/entrypoint.sh) and [environment variables](ENVIRONMENT-VARIABLES.md). Keep validator keys outside the image.
 
 **Unjail:** `boing validator status --node <id> --rpc-url https://testnet-rpc.boing.network` shows `jailed`
 and the release height. After the 500-block cooldown run `BOING_SECRET_HEX=... boing validator unjail --rpc-url ...`
